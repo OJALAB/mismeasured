@@ -42,18 +42,23 @@ integer-valued vector with levels coded as \eqn{0, 1, \dots, K-1}.}
 
 \item{family}{A \code{\link[stats]{family}} object or one of
 the strings \code{"poisson"}, \code{"binomial"}, \code{"gaussian"}
-(any \eqn{K}, all five methods), or \code{"multinomial"}
+(any \eqn{K}, all methods), or \code{"multinomial"}
 (\code{naive} and \code{onestep} only).}
 
 \item{method}{Character vector of estimators to fit. Any subset of
-\code{c("naive", "bca", "bcm", "cs", "cs_akn", "onestep")}; the
+\code{c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "onestep")}; the
 default is the four analytical estimators
 \code{c("naive", "bca", "bcm", "cs")}. The \code{"cs_akn"} entry
 selects the Akazawa--Kinukawa--Nakamura (1998) corrected-score
 construction (an alternative formulation of \code{"cs"} based on
 the unbiased-surrogate transform \eqn{x = Q^{-1}(u - p_0)}); it
-needs only \eqn{\Pi} (not \eqn{\pi_z}) and is unsupported for
-\code{family = "multinomial"}.}
+needs only \eqn{\Pi} (not \eqn{\pi_z}). The \code{"sub"} entry
+selects the subtraction-correction estimator of Yi et al. (2019),
+which subtracts \eqn{E[S_i \mid \hat Z_i, x_i]} rather than
+\eqn{E[S_i \mid x_i]}, generally achieving lower variance than
+\code{"cs"} at the expense of requiring the prevalence model
+\eqn{\Pr(Z \mid x)}. Both \code{"cs_akn"} and \code{"sub"} are
+unsupported for \code{family = "multinomial"}.}
 
 \item{p01}{False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
 (\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.}
@@ -132,20 +137,30 @@ pooled nonbaseline variance.}
 desired (matrix interface only).}
 
 \item{validation}{Optional list describing the sample used to estimate the
-probabilities for \code{method = "cs"}. For independent external
+probabilities (or regressed parameters \eqn{\eta}) for
+\code{method = "cs"}, \code{"cs_akn"}, or \code{"sub"}. For independent external
 validation use \code{list(z = true_codes, z_hat = proxy_codes)}. For an
 internal simple random subsample use
 \code{list(z = true_codes, index = regression_row_numbers)}; proxy codes
 are taken from those rows, which remain in the regression. Codes must be
 numeric integers in \code{0, ..., K-1}, in the model's category order.
-Supply \code{pi_z} and \code{Pi} (or binary \code{p01/p10/pi_z}) computed
-from these same validation observations using
-empirical proportions. This argument changes only the CS covariance,
-adding validation uncertainty and, for internal validation, the overlap
-covariance. Requires unweighted observations (or all weights equal to
-one) and every true category present in validation. With \code{NULL},
-the existing variance conditional on the supplied probabilities is used,
-including when \code{pi_z} is inferred from proxy frequencies.}
+When supplying constant \code{pi_z} and \code{Pi} (or binary
+\code{p01/p10/pi_z}) alongside \code{validation}, they must match the
+empirical proportions in the validation sample; in this mode
+\code{validation} adjusts only the covariance, adding validation
+uncertainty and, for internal validation, the overlap covariance. When
+probabilities are omitted (or \code{w} is given), logistic models for
+\eqn{\eta} are estimated on the validation sample. If any block of the
+validation Hessian \eqn{H_\eta} (\code{rho}, \code{p01}, or \code{p10})
+is singular or near-singular---for example under exact classification
+(\eqn{p_{01} = 0} or \eqn{p_{10} = 0}), separation, or a rank-deficient
+validation design---that block automatically falls back with a warning to
+the standard sample proportion estimator with its exact scalar influence
+function (recorded in \code{object$validation$block_type}). Requires unweighted
+observations (or all weights equal to one) and every true category
+present in validation. With \code{NULL}, the variance conditional on the
+supplied probabilities is used, including when \code{pi_z} is inferred
+from proxy frequencies.}
 }
 \value{
 An object of class \code{"mcglm"} with components:
@@ -173,13 +188,15 @@ An object of class \code{"mcglm"} with components:
 }
 \description{
 Fits a GLM in which one covariate is observed through a misclassified
-proxy and applies the bias-correction estimators of Battaglia,
-Christensen, Hansen and Sacher (2025). Five estimators are available:
+proxy and applies bias-correction estimators following Battaglia,
+Christensen, Hansen and Sacher (2025), Akazawa, Kinukawa and Nakamura
+(1998), and Yi, Yan, Liao and Spiegelman (2019). Estimators available are:
 \emph{naive} (uncorrected proxy-score), \emph{BCA} (additive bias
 correction), \emph{BCM} (multiplicative bias correction), \emph{CS}
-(corrected score), and \emph{one-step} (joint mixture likelihood via
-\pkg{RTMB}). Both binary and multicategory latent regressors are
-supported.
+(drift corrected score), \emph{CS-AKN} (unbiased-surrogate corrected score),
+\emph{SUB} (subtraction correction), and \emph{one-step} (joint mixture
+likelihood via \pkg{RTMB}). Both binary and multicategory latent regressors
+are supported.
 }
 \section{Model and notation}{
 
@@ -225,6 +242,10 @@ and \eqn{\hat M(\psi) = \partial \hat m / \partial \psi^\top}. Then:
   \item{BCM:}{\eqn{\hat\psi_{\mathrm{bcm}} = \hat\psi - (\hat I(\hat\psi) + \hat M(\hat\psi))^{-1} \hat m(\hat\psi)}}
   \item{CS:}{solves \eqn{n^{-1} \sum_i \phi_i(\psi) = 0} with
     \eqn{\phi_i(\psi) = \hat\xi_i \{Y_i - \mu(\psi^\top \hat\xi_i)\} - m_i(\psi)}}
+  \item{SUB:}{subtraction correction (Yi et al., 2019), subtracting the
+    conditional expectation of the proxy score given \eqn{(\hat Z_i, x_i)},
+    which simplifies to solving \eqn{n^{-1} \sum_i \hat\xi_i \{Y_i - E[Y_i \mid \hat Z_i, x_i]\} = 0}
+    with \eqn{E[Y_i \mid \hat Z_i, x_i] = \sum_\ell \Pr(Z_i = \ell \mid \hat Z_i, x_i)\,\mu(\gamma_\ell + \alpha^\top x_i)}.}
   \item{one-step:}{maximizes the integrated mixture likelihood
     \eqn{\prod_i \sum_\ell \pi_\ell\, \Pi_{\hat z_i+1, \ell+1}\, f(Y_i \mid Z = \ell, \psi)}
     by automatic differentiation (\pkg{RTMB}).}
@@ -235,14 +256,15 @@ Multicategory analogues replace \eqn{(p_{01}, p_{10}, \pi)} with
 (2025) for explicit formulas.
 
 \emph{Inference.}
-All five estimators report an asymptotic variance through
+All estimators report an asymptotic variance through
 \code{\link{vcov.mcglm}}: \eqn{A^{-1} C A^{-1}} for naive / BCA / BCM
 (Theorems on the two-step expansion and on bias-corrected estimators
-under drifting misclassification), \eqn{J^{-1} S J^{-\top}} for CS
-(Z-estimator sandwich, with \eqn{J = -(\hat I + \hat M)},
-\eqn{S = E[\phi_i \phi_i^\top]}), and the inverse Hessian of the
-integrated log-likelihood for one-step. See \code{vcov_corrected}
-below for an alternative, more conservative BCA/BCM sandwich.
+under drifting misclassification), \eqn{J^{-1} S J^{-\top}} for CS,
+CS-AKN, and SUB (Z-estimator sandwich, accounting for validation-sample
+estimation uncertainty when \code{validation} is supplied), and the
+inverse Hessian of the integrated log-likelihood for one-step. See
+\code{vcov_corrected} below for an alternative, more conservative BCA/BCM
+sandwich.
 }
 
 \section{Required inputs by method}{
@@ -253,7 +275,8 @@ to supply parameters for methods you are not fitting.
 \tabular{lll}{
   \strong{Method}    \tab \strong{Binary (K = 2)}                    \tab \strong{Multicategory (K > 2)} \cr
   \code{"naive"}    \tab \emph{none}                                 \tab \emph{none} \cr
-  \code{"bca"}, \code{"bcm"}, \code{"cs"} \tab \code{p01}/\code{p10}/\code{pi_z}, or \code{Pi} (or \code{eta}, or \code{validation}) \tab \code{Pi} and \code{pi_z} \cr
+  \code{"bca"}, \code{"bcm"}, \code{"cs"}, \code{"sub"} \tab \code{p01}/\code{p10}/\code{pi_z}, or \code{Pi} (or \code{eta}, or \code{validation}) \tab \code{Pi} and \code{pi_z} \cr
+  \code{"cs_akn"} \tab \code{Pi}, or \code{p01}/\code{p10} (or \code{eta}, or \code{validation}) \tab \code{Pi} \cr
   \code{"onestep"} (\code{fix_omega = FALSE}) \tab \emph{none} (mixture weights estimated) \tab \emph{none} \cr
   \code{"onestep"} (\code{fix_omega = TRUE})  \tab \code{p01}, \code{p10}, \code{pi_z} \tab \code{Pi}, \code{pi_z}
 }
@@ -344,6 +367,14 @@ Inference for regression with variables generated by AI or machine
 learning. \emph{arXiv preprint arXiv:2402.15585}. Drifting-asymptotics
 framework for linear models with AI/ML-generated covariates;
 originating reference for the BCA/BCM and one-step estimators.
+
+Yi, G. Y., Yan, Y., Liao, X. and Spiegelman, D. (2019). Parametric
+regression analysis with covariate misclassification in main
+study/validation study designs. \emph{The International Journal of
+Biostatistics}, 15(1), 20170002. \doi{10.1515/ijb-2017-0002}.
+Unified comparison of induced likelihood, subtraction correction
+(\code{"sub"}), expectation correction, and corrected score estimators
+under internal and external validation designs.
 
 Warmuz, M. and Beresewicz, M. (2026). Bias corrections for GLMs with
 misclassified covariates. Working paper. Extends the drifting-regime

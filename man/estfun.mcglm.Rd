@@ -10,7 +10,7 @@
 \item{x}{An \code{mcglm} object.}
 
 \item{method}{Estimation method; defaults to the last fitted one.
-One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"}.}
+One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"}, \code{"sub"}.}
 
 \item{...}{Unused.}
 }
@@ -26,6 +26,8 @@ Returns the \eqn{n \times p} matrix of per-observation estimating
 functions evaluated at the coefficients of the chosen \code{method}.
 For \code{method = "cs"} these are the corrected-score contributions
 \eqn{\phi_i(\hat\psi) = \hat\xi_i\{y_i - \mu(\tilde\eta_i)\} - m_i(\hat\psi)};
+for \code{method = "sub"} these are the subtraction-correction contributions
+\eqn{\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}};
 for \code{"naive"}, \code{"bca"} and \code{"bcm"} they are the proxy-score
 contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} (whose sandwich is
 the asymptotic variance of all three estimators in the drifting regime).

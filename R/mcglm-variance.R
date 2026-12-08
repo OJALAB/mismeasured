@@ -288,13 +288,156 @@
   J_inv %*% S %*% t(J_inv) / N
 }
 
+#' Fit or evaluate one binary nuisance block with proportion fallback
+#'
+#' Estimates a logistic regression block for \code{rho}, \code{p01}, or
+#' \code{p10} on validation rows \code{idx} (or evaluates a supplied
+#' \code{eta_blk}) and returns its validation influence matrix. Whenever the
+#' logistic model is degenerate, fails to converge, or produces a singular or
+#' near-singular Hessian block \eqn{H_k}, the block falls back to the standard
+#' sample proportion estimator on \code{idx} with exact scalar influence
+#' function \eqn{s_{k,i} = I_{k,i}(y_{k,i} - \bar p_k) / \bar I_k}.
+#'
+#' @keywords internal
+.mcglm_fit_nuisance_block <- function(w_val, w_main, idx, y_full, ind,
+                                      block_name, eta_blk = NULL,
+                                      tol_eig = 1e-7) {
+  nv <- nrow(w_val)
+  n  <- nrow(w_main)
+  q  <- ncol(w_val)
+
+  y_sub <- y_full[idx]
+  n_sub <- length(idx)
+  p_bar <- mean(y_sub)
+  denom_prop <- n_sub / nv
+
+  make_proportion <- function(reason) {
+    warning(
+      "Nuisance block '", block_name, "': ", reason,
+      "; falling back to the standard proportion estimator (",
+      signif(p_bar, 4), ").",
+      call. = FALSE
+    )
+    s_prop <- matrix(ind * (y_full - p_bar) / denom_prop, nrow = nv, ncol = 1L)
+    list(
+      mode   = "proportion",
+      eta    = NULL,
+      prop   = p_bar,
+      p_val  = rep(p_bar, nv),
+      p_main = rep(p_bar, n),
+      s      = s_prop
+    )
+  }
+
+  w_sub <- w_val[idx, , drop = FALSE]
+  glm_warns <- character()
+
+  if (is.null(eta_blk)) {
+    if (p_bar <= 0 || p_bar >= 1) {
+      return(make_proportion(paste0(
+        "boundary empirical proportion (", p_bar, ") makes H_eta singular"
+      )))
+    }
+    if (n_sub < q) {
+      return(make_proportion(
+        "fewer validation observations than covariates in w (H_eta singular)"
+      ))
+    }
+    qr_w <- qr(w_sub)
+    if (qr_w$rank < q) {
+      return(make_proportion(
+        "design matrix w is rank-deficient on validation subset (H_eta singular)"
+      ))
+    }
+    fit <- tryCatch(
+      withCallingHandlers(
+        stats::glm.fit(w_sub, y_sub, family = stats::binomial()),
+        warning = function(wrn) {
+          glm_warns <<- c(glm_warns, conditionMessage(wrn))
+          invokeRestart("muffleWarning")
+        }
+      ),
+      error = function(e) NULL
+    )
+    if (is.null(fit)) {
+      return(make_proportion("logistic fit failed"))
+    }
+    eta_hat <- unname(stats::coef(fit))
+    if (!isTRUE(fit$converged) || fit$rank < q ||
+        length(eta_hat) != q || any(!is.finite(eta_hat))) {
+      return(make_proportion(
+        "logistic model did not converge or is rank-deficient"
+      ))
+    }
+  } else {
+    if (n_sub < q) {
+      return(make_proportion(
+        "fewer validation observations than covariates in w (H_eta singular)"
+      ))
+    }
+    qr_w <- qr(w_sub)
+    if (qr_w$rank < q) {
+      return(make_proportion(
+        "design matrix w is rank-deficient on validation subset (H_eta singular)"
+      ))
+    }
+    eta_hat <- eta_blk
+  }
+
+  p_val <- as.numeric(stats::plogis(w_val %*% eta_hat))
+  v_val <- p_val * (1 - p_val)
+  v_sub <- v_val[idx]
+
+  # Scale- and shift-invariant singularity check: generalized eigenvalues of
+  # H_k relative to (W_k' W_k / nv) equal eigenvalues of Q_w' diag(v_sub) Q_w.
+  Q_w  <- qr.Q(qr_w)
+  M_w  <- crossprod(Q_w * v_sub, Q_w)
+  eigs <- tryCatch(
+    eigen(M_w, symmetric = TRUE, only.values = TRUE)$values,
+    error = function(e) NA_real_
+  )
+  if (any(!is.finite(eigs)) || min(eigs) < tol_eig) {
+    return(make_proportion("Hessian block H_eta is singular or near-singular"))
+  }
+
+  H_blk <- crossprod(w_val * (ind * v_val), w_val) / nv
+  H_inv <- tryCatch(
+    {
+      if (any(!is.finite(H_blk))) stop("non-finite H_eta block")
+      inv <- solve(H_blk)
+      if (any(!is.finite(inv))) stop("non-finite H_eta inverse")
+      inv
+    },
+    error = function(e) NULL
+  )
+  if (is.null(H_inv)) {
+    return(make_proportion("Hessian block H_eta is computationally singular"))
+  }
+
+  if (length(glm_warns)) {
+    for (msg in unique(glm_warns)) warning(msg, call. = FALSE)
+  }
+
+  s_blk <- (w_val * (ind * (y_full - p_val))) %*% H_inv
+  list(
+    mode   = "logit",
+    eta    = eta_hat,
+    prop   = p_bar,
+    p_val  = p_val,
+    p_main = as.numeric(stats::plogis(w_main %*% eta_hat)),
+    s      = s_blk
+  )
+}
+
 # Validate the sampling information before the variance tryCatch in mcglm.
 # Joint cells B[j,l] = P(proxy=j, true=l) are sufficient for both K=2 and
 # K>2. For K=2, B[2,1]=c1 and B[1,2]=c1-c2; this is exactly the binary
 # (pi,p01,p10) influence-function formula by the chain rule.
 .mcglm_prepare_cs_validation <- function(validation, z_hat, K, wt,
                                           c1, c2, Pi, pi_z,
-                                          x = NULL, w = NULL, eta = NULL) {
+                                          x = NULL, w = NULL, eta = NULL,
+                                          p01 = NULL, p10 = NULL,
+                                          check_full_B = FALSE) {
   if (!is.null(wt) && any(wt != 1))
     stop("validation currently requires unweighted observations or unit weights.",
          call. = FALSE)
@@ -340,8 +483,19 @@
     B <- matrix(b, K, K)
     if (any(colSums(B) == 0))
       stop("Every true category must occur in validation.", call. = FALSE)
-    expected <- if (K == 2L) c(B[2, 1], B[2, 1] - B[1, 2]) else b
-    supplied <- if (K == 2L) c(c1, c2) else as.numeric(sweep(Pi, 2, pi_z, "*"))
+    if (K == 2L) {
+      if (isTRUE(check_full_B) && !is.null(p01) && !is.null(p10) && !is.null(pi_z)) {
+        expected <- b
+        supplied <- c((1 - p01) * (1 - pi_z), p01 * (1 - pi_z),
+                      p10 * pi_z, (1 - p10) * pi_z)
+      } else {
+        expected <- c(B[2, 1], B[2, 1] - B[1, 2])
+        supplied <- c(c1, c2)
+      }
+    } else {
+      expected <- b
+      supplied <- as.numeric(sweep(Pi, 2, pi_z, "*"))
+    }
     if (length(supplied) != length(expected) || any(!is.finite(supplied)) ||
         max(abs(supplied - expected)) > 1e-8)
       stop("CS probabilities must be empirical estimates from the supplied validation sample; ",
@@ -390,19 +544,9 @@
          ncol(w_main), " cols).", call. = FALSE)
 
   if (is.null(eta)) {
-    fit_rho <- stats::glm.fit(w_val, z, family = stats::binomial())
-    if (!fit_rho$converged) warning("prevalence model did not converge", call. = FALSE)
-
-    fit_01 <- stats::glm.fit(w_val[idx0, , drop = FALSE], proxy[idx0], family = stats::binomial())
-    if (!fit_01$converged) warning("misclassification model p01 did not converge", call. = FALSE)
-
-    fit_10 <- stats::glm.fit(w_val[idx1, , drop = FALSE], 1L - proxy[idx1], family = stats::binomial())
-    if (!fit_10$converged) warning("misclassification model p10 did not converge", call. = FALSE)
-
-    eta_rho <- unname(stats::coef(fit_rho))
-    eta_01  <- unname(stats::coef(fit_01))
-    eta_10  <- unname(stats::coef(fit_10))
-    eta <- list(rho = eta_rho, p01 = eta_01, p10 = eta_10)
+    eta_rho <- NULL
+    eta_01  <- NULL
+    eta_10  <- NULL
   } else {
     eta <- .mcglm_normalize_eta(eta, q)
     eta_rho <- eta$rho
@@ -410,37 +554,38 @@
     eta_10  <- eta$p10
   }
 
-  rho_val <- as.numeric(stats::plogis(w_val %*% eta_rho))
-  p01_val <- as.numeric(stats::plogis(w_val %*% eta_01))
-  p10_val <- as.numeric(stats::plogis(w_val %*% eta_10))
+  blk_rho <- .mcglm_fit_nuisance_block(
+    w_val, w_main, seq_len(nv), z, rep(1, nv),
+    block_name = "rho", eta_blk = eta_rho
+  )
+  blk_01 <- .mcglm_fit_nuisance_block(
+    w_val, w_main, idx0, proxy, 1 - z,
+    block_name = "p01", eta_blk = eta_01
+  )
+  blk_10 <- .mcglm_fit_nuisance_block(
+    w_val, w_main, idx1, 1L - proxy, z,
+    block_name = "p10", eta_blk = eta_10
+  )
 
-  v_rho_val <- rho_val * (1 - rho_val)
-  v_01_val  <- p01_val * (1 - p01_val)
-  v_10_val  <- p10_val * (1 - p10_val)
+  s_mat <- cbind(blk_rho$s, blk_01$s, blk_10$s)
 
-  H_rho <- crossprod(w_val * v_rho_val, w_val) / nv
-  H_01  <- crossprod(w_val * ((1 - z) * v_01_val), w_val) / nv
-  H_10  <- crossprod(w_val * (z * v_10_val), w_val) / nv
-
-  s_rho <- (w_val * (z - rho_val)) %*% solve(H_rho)
-  s_01  <- (w_val * ((1 - z) * (proxy - p01_val))) %*% solve(H_01)
-  s_10  <- (w_val * (z * (1 - proxy - p10_val))) %*% solve(H_10)
-
-  s_mat <- cbind(s_rho, s_01, s_10)
-
-  rho_main <- as.numeric(stats::plogis(w_main %*% eta_rho))
-  p01_main <- as.numeric(stats::plogis(w_main %*% eta_01))
-  p10_main <- as.numeric(stats::plogis(w_main %*% eta_10))
+  rho_main <- blk_rho$p_main
+  p01_main <- blk_01$p_main
+  p10_main <- blk_10$p_main
 
   c1_main <- p01_main * (1 - rho_main)
   c2_main <- c1_main - p10_main * rho_main
+
+  eta_out <- list(rho = blk_rho$eta, p01 = blk_01$eta, p10 = blk_10$eta)
+  block_type <- c(rho = blk_rho$mode, p01 = blk_01$mode, p10 = blk_10$mode)
 
   list(
     type = if (is.null(index)) "external" else "internal",
     n = nv,
     index = index,
     regressed = TRUE,
-    eta = eta,
+    block_type = block_type,
+    eta = eta_out,
     w = w_main,
     w_val = w_val,
     s = s_mat,
@@ -475,21 +620,41 @@
     p01 <- validation$p01
     p10 <- validation$p10
 
-    v_rho <- rho * (1 - rho)
-    v_01  <- p01 * (1 - p01)
-    v_10  <- p10 * (1 - p10)
+    bt <- validation$block_type
+    is_prop <- function(nm) !is.null(bt) && identical(unname(bt[[nm]]), "proportion")
 
-    D_rho <- matrix(0, p, q)
-    D_rho[1L, ] <- -colMeans(delta * p01 * v_rho * w)
-    D_rho[-1L, ] <- -crossprod(x * (delta * (p01 + p10) * v_rho), w) / n
+    if (is_prop("rho")) {
+      D_rho <- matrix(0, p, 1L)
+      D_rho[1L, 1L]  <- -mean(delta * p01)
+      D_rho[-1L, 1L] <- -colMeans(x * (delta * (p01 + p10)))
+    } else {
+      v_rho <- rho * (1 - rho)
+      D_rho <- matrix(0, p, q)
+      D_rho[1L, ] <- -colMeans(delta * p01 * v_rho * w)
+      D_rho[-1L, ] <- -crossprod(x * (delta * (p01 + p10) * v_rho), w) / n
+    }
 
-    D_01 <- matrix(0, p, q)
-    D_01[1L, ] <- colMeans(delta * (1 - rho) * v_01 * w)
-    D_01[-1L, ] <- crossprod(x * (delta * (1 - rho) * v_01), w) / n
+    if (is_prop("p01")) {
+      D_01 <- matrix(0, p, 1L)
+      D_01[1L, 1L]  <- mean(delta * (1 - rho))
+      D_01[-1L, 1L] <- colMeans(x * (delta * (1 - rho)))
+    } else {
+      v_01 <- p01 * (1 - p01)
+      D_01 <- matrix(0, p, q)
+      D_01[1L, ] <- colMeans(delta * (1 - rho) * v_01 * w)
+      D_01[-1L, ] <- crossprod(x * (delta * (1 - rho) * v_01), w) / n
+    }
 
-    D_10 <- matrix(0, p, q)
-    D_10[1L, ] <- 0
-    D_10[-1L, ] <- -crossprod(x * (delta * rho * v_10), w) / n
+    if (is_prop("p10")) {
+      D_10 <- matrix(0, p, 1L)
+      D_10[1L, 1L]  <- 0
+      D_10[-1L, 1L] <- -colMeans(x * (delta * rho))
+    } else {
+      v_10 <- p10 * (1 - p10)
+      D_10 <- matrix(0, p, q)
+      D_10[1L, ] <- 0
+      D_10[-1L, ] <- -crossprod(x * (delta * rho * v_10), w) / n
+    }
 
     D_mat <- cbind(D_rho, D_01, D_10)
 

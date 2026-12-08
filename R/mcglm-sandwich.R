@@ -9,6 +9,8 @@
 #' functions evaluated at the coefficients of the chosen \code{method}.
 #' For \code{method = "cs"} these are the corrected-score contributions
 #' \eqn{\phi_i(\hat\psi) = \hat\xi_i\{y_i - \mu(\tilde\eta_i)\} - m_i(\hat\psi)};
+#' for \code{method = "sub"} these are the subtraction-correction contributions
+#' \eqn{\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}};
 #' for \code{"naive"}, \code{"bca"} and \code{"bcm"} they are the proxy-score
 #' contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} (whose sandwich is
 #' the asymptotic variance of all three estimators in the drifting regime).
@@ -36,7 +38,7 @@
 #'
 #' @param x An \code{mcglm} object.
 #' @param method Estimation method; defaults to the last fitted one.
-#'   One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"}.
+#'   One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"}, \code{"sub"}.
 #' @param ... Unused.
 #' @return An \eqn{n \times p} numeric matrix. With frequency weights the
 #'   rows are multiplied by the weights (the \pkg{sandwich} convention for
@@ -49,7 +51,7 @@ estfun.mcglm <- function(x, method = NULL, ...) {
   if (isTRUE(x$is_multinomial))
     stop("estfun() is not available for multinomial mcglm fits.")
   if (is.null(method)) method <- .mcglm_default_method(x)
-  method <- match.arg(method, c("naive", "bca", "bcm", "cs"))
+  method <- match.arg(method, c("naive", "bca", "bcm", "cs", "sub"))
   psi <- unname(stats::coef(x, method = method))
   fam <- .normalize_family(x$family)
 
@@ -66,6 +68,16 @@ estfun.mcglm <- function(x, method = NULL, ...) {
     }
   }
 
+  if (method == "sub") {
+    mc <- x$misclass
+    if (x$K == 2L) {
+      pi_star <- .sub_posterior_bin(x$z_hat, mc$p01, mc$p10, mc$pi_z)
+      ef <- .sub_phi_bin(psi, x$y, x$xi_hat, x$x, pi_star, fam)
+    } else {
+      post <- .sub_posterior_multi(x$z_hat, mc$Pi, mc$pi_z)
+      ef <- .sub_phi_multi(psi, x$y, x$xi_hat, x$x, x$K, post$P_post, fam)
+    }
+  }
   if (!is.null(x$weights)) ef <- x$weights * ef
   colnames(ef) <- names(stats::coef(x, method = method))
   ef
@@ -91,7 +103,7 @@ bread.mcglm <- function(x, method = NULL, ...) {
   if (isTRUE(x$is_multinomial))
     stop("bread() is not available for multinomial mcglm fits.")
   if (is.null(method)) method <- .mcglm_default_method(x)
-  method <- match.arg(method, c("naive", "bca", "bcm", "cs"))
+  method <- match.arg(method, c("naive", "bca", "bcm", "cs", "sub"))
   psi <- unname(stats::coef(x, method = method))
   fam <- .normalize_family(x$family)
   wt  <- x$weights
@@ -115,6 +127,16 @@ bread.mcglm <- function(x, method = NULL, ...) {
   }
   # the internal helpers average with weight-sum N; rescale to the
   # per-observation (1/n) convention that sandwich::sandwich() assumes
+  if (method == "sub") {
+    mc <- x$misclass
+    if (x$K == 2L) {
+      pi_star <- .sub_posterior_bin(x$z_hat, mc$p01, mc$p10, mc$pi_z)
+      J <- -.sub_jacobian_bin(psi, x$xi_hat, x$x, pi_star, fam, wt = wt)
+    } else {
+      post <- .sub_posterior_multi(x$z_hat, mc$Pi, mc$pi_z)
+      J <- -.sub_jacobian_multi(psi, x$xi_hat, x$x, x$K, post$P_post, fam, wt = wt)
+    }
+  }
   if (!is.null(wt)) J <- J * (sum(wt) / x$n)
 
   B <- solve(J)

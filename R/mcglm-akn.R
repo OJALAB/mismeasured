@@ -229,28 +229,55 @@
       p10_v <- if (!is.null(validation$p10)) validation$p10 else p10
       Delta <- 1 - p01_v - p10_v
       Delta <- ifelse(abs(Delta) < 0.001, ifelse(Delta >= 0, 0.001, -0.001), Delta)
-      v01 <- p01_v * (1 - p01_v)
-      v10 <- p10_v * (1 - p10_v)
+      bt <- validation$block_type
+      is_prop <- function(nm) !is.null(bt) && identical(unname(bt[[nm]]), "proportion")
 
-      D_rho <- matrix(0, p, q)
-      D_01  <- matrix(0, p, q)
-      weight_01 <- (1 - p10_v - z_hat) / (Delta^2) * v01
-      if (is.null(wt)) {
-        D_01[1L, ]  <- -colMeans((y - mu1) * weight_01 * w_use)
-        D_01[-1L, ] <- crossprod(x * (delta * weight_01), w_use) / n
+      D_rho <- matrix(0, p, if (is_prop("rho")) 1L else q)
+
+      if (is_prop("p01")) {
+        D_01 <- matrix(0, p, 1L)
+        weight_01 <- (1 - p10_v - z_hat) / (Delta^2)
+        if (is.null(wt)) {
+          D_01[1L, 1L]  <- -mean((y - mu1) * weight_01)
+          D_01[-1L, 1L] <- colMeans(x * (delta * weight_01))
+        } else {
+          D_01[1L, 1L]  <- -sum(wt * (y - mu1) * weight_01) / N
+          D_01[-1L, 1L] <- colSums(x * (wt * delta * weight_01)) / N
+        }
       } else {
-        D_01[1L, ]  <- -colSums(wt * (y - mu1) * weight_01 * w_use) / N
-        D_01[-1L, ] <- crossprod(x * (wt * delta * weight_01), w_use) / N
+        v01 <- p01_v * (1 - p01_v)
+        D_01 <- matrix(0, p, q)
+        weight_01 <- (1 - p10_v - z_hat) / (Delta^2) * v01
+        if (is.null(wt)) {
+          D_01[1L, ]  <- -colMeans((y - mu1) * weight_01 * w_use)
+          D_01[-1L, ] <- crossprod(x * (delta * weight_01), w_use) / n
+        } else {
+          D_01[1L, ]  <- -colSums(wt * (y - mu1) * weight_01 * w_use) / N
+          D_01[-1L, ] <- crossprod(x * (wt * delta * weight_01), w_use) / N
+        }
       }
 
-      D_10  <- matrix(0, p, q)
-      weight_10 <- (z_hat - p01_v) / (Delta^2) * v10
-      if (is.null(wt)) {
-        D_10[1L, ]  <- colMeans((y - mu1) * weight_10 * w_use)
-        D_10[-1L, ] <- -crossprod(x * (delta * weight_10), w_use) / n
+      if (is_prop("p10")) {
+        D_10 <- matrix(0, p, 1L)
+        weight_10 <- (z_hat - p01_v) / (Delta^2)
+        if (is.null(wt)) {
+          D_10[1L, 1L]  <- mean((y - mu1) * weight_10)
+          D_10[-1L, 1L] <- -colMeans(x * (delta * weight_10))
+        } else {
+          D_10[1L, 1L]  <- sum(wt * (y - mu1) * weight_10) / N
+          D_10[-1L, 1L] <- -colSums(x * (wt * delta * weight_10)) / N
+        }
       } else {
-        D_10[1L, ]  <- colSums(wt * (y - mu1) * weight_10 * w_use) / N
-        D_10[-1L, ] <- -crossprod(x * (wt * delta * weight_10), w_use) / N
+        v10 <- p10_v * (1 - p10_v)
+        D_10 <- matrix(0, p, q)
+        weight_10 <- (z_hat - p01_v) / (Delta^2) * v10
+        if (is.null(wt)) {
+          D_10[1L, ]  <- colMeans((y - mu1) * weight_10 * w_use)
+          D_10[-1L, ] <- -crossprod(x * (delta * weight_10), w_use) / n
+        } else {
+          D_10[1L, ]  <- colSums(wt * (y - mu1) * weight_10 * w_use) / N
+          D_10[-1L, ] <- -crossprod(x * (wt * delta * weight_10), w_use) / N
+        }
       }
 
       D_mat <- cbind(D_rho, D_01, D_10)

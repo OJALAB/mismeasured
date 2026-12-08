@@ -40,14 +40,19 @@ variable named in \code{mc()} should be a \code{\link{factor}} or
 integer-valued vector with levels coded as \eqn{0, 1, \dots, K-1}.}
 
 \item{method}{Character vector of estimators to fit. Any subset of
-\code{c("naive", "bca", "bcm", "cs", "cs_akn", "onestep")}; the
+\code{c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "onestep")}; the
 default is the four analytical estimators
 \code{c("naive", "bca", "bcm", "cs")}. The \code{"cs_akn"} entry
 selects the Akazawa--Kinukawa--Nakamura (1998) corrected-score
 construction (an alternative formulation of \code{"cs"} based on
 the unbiased-surrogate transform \eqn{x = Q^{-1}(u - p_0)}); it
-needs only \eqn{\Pi} (not \eqn{\pi_z}) and is unsupported for
-\code{family = "multinomial"}.}
+needs only \eqn{\Pi} (not \eqn{\pi_z}). The \code{"sub"} entry
+selects the subtraction-correction estimator of Yi et al. (2019),
+which subtracts \eqn{E[S_i \mid \hat Z_i, x_i]} rather than
+\eqn{E[S_i \mid x_i]}, generally achieving lower variance than
+\code{"cs"} at the expense of requiring the prevalence model
+\eqn{\Pr(Z \mid x)}. Both \code{"cs_akn"} and \code{"sub"} are
+unsupported for \code{family = "multinomial"}.}
 
 \item{p01}{False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
 (\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.}
@@ -119,20 +124,30 @@ pooled nonbaseline variance.}
 \code{\link[stats]{nlminb}} for the one-step estimator.}
 
 \item{validation}{Optional list describing the sample used to estimate the
-probabilities for \code{method = "cs"}. For independent external
+probabilities (or regressed parameters \eqn{\eta}) for
+\code{method = "cs"}, \code{"cs_akn"}, or \code{"sub"}. For independent external
 validation use \code{list(z = true_codes, z_hat = proxy_codes)}. For an
 internal simple random subsample use
 \code{list(z = true_codes, index = regression_row_numbers)}; proxy codes
 are taken from those rows, which remain in the regression. Codes must be
 numeric integers in \code{0, ..., K-1}, in the model's category order.
-Supply \code{pi_z} and \code{Pi} (or binary \code{p01/p10/pi_z}) computed
-from these same validation observations using
-empirical proportions. This argument changes only the CS covariance,
-adding validation uncertainty and, for internal validation, the overlap
-covariance. Requires unweighted observations (or all weights equal to
-one) and every true category present in validation. With \code{NULL},
-the existing variance conditional on the supplied probabilities is used,
-including when \code{pi_z} is inferred from proxy frequencies.}
+When supplying constant \code{pi_z} and \code{Pi} (or binary
+\code{p01/p10/pi_z}) alongside \code{validation}, they must match the
+empirical proportions in the validation sample; in this mode
+\code{validation} adjusts only the covariance, adding validation
+uncertainty and, for internal validation, the overlap covariance. When
+probabilities are omitted (or \code{w} is given), logistic models for
+\eqn{\eta} are estimated on the validation sample. If any block of the
+validation Hessian \eqn{H_\eta} (\code{rho}, \code{p01}, or \code{p10})
+is singular or near-singular---for example under exact classification
+(\eqn{p_{01} = 0} or \eqn{p_{10} = 0}), separation, or a rank-deficient
+validation design---that block automatically falls back with a warning to
+the standard sample proportion estimator with its exact scalar influence
+function (recorded in \code{object$validation$block_type}). Requires unweighted
+observations (or all weights equal to one) and every true category
+present in validation. With \code{NULL}, the variance conditional on the
+supplied probabilities is used, including when \code{pi_z} is inferred
+from proxy frequencies.}
 
 \item{z_hat}{Integer vector of observed proxy values
 \eqn{\hat Z_i \in \{0, \dots, K-1\}} (matrix interface only).}

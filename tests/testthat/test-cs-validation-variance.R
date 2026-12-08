@@ -465,12 +465,12 @@ test_that("c1 and c2 arguments are rejected as unused arguments", {
   expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, c2 = 0.1), "unused argument")
 })
 
-test_that("validation requires cs or cs_akn method", {
+test_that("validation requires cs, cs_akn, or sub method", {
   d <- .cs_regressed_fixture(n = 100L, nv = 50L)
   expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, method = "naive", validation = d$v),
-               "validation requires method = 'cs' or 'cs_akn'")
+               "validation requires method = 'cs', 'cs_akn', or 'sub'")
   expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, method = "bca", validation = d$v),
-               "validation requires method = 'cs' or 'cs_akn'")
+               "validation requires method = 'cs', 'cs_akn', or 'sub'")
 })
 
 test_that("cs_akn clamping warns when Delta is near zero", {
