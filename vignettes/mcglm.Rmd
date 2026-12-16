@@ -84,9 +84,9 @@ covariates, $m_i(\psi) = \mathbb{E}_\psi[\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i
 | Method | Estimating function or idea | Needs | Assumes $Z \perp x$ |
 |---|---|---|---|
 | `naive` | proxy GLM | -- | -- (inconsistent) |
-| `bca` | $\hat\psi - \hat I^{-1}\hat m(\hat\psi)$ | $\Pi, \pi$ (or $c_1, c_2$) | yes |
-| `bcm` | $\hat\psi - (\hat I + \hat M)^{-1}\hat m(\hat\psi)$ | $\Pi, \pi$ (or $c_1, c_2$) | yes |
-| `cs` | $\sum_i [\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi)] = 0$ | $\Pi, \pi$ (or $c_1, c_2$) | yes |
+| `bca` | $\hat\psi - \hat I^{-1}\hat m(\hat\psi)$ | $\Pi, \pi$ | yes |
+| `bcm` | $\hat\psi - (\hat I + \hat M)^{-1}\hat m(\hat\psi)$ | $\Pi, \pi$ | yes |
+| `cs` | $\sum_i [\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi)] = 0$ | $\Pi, \pi$ | yes |
 | `sub` | $\sum_i \hat\xi_i\{Y_i - \nu_i(\psi)\} = 0$, $\nu_i = \sum_\ell W_{\hat z_i\ell}\,\mu(\gamma_\ell + \alpha^\top x_i)$ | $\Pi, \pi$ | yes (or a prevalence model) |
 | `ec` | $\sum_i \sum_\ell \omega_{i\ell}(\psi) S_{i\ell}(\psi) = 0$, $\omega_{i\ell} \propto W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)$ | $\Pi, \pi$, response distribution | yes (or a prevalence model) |
 | `il` | maximise $\prod_i \sum_\ell W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)$ | $\Pi, \pi$, response distribution | yes (or a prevalence model) |

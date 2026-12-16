@@ -124,15 +124,15 @@
   M <- matrix(0, p, p)
 
   if (is.null(wt)) {
-    M[1, 1]    <- -c1 * mean(mu_dot1)
-    M[1, 2:p]  <- -c1 * colMeans(d_mu_dot * x)
-    M[2:p, 1]    <- -c2 * colMeans(mu_dot1 * x)
-    M[2:p, 2:p]  <- -c2 * crossprod(d_mu_dot * x, x) / n
+    M[1, 1]    <- -mean(c1 * mu_dot1)
+    M[1, 2:p]  <- -colMeans(c1 * d_mu_dot * x)
+    M[2:p, 1]    <- -colMeans(c2 * mu_dot1 * x)
+    M[2:p, 2:p]  <- -crossprod(c2 * d_mu_dot * x, x) / n
   } else {
-    M[1, 1]    <- -c1 * sum(wt * mu_dot1) / N
-    M[1, 2:p]  <- -c1 * colSums(wt * d_mu_dot * x) / N
-    M[2:p, 1]    <- -c2 * colSums(wt * mu_dot1 * x) / N
-    M[2:p, 2:p]  <- -c2 * crossprod(x * (wt * d_mu_dot), x) / N
+    M[1, 1]    <- -sum(wt * c1 * mu_dot1) / N
+    M[1, 2:p]  <- -colSums(wt * c1 * d_mu_dot * x) / N
+    M[2:p, 1]    <- -colSums(wt * c2 * mu_dot1 * x) / N
+    M[2:p, 2:p]  <- -crossprod(x * (wt * c2 * d_mu_dot), x) / N
   }
 
   M

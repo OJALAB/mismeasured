@@ -216,7 +216,7 @@ test_that("input checks for ec and il", {
   expect_error(mcglm(y, z_hat = d$z_hat, x = d$x, family = "binomial",
                      method = "ec", Pi = d$Pi, pi_z = 0.4), "0/1 response")
   expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "binomial",
-                     method = "il", c1 = 0.05, c2 = 0.01), "For il, supply Pi")
+                     method = "il"), "For il, supply Pi")
   expect_error(
     mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "binomial", method = "il",
           validation = d$v, mc_control = control_mc(prevalence = "inverse")),

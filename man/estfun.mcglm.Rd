@@ -10,7 +10,8 @@
 \item{x}{An \code{mcglm} object.}
 
 \item{method}{Estimation method; defaults to the last fitted one.
-One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"}.}
+One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"},
+\code{"sub"}.}
 
 \item{...}{Unused.}
 }
@@ -26,6 +27,8 @@ Returns the \eqn{n \times p} matrix of per-observation estimating
 functions evaluated at the coefficients of the chosen \code{method}.
 For \code{method = "cs"} these are the corrected-score contributions
 \eqn{\phi_i(\hat\psi) = \hat\xi_i\{y_i - \mu(\tilde\eta_i)\} - m_i(\hat\psi)};
+for \code{method = "sub"} these are the subtraction-correction contributions
+\eqn{\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}};
 for \code{"naive"}, \code{"bca"} and \code{"bcm"} they are the proxy-score
 contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} (whose sandwich is
 the asymptotic variance of all three estimators in the drifting regime).
@@ -48,10 +51,12 @@ bread \eqn{(\hat I + \hat M)^{-1}} is not symmetric. To assemble by
 hand: \code{B \%*\% meat(fit, method = m) \%*\% t(B) / n} with
 \code{B = bread(fit, method = m)}, which reproduces
 \code{vcov(fit, method = m)} exactly for unweighted fits without
-\code{validation}. With estimated probabilities supplied through
-\code{validation}, \code{estfun()} still returns scores conditional on
-those probabilities; use \code{vcov(fit, method = "cs")} to include
-validation uncertainty and the internal-validation cross covariance.
+\code{validation}. With probabilities estimated from \code{validation},
+\code{estfun()} returns the \code{"naive"}, \code{"bca"}, \code{"bcm"}
+and \code{"cs"} scores conditional on the estimates, and is an error for
+\code{"sub"}, whose estimating equation then differs on internal
+validation rows; use \code{vcov(fit, method = )} for the stacked sandwich
+that includes the uncertainty of the estimated probabilities.
 }
 
 \seealso{

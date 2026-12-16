@@ -9,6 +9,8 @@
 #' functions evaluated at the coefficients of the chosen \code{method}.
 #' For \code{method = "cs"} these are the corrected-score contributions
 #' \eqn{\phi_i(\hat\psi) = \hat\xi_i\{y_i - \mu(\tilde\eta_i)\} - m_i(\hat\psi)};
+#' for \code{method = "sub"} these are the subtraction-correction contributions
+#' \eqn{\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}};
 #' for \code{"naive"}, \code{"bca"} and \code{"bcm"} they are the proxy-score
 #' contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} (whose sandwich is
 #' the asymptotic variance of all three estimators in the drifting regime).
@@ -29,14 +31,17 @@
 #' hand: \code{B \%*\% meat(fit, method = m) \%*\% t(B) / n} with
 #' \code{B = bread(fit, method = m)}, which reproduces
 #' \code{vcov(fit, method = m)} exactly for unweighted fits without
-#' \code{validation}. With estimated probabilities supplied through
-#' \code{validation}, \code{estfun()} still returns scores conditional on
-#' those probabilities; use \code{vcov(fit, method = "cs")} to include
-#' validation uncertainty and the internal-validation cross covariance.
+#' \code{validation}. With probabilities estimated from \code{validation},
+#' \code{estfun()} returns the \code{"naive"}, \code{"bca"}, \code{"bcm"}
+#' and \code{"cs"} scores conditional on the estimates, and is an error for
+#' \code{"sub"}, whose estimating equation then differs on internal
+#' validation rows; use \code{vcov(fit, method = )} for the stacked sandwich
+#' that includes the uncertainty of the estimated probabilities.
 #'
 #' @param x An \code{mcglm} object.
 #' @param method Estimation method; defaults to the last fitted one.
-#'   One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"}.
+#'   One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"},
+#'   \code{"sub"}.
 #' @param ... Unused.
 #' @return An \eqn{n \times p} numeric matrix. With frequency weights the
 #'   rows are multiplied by the weights (the \pkg{sandwich} convention for
@@ -49,7 +54,7 @@ estfun.mcglm <- function(x, method = NULL, ...) {
   if (isTRUE(x$is_multinomial))
     stop("estfun() is not available for multinomial mcglm fits.")
   if (is.null(method)) method <- .mcglm_default_method(x)
-  method <- match.arg(method, c("naive", "bca", "bcm", "cs"))
+  method <- match.arg(method, c("naive", "bca", "bcm", "cs", "sub"))
   psi <- unname(stats::coef(x, method = method))
   fam <- .normalize_family(x$family)
 
@@ -66,6 +71,9 @@ estfun.mcglm <- function(x, method = NULL, ...) {
     }
   }
 
+  if (method == "sub")
+    ef <- .mcglm_sub_parts(psi, x$y, x$xi_hat, x$x, x$K, fam,
+                           .mcglm_sub_known_Wi(x))$U
   if (!is.null(x$weights)) ef <- x$weights * ef
   colnames(ef) <- names(stats::coef(x, method = method))
   ef
@@ -75,7 +83,9 @@ estfun.mcglm <- function(x, method = NULL, ...) {
 #'
 #' Returns the inverse of the (negated, averaged) Jacobian of the estimating
 #' functions in \code{\link{estfun.mcglm}}: \eqn{(\hat I + \hat M)^{-1}} for
-#' \code{method = "cs"} and \eqn{\hat I^{-1}} for \code{"naive"},
+#' \code{method = "cs"}, \eqn{\{N^{-1}\sum_i \hat\xi_i\,
+#' \partial\nu_i/\partial\psi^\top\}^{-1}} for \code{"sub"} (known
+#' probabilities only) and \eqn{\hat I^{-1}} for \code{"naive"},
 #' \code{"bca"}, \code{"bcm"}, each evaluated at that method's coefficients.
 #'
 #' @param x An \code{mcglm} object.
@@ -91,7 +101,7 @@ bread.mcglm <- function(x, method = NULL, ...) {
   if (isTRUE(x$is_multinomial))
     stop("bread() is not available for multinomial mcglm fits.")
   if (is.null(method)) method <- .mcglm_default_method(x)
-  method <- match.arg(method, c("naive", "bca", "bcm", "cs"))
+  method <- match.arg(method, c("naive", "bca", "bcm", "cs", "sub"))
   psi <- unname(stats::coef(x, method = method))
   fam <- .normalize_family(x$family)
   wt  <- x$weights
@@ -113,6 +123,12 @@ bread.mcglm <- function(x, method = NULL, ...) {
                                          mu_dot_fun = fam$mu.eta)
     }
   }
+  if (method == "sub") {
+    w <- if (is.null(wt)) rep(1, x$n) else wt
+    D <- .mcglm_sub_parts(psi, x$y, x$xi_hat, x$x, x$K, fam,
+                          .mcglm_sub_known_Wi(x))$D
+    J <- crossprod(x$xi_hat * w, D) / sum(w)
+  }
   # the internal helpers average with weight-sum N; rescale to the
   # per-observation (1/n) convention that sandwich::sandwich() assumes
   if (!is.null(wt)) J <- J * (sum(wt) / x$n)
@@ -121,6 +137,26 @@ bread.mcglm <- function(x, method = NULL, ...) {
   nms <- names(stats::coef(x, method = method))
   dimnames(B) <- list(nms, nms)
   B
+}
+
+#' Rows of the predictive matrix for a SUB fit with known probabilities
+#'
+#' \code{estfun()} and \code{bread()} return the SUB estimating functions
+#' conditional on known \eqn{(\Pi, \pi_z)}. With a validation sample the
+#' solved equation differs on validated rows and the probabilities are
+#' estimated, so the stacked covariance from \code{vcov()} must be used.
+#' @keywords internal
+.mcglm_sub_known_Wi <- function(x) {
+  if (!identical(x$validation_design, "known"))
+    stop("estfun() and bread() for method = 'sub' are available only for ",
+         "known misclassification probabilities; with a validation sample ",
+         "use vcov(fit, method = 'sub'), the stacked sandwich.",
+         call. = FALSE)
+  mc <- x$misclass
+  Pi <- mc$Pi
+  if (is.null(Pi))
+    Pi <- matrix(c(1 - mc$p01, mc$p01, mc$p10, 1 - mc$p10), 2L, 2L)
+  .mcglm_predictive_matrix(Pi, mc$pi_z)[x$z_hat + 1L, , drop = FALSE]
 }
 
 #' Linear predictor at arbitrary coefficients (binary or multicategory:

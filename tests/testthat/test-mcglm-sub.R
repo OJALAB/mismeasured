@@ -131,11 +131,197 @@ test_that("sub accepts p01/p10 and the formula interface", {
 test_that("sub without P(Z | Z_hat) information errors informatively", {
   d <- .sub_data(200L, seed = 51L)
   expect_error(
+    mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "sub"),
+    "For sub, supply Pi")
+  expect_error(
     mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "sub", c1 = 0.05,
           c2 = -0.01),
-    "For sub, supply Pi")
+    "unused argument")
   expect_error(
     mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "multinomial",
           method = "sub"),
     "Unsupported: sub")
+})
+
+# ---- Tests from the main-branch implementation of "sub" (PR #24) ----------
+# Both implementations give identical estimates and standard errors with
+# known probabilities; these tests carry over its family, weight and
+# sandwich-integration coverage.
+
+gen_sub_binary <- function(n = 3000, gamma = 0.8, alpha = c(-0.5, 0.7),
+                           p01 = 0.12, p10 = 0.15, prev = 0.4, family,
+                           seed = 42) {
+  set.seed(seed)
+  Pi <- matrix(c(1 - p01, p01, p10, 1 - p10), 2, 2)
+  z  <- rbinom(n, 1, prev)
+  z_hat <- z
+  z_hat[z == 0] <- rbinom(sum(z == 0), 1, p01)
+  z_hat[z == 1] <- 1 - rbinom(sum(z == 1), 1, p10)
+  x1  <- rnorm(n)
+  eta <- gamma * z + alpha[1] + alpha[2] * x1
+  y <- switch(family,
+              poisson  = rpois(n, exp(eta)),
+              binomial = rbinom(n, 1, plogis(eta)),
+              gaussian = eta + rnorm(n, 0, 0.4))
+  list(df = data.frame(y = y, z = factor(z_hat), x1 = x1),
+       y = y, z = z, z_hat = z_hat, x = cbind(1, x1),
+       Pi = Pi, p01 = p01, p10 = p10, pi_z = prev,
+       truth = c(gamma, alpha))
+}
+
+gen_sub_multi <- function(n = 3000, K = 3,
+                          gamma = c(1.0, -0.8), alpha = c(0.4, -0.6),
+                          family = "poisson", seed = 7) {
+  set.seed(seed)
+  Pi <- matrix(0.1, K, K); diag(Pi) <- 0.8
+  pi_z <- c(0.5, 0.3, 0.2)
+  Z  <- sample(0:(K - 1), n, replace = TRUE, prob = pi_z)
+  Zh <- vapply(Z, function(z) sample(0:(K - 1), 1, prob = Pi[, z + 1]), 0L)
+  x1 <- rnorm(n)
+  eta <- c(0, gamma)[Z + 1] + alpha[1] + alpha[2] * x1
+  y <- switch(family,
+              poisson  = rpois(n, exp(eta)),
+              binomial = rbinom(n, 1, plogis(eta)),
+              gaussian = eta + rnorm(n, 0, 0.4))
+  list(y = y, z = Z, z_hat = Zh, x = cbind(1, x1),
+       df = data.frame(y = y, z = factor(Zh), x1 = x1),
+       Pi = Pi, pi_z = pi_z, truth = c(gamma, alpha))
+}
+
+test_that("sub recovers true parameters across binary GLM families", {
+  for (fam in c("poisson", "binomial", "gaussian")) {
+    d <- gen_sub_binary(n = 4000, family = fam, seed = 42)
+    fit <- mcglm(y ~ mc(z, d$Pi) + x1, data = d$df, family = fam,
+                 method = c("naive", "cs", "sub"), pi_z = d$pi_z)
+    cf <- coef(fit, method = "sub")
+    tol <- if (fam == "binomial") 0.15 else 0.08
+    expect_true(all(abs(cf - d$truth) < tol), info = fam)
+    V <- vcov(fit, method = "sub")
+    expect_true(all(is.finite(V)), info = fam)
+    expect_true(all(diag(V) > 0), info = fam)
+    ev <- eigen(V, symmetric = TRUE, only.values = TRUE)$values
+    expect_true(min(ev) > -1e-10, info = fam)
+  }
+})
+
+test_that("sub reduces exactly to naive GLM under zero misclassification", {
+  d <- gen_sub_binary(n = 500, p01 = 0, p10 = 0, prev = 0.4,
+                      family = "poisson", seed = 13)
+  fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson",
+               method = c("naive", "sub"), p01 = 0, p10 = 0, pi_z = 0.4)
+  expect_equal(coef(fit, method = "sub"), coef(fit, method = "naive"),
+               tolerance = 1e-8)
+  expect_equal(vcov(fit, method = "sub"), vcov(fit, method = "naive"),
+               tolerance = 1e-8)
+})
+
+test_that("sub works for multicategory (K = 3) across GLM families", {
+  for (fam in c("poisson", "binomial", "gaussian")) {
+    d <- gen_sub_multi(n = 4000, K = 3, family = fam, seed = 7)
+    fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = fam,
+                 method = c("naive", "cs", "sub"),
+                 Pi = d$Pi, pi_z = d$pi_z)
+    cf <- coef(fit, method = "sub")
+    expect_named(cf, c("gamma1", "gamma2", "alpha0", "alpha1"))
+    tol <- if (fam == "binomial") 0.25 else 0.15
+    expect_true(all(abs(cf - d$truth) < tol), info = fam)
+    V <- vcov(fit, method = "sub")
+    expect_true(all(is.finite(V)) && all(diag(V) > 0), info = fam)
+  }
+})
+
+test_that("sub handles frequency weights (binary and multicategory)", {
+  for (fam in c("poisson", "gaussian")) {
+    d  <- gen_sub_binary(n = 1500, family = fam, seed = 9)
+    wt <- runif(nrow(d$df), 0.5, 1.5)
+    fit <- mcglm(y ~ mc(z, d$Pi) + x1, data = d$df, family = fam,
+                 method = "sub", pi_z = d$pi_z, weights = wt)
+    expect_true(all(is.finite(coef(fit, method = "sub"))), info = fam)
+    V <- vcov(fit, method = "sub")
+    expect_true(all(is.finite(V)) && all(diag(V) > 0), info = fam)
+
+    dm <- gen_sub_multi(n = 1500, K = 3, family = fam, seed = 10)
+    wtm <- runif(length(dm$y), 0.5, 1.5)
+    fitm <- mcglm(dm$y, z_hat = dm$z_hat, x = dm$x, family = fam,
+                  method = "sub", Pi = dm$Pi, pi_z = dm$pi_z, weights = wtm)
+    expect_true(all(is.finite(coef(fitm, method = "sub"))), info = fam)
+    Vm <- vcov(fitm, method = "sub")
+    expect_true(all(is.finite(Vm)) && all(diag(Vm) > 0), info = fam)
+  }
+})
+
+test_that("sub: formula and matrix interfaces agree with a validation sample; mclm forwards it", {
+  d <- gen_sub_binary(n = 800, family = "poisson", seed = 66)
+  idx <- sample.int(800, 200)
+  v <- list(z = d$z[idx], index = idx)
+  fit_form <- mcglm(y ~ mc(z) + x1, data = d$df, family = "poisson",
+                    method = "sub", validation = v)
+  fit_mat  <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson",
+                    method = "sub", validation = v)
+  expect_equal(unname(coef(fit_form, method = "sub")),
+               unname(coef(fit_mat, method = "sub")), tolerance = 1e-8)
+  expect_equal(unname(vcov(fit_form, method = "sub")),
+               unname(vcov(fit_mat, method = "sub")), tolerance = 1e-8)
+
+  fit_lm <- mclm(y ~ mc(z) + x1, data = d$df, method = "sub", validation = v,
+                 mc_control = control_mc(variance = "conditional"))
+  expect_length(coef(fit_lm, method = "sub"), 3L)
+  expect_true(all(is.finite(vcov(fit_lm, method = "sub"))))
+})
+
+test_that("sandwich::estfun and bread match vcov for sub (binary and K = 3)", {
+  skip_if_not_installed("sandwich")
+  d2 <- gen_sub_binary(n = 1000, family = "poisson", seed = 19)
+  fit2 <- mcglm(d2$y, z_hat = d2$z_hat, x = d2$x, family = "poisson",
+                method = c("cs", "sub"), p01 = d2$p01, p10 = d2$p10,
+                pi_z = d2$pi_z)
+  expect_equal(colMeans(sandwich::estfun(fit2, method = "sub")),
+               rep(0, 3), ignore_attr = TRUE, tolerance = 1e-6)
+  B2 <- sandwich::bread(fit2, method = "sub")
+  S2 <- sandwich::meat(fit2, method = "sub")
+  expect_equal(unname(B2 %*% S2 %*% t(B2) / nobs(fit2)),
+               unname(vcov(fit2, method = "sub")), tolerance = 1e-10)
+
+  d3 <- gen_sub_multi(n = 1000, K = 3, family = "poisson", seed = 23)
+  fit3 <- mcglm(d3$y, z_hat = d3$z_hat, x = d3$x, family = "poisson",
+                method = c("cs", "sub"), Pi = d3$Pi, pi_z = d3$pi_z)
+  expect_equal(colMeans(sandwich::estfun(fit3, method = "sub")),
+               rep(0, 4), ignore_attr = TRUE, tolerance = 1e-6)
+  B3 <- sandwich::bread(fit3, method = "sub")
+  S3 <- sandwich::meat(fit3, method = "sub")
+  expect_equal(unname(B3 %*% S3 %*% t(B3) / nobs(fit3)),
+               unname(vcov(fit3, method = "sub")), tolerance = 1e-10)
+
+  idx <- sample.int(1000, 200)
+  fit_v <- mcglm(d2$y, z_hat = d2$z_hat, x = d2$x, family = "poisson",
+                 method = "sub", validation = list(z = d2$z[idx], index = idx))
+  expect_error(sandwich::estfun(fit_v, method = "sub"), "known misclassification")
+  expect_error(sandwich::bread(fit_v, method = "sub"), "known misclassification")
+})
+
+test_that("sub guards against zero proxy probability and unidentified systems", {
+  set.seed(99)
+  n <- 100
+  x <- cbind(1, rnorm(n))
+  zh <- rbinom(n, 1, 0.5)
+  y_p <- rpois(n, exp(0.5 + 0.3 * x[, 2]))
+  # p10 = 1 with p01 = 0: no unit can have z_hat = 1
+  expect_error(
+    mcglm(y_p, z_hat = zh, x = x, family = "poisson", method = "sub",
+          p01 = 0, p10 = 1, pi_z = 0.5),
+    "P\\(Z_hat = j\\) implied by Pi and pi_z is zero")
+  # Pi with identical columns: P(Z | Z_hat) is constant and gamma is not
+  # identified; the fit warns, records the failure and reports no variance.
+  for (fam in c("gaussian", "poisson")) {
+    y <- if (fam == "gaussian") rnorm(n) else y_p
+    fit <- suppressWarnings(
+      mcglm(y, z_hat = zh, x = x, family = fam, method = "sub",
+            p01 = 0.5, p10 = 0.5, pi_z = 0.5))
+    expect_false(fit$convergence$sub$converged, info = fam)
+    expect_error(vcov(fit, method = "sub"), "No variance", info = fam)
+    expect_warning(
+      mcglm(y, z_hat = zh, x = x, family = fam, method = "sub",
+            p01 = 0.5, p10 = 0.5, pi_z = 0.5),
+      "did not converge")
+  }
 })

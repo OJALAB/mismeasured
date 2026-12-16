@@ -10,6 +10,10 @@
 * **`mcglm()` and `mclm()` now fit `method = c("naive", "bca", "bcm", "sub")`
   by default** instead of `c("naive", "bca", "bcm", "cs")`. Request `"cs"`
   explicitly to keep the previous corrected estimator.
+* **The `c1` and `c2` arguments of `mcglm()` and `mclm()` are removed.** The
+  drift constants are always derived from `p01`, `p10` and `pi_z` (or `Pi`).
+  They cannot determine `P(Z | Z_hat)`, which `"sub"`, `"ec"` and `"il"`
+  need, and supplying them bypassed the input checks.
 
 ## New features
 
@@ -21,7 +25,8 @@
   expectation of the naive score given `x` only; `"sub"` conditions on
   `(Z_hat, x)`, has the same Jacobian and a smaller middle matrix, and is
   therefore at least as efficient. Solver status is stored in
-  `fit$convergence`.
+  `fit$convergence`. `sandwich::estfun()` and `sandwich::bread()` support
+  `"sub"` with known probabilities.
 * **Expectation correction (`method = "ec"`) and induced likelihood
   (`method = "il"`)** following Yi et al. (2019, Sections 3.1, 3.3 and 4).
   Both use the full response distribution (Poisson, Bernoulli, or normal
@@ -138,9 +143,9 @@
   their true category. Standard errors come from a stacked sandwich over the
   regression and misclassification parameters; the latter are returned in
   `fit$nuisance$sub` and `fit$mc_estimate`, and `fit$validation_design`
-  records the design. Supplying `Pi` (also inside `mc()`), `p01`, `p10`,
-  `pi_z`, `c1` or `c2` together with a validation sample is an error for
-  `"sub"`; use `mc(z)` without a matrix, or `mc(z, estimate)`.
+  records the design. Supplying `Pi` (also inside `mc()`), `p01`, `p10` or
+  `pi_z` together with a validation sample is an error for `"sub"`; use
+  `mc(z)` without a matrix, or `mc(z, estimate)`.
 * **Estimated misclassification matrices as objects.**
   `validation_sample()` describes an internal (`index`) or external
   (`z_hat`) audit sample with optional design weights (inverse inclusion
@@ -174,6 +179,9 @@
 * When a validation sample is given without probabilities, `"bca"`, `"bcm"`
   and `"cs"` use the validation-sample proportions (for `"cs"` these are the
   empirical probabilities its validation covariance requires).
+* `mclm()` gains `validation` and `mc_control`, forwarded to `mcglm()`.
+* `"cs_akn"` with known probabilities records its solver status in
+  `fit$convergence`, as `"sub"`, `"ec"` and `"il"` do.
 
 # mismeasured 0.7.1
 

@@ -201,7 +201,9 @@
   fam_str <- fam$family
 
   if (identical(fam_str, "gaussian"))
-    return(.akn_fit_gaussian_closed(y, x_akn, x, K, wt = wt))
+    return(list(coefficients = .akn_fit_gaussian_closed(y, x_akn, x, K,
+                                                        wt = wt),
+                converged = TRUE, termcd = 1L, iterations = 0L))
 
   score_mean <- function(psi) {
     Phi <- .akn_phi(psi, y, x_akn, x, K, fam)
@@ -213,8 +215,10 @@
   sol <- nleqslv::nleqslv(psi_init, score_mean, jac = score_jac,
                           control = list(maxit = 500, ftol = 1e-12))
   if (sol$termcd > 2)
-    warning("cs_akn solver did not converge (termcd = ", sol$termcd, ")")
-  sol$x
+    warning("cs_akn solver did not converge (termcd = ", sol$termcd, ")",
+            call. = FALSE)
+  list(coefficients = sol$x, converged = sol$termcd <= 2,
+       termcd = sol$termcd, iterations = sol$iter)
 }
 
 #' Sandwich variance for cs_akn

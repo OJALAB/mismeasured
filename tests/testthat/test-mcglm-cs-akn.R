@@ -195,3 +195,32 @@ test_that("cs_akn and cs converge to the same point as n grows (Poisson K=2)", {
   expect_true(max(abs(coef(fit, method = "cs") -
                       coef(fit, method = "cs_akn"))) < 0.01)
 })
+
+# ---- From the main branch (PR #24) ----------------------------------------
+# Its regressed-eta cs_akn tests are ported with misclass_formula.
+
+test_that("cs_akn formula and mclm interfaces work with validation", {
+  set.seed(55)
+  n <- 500
+  nv <- 200
+  w <- cbind(1, rnorm(n))
+  x <- w
+  eta_rho <- c(0.2, 0.5)
+  eta_01  <- c(-1.4, 0.6)
+  eta_10  <- c(-1.3, -0.4)
+  rho <- plogis(as.numeric(w %*% eta_rho))
+  z   <- rbinom(n, 1, rho)
+  p01 <- plogis(as.numeric(w %*% eta_01))
+  p10 <- plogis(as.numeric(w %*% eta_10))
+  zh  <- ifelse(z == 0L, rbinom(n, 1, p01), 1L - rbinom(n, 1, p10))
+  y <- rpois(n, exp(0.7 * z - 0.4 + 0.5 * x[, 2]))
+  idx <- sample.int(n, nv)
+  v <- list(z = z[idx], index = idx)
+  df <- data.frame(y = y, z = factor(zh), x1 = x[, 2])
+  fit_form <- mcglm(y ~ mc(z) + x1, data = df, family = "poisson", method = "cs_akn", validation = v)
+  fit_mat  <- mcglm(y, z_hat = zh, x = x, family = "poisson", method = "cs_akn", validation = v)
+  expect_equal(unname(coef(fit_form, method = "cs_akn")), unname(coef(fit_mat, method = "cs_akn")), tolerance = 1e-7)
+  expect_equal(unname(vcov(fit_form, method = "cs_akn")), unname(vcov(fit_mat, method = "cs_akn")), tolerance = 1e-7)
+  fit_lm <- mclm(y ~ mc(z) + x1, data = df, method = "cs_akn", validation = v)
+  expect_equal(length(coef(fit_lm, method = "cs_akn")), 3L)
+})

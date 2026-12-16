@@ -13,8 +13,6 @@ mclm(
   pi_z = NULL,
   Pi = NULL,
   K = NULL,
-  c1 = NULL,
-  c2 = NULL,
   iterate = FALSE,
   jacobian = c("analytical", "numerical"),
   fix_omega = FALSE,
@@ -24,7 +22,9 @@ mclm(
   homoskedastic = TRUE,
   optim_control = list(),
   z_hat = NULL,
-  x = NULL
+  x = NULL,
+  validation = NULL,
+  mc_control = control_mc()
 )
 }
 \arguments{
@@ -89,15 +89,6 @@ when using the formula interface.}
 \item{K}{Number of latent categories. Auto-detected from \code{Pi}
 or, failing that, from the levels of \code{z_hat}.}
 
-\item{c1}{Pre-computed misclassification constant
-\eqn{c_1 = p_{01}(1 - \pi)} (binary case, advanced use). Computed
-from \code{p01} and \code{pi_z} when \code{NULL}.}
-
-\item{c2}{Pre-computed misclassification constant
-\eqn{c_2 = p_{01}(1 - \pi) - p_{10} \pi} (binary case, advanced
-use). Computed from \code{p01}, \code{p10} and \code{pi_z} when
-\code{NULL}.}
-
 \item{iterate}{Logical. If \code{TRUE}, iterate the BCA/BCM updates
 to convergence (the iterated BCM solves the corrected score
 equation; iterated BCA performs Newton steps on the additive
@@ -142,6 +133,85 @@ pooled nonbaseline variance.}
 \item{x}{Covariate matrix \eqn{[x_1, \dots, x_n]^\top} of dimension
 \eqn{n \times r}; should include an intercept column when one is
 desired (matrix interface only).}
+
+\item{validation}{Optional validation (audit) sample in which the true
+category is observed next to the proxy: a
+\code{\link{validation_sample}} (with optional design weights, strata
+and Hajek/Horvitz--Thompson estimator), an \code{\link{estimate_mc}}
+result, or the list forms \code{list(z = true_codes, z_hat =
+proxy_codes)} (external) and \code{list(z = true_codes, index =
+regression_row_numbers)} (internal; proxies taken from those rows).
+Equivalently, pass an \code{estimate_mc()} result inside the formula
+as \code{mc(z, estimate)}. Categories are matched to the levels of the
+\code{mc()} variable \emph{by label} (factor, character, or numbers
+compared as labels; integer codes \code{0, ..., K-1} for an
+integer-coded proxy), and every true category must occur. Its effect
+depends on the method:
+\describe{
+  \item{\code{"sub"}}{\eqn{\Pi} and \eqn{\pi_z} are \emph{estimated}
+    (see \code{\link{estimate_mc}} and \code{mc_control}); supplying
+    \code{Pi} (also inside \code{mc()}), \code{p01}, \code{p10},
+    or \code{pi_z} is then an error. With
+    internal validation the validated rows enter the estimating
+    equation through their true category (see
+    \code{\link{control_mc}(beta_equation = )}). The reported
+    covariance is the stacked sandwich for the regression and
+    misclassification parameters (or conditional on the latter with
+    \code{control_mc(variance = "conditional")}); the estimates are in
+    \code{$nuisance} and \code{$mc_estimate}.}
+  \item{\code{"ec"}}{as \code{"sub"}: the estimated probabilities are
+    plugged into the expectation-corrected score and the stacked
+    sandwich propagates their uncertainty.}
+  \item{\code{"il"}}{the misclassification probabilities are
+    estimated \emph{jointly} with \eqn{\psi} by maximising the
+    likelihood of the main study and the validation sample, so the
+    main study also informs \eqn{\Pi} and \eqn{\pi}; the
+    \code{estimate_mc()} result only provides starting values.
+    Internal validation rows contribute their complete-data
+    likelihood; selection into an internal audit may depend on the
+    observed \eqn{(Y, \hat Z, x)} and design weights are not needed.
+    External validation units contribute
+    \eqn{\log \Pi_{\hat z z}} and, with
+    \code{prevalence = "validation"}, \eqn{\log \pi_z} (design
+    weights, normalised to sum to \eqn{n_V}, give a
+    pseudo-likelihood). The estimates are in \code{$nuisance$il}.}
+  \item{prevalence model}{with \code{control_mc(prevalence_model =
+    ~ ...)}, \code{"sub"}, \code{"ec"} and \code{"il"} use
+    \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto \Pi_{\hat z_i \ell}
+    \pi_\ell(x_i)} with a multinomial-logit \eqn{\pi_\ell(x)} fitted by
+    \code{nnet::multinom}; its coefficients are part of the stacked
+    sandwich (\code{"il"}: of the joint likelihood). The model's
+    variables come from \code{data} (formula interface) and, for an
+    external audit with \code{prevalence = "validation"}, from
+    \code{validation_sample(data = )}. \code{"bca"}, \code{"bcm"} and
+    \code{"cs"} cannot be combined with it.}
+  \item{\code{"cs_akn"}}{\eqn{\Pi} is estimated from the validation
+    sample and plugged into the unbiased surrogate; the stacked
+    sandwich propagates its uncertainty. The prevalence is not used,
+    so neither its source nor a dependence of \eqn{Z} on \eqn{x}
+    matters; the design of the audit does (a \eqn{\hat Z}-stratified
+    audit must be declared, otherwise \eqn{\hat\Pi} is biased).}
+  \item{\code{"cs"}, \code{"bca"}, \code{"bcm"}, \code{"onestep"}}{use
+    the estimated probabilities as plug-ins (their point estimates do
+    not use the audit's true categories; \code{"onestep"} needs
+    \code{fix_omega = TRUE}). Their covariance adds the uncertainty of
+    the estimated probabilities through the stacked estimating
+    functions, for any audit design: \code{"cs"} and \code{"onestep"}
+    as Z-estimators, \code{"bca"} and \code{"bcm"} through their
+    estimating equations stacked with the naive score. Probabilities
+    supplied together with the audit must equal its estimates.}
+}
+With \code{NULL}, all methods condition on the supplied
+probabilities, including when \code{pi_z} is inferred from proxy
+frequencies.}
+
+\item{mc_control}{A \code{\link{control_mc}} object: how the
+misclassification probabilities are estimated from \code{validation}
+(prevalence source, diagnostics) and how their estimation enters the
+fit (\code{variance}, \code{beta_equation}). When \code{validation}
+is already an \code{estimate_mc()} result, its own estimation settings
+are kept and only \code{variance} and \code{beta_equation} are taken
+from here.}
 }
 \value{
 An object of class \code{"mcglm"} with components:

@@ -189,7 +189,7 @@ test_that("validation metadata rejects inconsistent probabilities and unsupporte
   expect_error(fit(args = only_naive), "requires a corrected method")
 })
 
-test_that("formula, binary c1/c2, and multicategory numerical Jacobian interfaces work", {
+test_that("formula, binary p01/p10/pi_z, and multicategory numerical Jacobian interfaces work", {
   d <- .csv_fixture()
   a <- d$args
   df <- data.frame(y = a$formula, z = a$z_hat, x = a$x[, 2])
@@ -198,8 +198,10 @@ test_that("formula, binary c1/c2, and multicategory numerical Jacobian interface
   direct <- do.call(mcglm, c(a, list(validation = d$v)))
   expect_equal(unname(vcov(fitted, method = "cs")), unname(vcov(direct, method = "cs")))
   a$Pi <- a$pi_z <- NULL
-  a$c1 <- d$B[2, 1]
-  a$c2 <- d$B[2, 1] - d$B[1, 2]
+  pi_z_emp <- d$B[1, 2] + d$B[2, 2]
+  a$p01 <- d$B[2, 1] / (1 - pi_z_emp)
+  a$p10 <- d$B[1, 2] / pi_z_emp
+  a$pi_z <- pi_z_emp
   constants <- do.call(mcglm, c(a, list(validation = d$v)))
   expect_equal(vcov(constants, method = "cs"), vcov(direct, method = "cs"))
   d3 <- .csv_fixture(3L)
@@ -231,4 +233,69 @@ test_that("zero empirical misclassification adds no validation uncertainty", {
     fit <- do.call(mcglm, c(d$args, list(validation = d$v)))
     expect_equal(vcov(fit, method = "cs"), vcov(old, method = "cs"), tolerance = 1e-8)
   }
+})
+
+# ---- From the main branch (PR #24) ----------------------------------------
+# The covariate-dependent (regressed eta) tests of PR #24 are not carried over
+# here: the eta/w interface is replaced by misclass_formula/prevalence_formula
+# and they are ported with it (see origin/main 2f159ed).
+
+test_that("c1 and c2 arguments are rejected as unused arguments", {
+  d <- .csv_fixture()
+  a <- d$args
+  df <- data.frame(y = a$formula, z = factor(a$z_hat), x1 = a$x[, 2])
+  expect_error(mcglm(y ~ mc(z) + x1, data = df, c1 = 0.1), "unused argument")
+  expect_error(mcglm(y ~ mc(z) + x1, data = df, c2 = 0.1), "unused argument")
+  expect_error(mcglm(a$formula, z_hat = a$z_hat, x = a$x, c1 = 0.1),
+               "unused argument")
+  expect_error(mclm(a$formula, z_hat = a$z_hat, x = a$x, c2 = 0.1),
+               "unused argument")
+})
+
+test_that("formula, matrix and mclm interfaces agree with a validation list", {
+  d <- .csv_fixture()
+  a <- d$args
+  df <- data.frame(y = a$formula, z = factor(a$z_hat), x1 = a$x[, 2])
+  fit_formula <- mcglm(y ~ mc(z) + x1, data = df, family = a$family,
+                       method = "cs", validation = d$v)
+  fit_matrix  <- mcglm(a$formula, z_hat = a$z_hat, x = a$x, family = a$family,
+                       method = "cs", validation = d$v)
+  expect_equal(unname(coef(fit_formula, method = "cs")),
+               unname(coef(fit_matrix, method = "cs")))
+  expect_equal(unname(vcov(fit_formula, method = "cs")),
+               unname(vcov(fit_matrix, method = "cs")))
+  fit_lm <- mclm(y ~ mc(z) + x1, data = df, method = "cs", validation = d$v)
+  expect_length(coef(fit_lm, method = "cs"), 3L)
+})
+
+test_that("cs_akn solver failure warns and is recorded in the convergence status", {
+  expect_warning(
+    res <- mismeasured:::.mcglm_fit_cs_akn(
+      c(30, -30), c(rep(100, 5), rep(0, 5)),
+      matrix(c(rep(-10, 5), rep(10, 5)), 10, 1),
+      matrix(c(rep(1, 5), rep(-1, 5)), 10, 1),
+      K = 2L, family = "poisson"
+    ),
+    "did not converge"
+  )
+  expect_false(res$converged)
+  expect_gt(res$termcd, 2)
+  # mcglm() stores the status per method, as for sub, ec and il
+  d <- .csv_fixture()
+  a <- d$args
+  fit <- mcglm(a$formula, z_hat = a$z_hat, x = a$x, family = a$family,
+               method = "cs_akn", Pi = a$Pi)
+  expect_true(fit$convergence$cs_akn$converged)
+})
+
+test_that("a singular cs_akn Jacobian gives no variance instead of a pseudo-inverse", {
+  set.seed(5)
+  n <- 200
+  zh <- rbinom(n, 1, 0.5)
+  y <- rpois(n, 1)
+  x_akn <- matrix((zh - 0.1) / 0.8, n, 1)
+  x_collinear <- cbind(1, rep(1, n))   # alpha not identified
+  expect_error(
+    mismeasured:::.mcglm_vcov_cs_akn(c(0.2, 0.1, 0.1), y, x_akn, x_collinear,
+                                     2L, "poisson"))
 })
