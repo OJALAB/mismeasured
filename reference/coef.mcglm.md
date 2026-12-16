@@ -18,8 +18,9 @@ coef(object, method = NULL, ...)
 - method:
 
   Optional character: which estimator to extract (`"naive"`, `"bca"`,
-  `"bcm"`, `"cs"`, `"onestep"`). If `NULL`, returns the coefficients of
-  the default method (the last one fit), consistently with
+  `"bcm"`, `"cs"`, `"cs_akn"`, `"sub"`, `"onestep"`). If `NULL`, returns
+  the coefficients of the default method (the last one fit),
+  consistently with
   [`vcov.mcglm`](https://ojalab.github.io/mismeasured/reference/vcov.mcglm.md)
   and
   [`predict.mcglm`](https://ojalab.github.io/mismeasured/reference/predict.mcglm.md)

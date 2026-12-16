@@ -4,7 +4,9 @@ Returns the \\n \times p\\ matrix of per-observation estimating
 functions evaluated at the coefficients of the chosen `method`. For
 `method = "cs"` these are the corrected-score contributions
 \\\phi_i(\hat\psi) = \hat\xi_i\\y_i - \mu(\tilde\eta_i)\\ -
-m_i(\hat\psi)\\; for `"naive"`, `"bca"` and `"bcm"` they are the
+m_i(\hat\psi)\\; for `method = "sub"` these are the
+subtraction-correction contributions \\\hat\xi_i\\y_i - E\[Y_i \mid \hat
+Z_i, x_i\]\\\\; for `"naive"`, `"bca"` and `"bcm"` they are the
 proxy-score contributions \\\hat\xi_i\\y_i - \mu(\tilde\eta_i)\\\\
 (whose sandwich is the asymptotic variance of all three estimators in
 the drifting regime).
@@ -25,7 +27,7 @@ estfun(x, method = NULL, ...)
 - method:
 
   Estimation method; defaults to the last fitted one. One of `"naive"`,
-  `"bca"`, `"bcm"`, `"cs"`.
+  `"bca"`, `"bcm"`, `"cs"`, `"sub"`.
 
 - ...:
 

@@ -19,8 +19,8 @@ mclm(
   pi_z = NULL,
   Pi = NULL,
   K = NULL,
-  c1 = NULL,
-  c2 = NULL,
+  eta = NULL,
+  w = NULL,
   iterate = FALSE,
   jacobian = c("analytical", "numerical"),
   fix_omega = FALSE,
@@ -29,6 +29,7 @@ mclm(
   J = NULL,
   homoskedastic = TRUE,
   optim_control = list(),
+  validation = NULL,
   z_hat = NULL,
   x = NULL
 )
@@ -54,12 +55,17 @@ mclm(
 - method:
 
   Character vector of estimators to fit. Any subset of
-  `c("naive", "bca", "bcm", "cs", "cs_akn", "onestep")`; the default is
-  the four analytical estimators `c("naive", "bca", "bcm", "cs")`. The
-  `"cs_akn"` entry selects the Akazawa–Kinukawa–Nakamura (1998)
-  corrected-score construction (an alternative formulation of `"cs"`
-  based on the unbiased-surrogate transform \\x = Q^{-1}(u - p_0)\\); it
-  needs only \\\Pi\\ (not \\\pi_z\\) and is unsupported for
+  `c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "onestep")`; the
+  default is the four analytical estimators
+  `c("naive", "bca", "bcm", "cs")`. The `"cs_akn"` entry selects the
+  Akazawa–Kinukawa–Nakamura (1998) corrected-score construction (an
+  alternative formulation of `"cs"` based on the unbiased-surrogate
+  transform \\x = Q^{-1}(u - p_0)\\); it needs only \\\Pi\\ (not
+  \\\pi_z\\). The `"sub"` entry selects the subtraction-correction
+  estimator of Yi et al. (2019), which subtracts \\E\[S_i \mid \hat Z_i,
+  x_i\]\\ rather than \\E\[S_i \mid x_i\]\\, generally achieving lower
+  variance than `"cs"` at the expense of requiring the prevalence model
+  \\\Pr(Z \mid x)\\. Both `"cs_akn"` and `"sub"` are unsupported for
   `family = "multinomial"`.
 
 - p01:
@@ -92,17 +98,20 @@ mclm(
   Number of latent categories. Auto-detected from `Pi` or, failing that,
   from the levels of `z_hat`.
 
-- c1:
+- eta:
 
-  Pre-computed misclassification constant \\c_1 = p\_{01}(1 - \pi)\\
-  (binary case, advanced use). Computed from `p01` and `pi_z` when
-  `NULL`.
+  Optional regressed misclassification/prevalence parameters \\\hat\eta
+  = (\hat\eta\_\rho^\top, \hat\eta\_{01}^\top,
+  \hat\eta\_{10}^\top)^\top\\ for binary misclassification. Either a
+  named list with components `rho`, `p01`, `p10` (each a coefficient
+  vector or fitted `glm` object), or a numeric vector of length \\3
+  \times \text{ncol}(w)\\.
 
-- c2:
+- w:
 
-  Pre-computed misclassification constant \\c_2 = p\_{01}(1 - \pi) -
-  p\_{10} \pi\\ (binary case, advanced use). Computed from `p01`, `p10`
-  and `pi_z` when `NULL`.
+  Optional covariate matrix (or one-sided formula) for the
+  misclassification and prevalence models \\\expit(w^\top \eta)\\.
+  Defaults to the regression covariates \\x\\.
 
 - iterate:
 
@@ -155,6 +164,34 @@ mclm(
   List of control parameters passed to
   [`nlminb`](https://rdrr.io/r/stats/nlminb.html) for the one-step
   estimator.
+
+- validation:
+
+  Optional list describing the sample used to estimate the probabilities
+  (or regressed parameters \\\eta\\) for `method = "cs"`, `"cs_akn"`, or
+  `"sub"`. For independent external validation use
+  `list(z = true_codes, z_hat = proxy_codes)`. For an internal simple
+  random subsample use
+  `list(z = true_codes, index = regression_row_numbers)`; proxy codes
+  are taken from those rows, which remain in the regression. Codes must
+  be numeric integers in `0, ..., K-1`, in the model's category order.
+  When supplying constant `pi_z` and `Pi` (or binary `p01/p10/pi_z`)
+  alongside `validation`, they must match the empirical proportions in
+  the validation sample; in this mode `validation` adjusts only the
+  covariance, adding validation uncertainty and, for internal
+  validation, the overlap covariance. When probabilities are omitted (or
+  `w` is given), logistic models for \\\eta\\ are estimated on the
+  validation sample. If any block of the validation Hessian \\H\_\eta\\
+  (`rho`, `p01`, or `p10`) is singular or near-singular—for example
+  under exact classification (\\p\_{01} = 0\\ or \\p\_{10} = 0\\),
+  separation, or a rank-deficient validation design—that block
+  automatically falls back with a warning to the standard sample
+  proportion estimator with its exact scalar influence function
+  (recorded in `object$validation$block_type`). Requires unweighted
+  observations (or all weights equal to one) and every true category
+  present in validation. With `NULL`, the variance conditional on the
+  supplied probabilities is used, including when `pi_z` is inferred from
+  proxy frequencies.
 
 - z_hat:
 
