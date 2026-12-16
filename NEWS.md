@@ -1,3 +1,36 @@
+# mismeasured (development version)
+
+## New features
+
+* **Subtraction-correction estimator (`method = "sub"`).** Implements the
+  subtraction-correction method of Yi, Yan, Liao and Spiegelman (2019,
+  doi:10.1515/ijb-2017-0002) in `mcglm()` and `mclm()` for binary (`K = 2`)
+  and multicategory (`K >= 3`) misclassified covariates across Gaussian,
+  Poisson, and Binomial families. By conditioning the subtracted expectation
+  on both the surrogate and error-free covariates, `"sub"` achieves lower
+  asymptotic variance than `"cs"` while preserving the numerical stability of
+  corrected-score estimating equations. Includes exact analytical sandwich
+  variance estimators (with constant-cell and regressed-`eta` external and
+  internal validation adjustments), frequency weights, and `sandwich::estfun()`
+  / `sandwich::bread()` support.
+* **Covariate-dependent misclassification (`eta`, `w`, `validation`).**
+  `mcglm()` and `mclm()` support covariate-dependent prevalence and
+  misclassification logistic models for binary covariates in `"cs"`,
+  `"cs_akn"`, and `"sub"`, estimated from internal or external validation data
+  or supplied directly via `eta` and `w`, with exact validation-adjusted
+  sandwich covariance matrices. Whenever any block of the validation Hessian
+  `H_eta` (`rho`, `p01`, or `p10`) is singular or near-singular (e.g., exact
+  classification with `p01 = 0` or `p10 = 0`, separation, or rank deficiency),
+  that block automatically falls back to the standard sample proportion
+  estimator with its exact influence function, keeping estimation and variance
+  computation finite and convergent.
+
+## Breaking changes
+
+* Removed the legacy `c1` and `c2` user-facing arguments from `mcglm()` and
+  `mclm()`. Supply `p01`/`p10`/`pi_z`, `Pi`, `eta`, or `validation` directly;
+  drift constants are derived internally.
+
 # mismeasured 0.7.0
 
 ## New features
