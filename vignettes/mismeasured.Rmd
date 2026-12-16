@@ -1,6 +1,6 @@
 ---
 title: "Getting started with mismeasured"
-author: "Maciej Beresewicz"
+author: "Maciej Beręsewicz"
 date: "`r Sys.Date()`"
 output: rmarkdown::html_vignette
 vignette: >
@@ -28,7 +28,7 @@ toolsets:
 | Toolset                     | When to use                                                                         | Vignette                          |
 |-----------------------------|--------------------------------------------------------------------------------------|-----------------------------------|
 | `simex()`                   | Continuous measurement error, Berkson error, single or multiple misclassified factors, response misclassification | `vignette("simex", "mismeasured")`  |
-| `mcglm()` / `mclm()`        | A misclassified discrete covariate with known $\Pi$ or $\Pi$ estimated from an audit, where you want analytical bias-corrected GLM/LM inference | `vignette("mcglm", "mismeasured")`, `vignette("validation", "mismeasured")`, `vignette("sparse", "mismeasured")` |
+| `mcglm()` / `mclm()`        | A misclassified discrete covariate with known $\Pi$ or $\Pi$ estimated from an audit, where you want analytical bias-corrected GLM/LM inference | `vignette("mcglm", "mismeasured")`, `vignette("cheatsheet", "mismeasured")`, `vignette("validation", "mismeasured")`, `vignette("sparse", "mismeasured")` |
 
 Variables subject to error are marked directly in the formula:
 `me(x, sd)` for continuous measurement error, `mc(z, Pi)` for discrete

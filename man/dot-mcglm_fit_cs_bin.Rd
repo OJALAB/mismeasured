@@ -2,11 +2,17 @@
 % Please edit documentation in R/mcglm-estimators.R
 \name{.mcglm_fit_cs_bin}
 \alias{.mcglm_fit_cs_bin}
-\title{Corrected-score estimator for binary misclassification}
+\title{Drift-corrected score estimator for binary misclassification}
 \usage{
 .mcglm_fit_cs_bin(psi_init, y, xi_hat, x, family, c1, c2, wt = NULL)
 }
+\value{
+List with \code{coefficients}, \code{converged}, \code{termcd}
+  and \code{iterations}.
+}
 \description{
-Corrected-score estimator for binary misclassification
+Solves \eqn{N^{-1}\sum_i w_i\{\hat\xi_i(Y_i - \mu(\psi^\top\hat\xi_i)) -
+m_i(\psi)\} = 0}; \code{c1} and \code{c2} are scalars or, for
+covariate-dependent misclassification, one value per observation.
 }
 \keyword{internal}

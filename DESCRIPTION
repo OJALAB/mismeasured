@@ -3,7 +3,7 @@ Type: Package
 Title: Bias Correction for GLMs with Measurement Error and Misclassification
 Version: 0.7.1
 Authors@R: c(
-    person("Maciej", "Beresewicz", role = c("aut", "cre"),
+    person("Maciej", "Beręsewicz", role = c("aut", "cre"),
            email = "maciej.beresewicz@ue.poznan.pl",
            comment = c(ORCID = "0000-0002-8281-4301")),
     person("Michal", "Warmuz", role = "aut"))
@@ -43,6 +43,7 @@ Suggests:
     sandwich,
     lmtest,
     marginaleffects,
+    numDeriv,
     testthat (>= 3.0.0),
     knitr,
     rmarkdown,

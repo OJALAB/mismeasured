@@ -1,6 +1,6 @@
 ---
 title: "Bias-corrected GLMs with misclassified covariates: mcglm() and mclm()"
-author: "Maciej Beresewicz"
+author: "Maciej Beręsewicz"
 date: "`r Sys.Date()`"
 output: rmarkdown::html_vignette
 vignette: >
@@ -31,6 +31,9 @@ and multiplicative bias corrections (BCA, BCM), the drift-corrected score
 correction (EC), the induced likelihood (IL), the corrected score of
 Akazawa, Kinukawa and Nakamura (CS-AKN) and a one-step mixture likelihood.
 
+For a one-page comparison of the estimators, what each conditions on, needs
+and costs, see `vignette("cheatsheet", "mismeasured")`.
+
 Here the misclassification probabilities are taken as known. When they are
 estimated from an audit, see `vignette("validation", "mismeasured")`; for
 many categories and small audits, `vignette("sparse", "mismeasured")`; for
@@ -55,11 +58,15 @@ $W_{j\ell} = \Pr(Z = \ell \mid \hat Z = j) =
 \Pi_{j\ell}\pi_\ell / \sum_m \Pi_{jm}\pi_m$. Misclassification is
 nondifferential, $\hat Z_i \perp\!\!\!\perp (Y_i, x_i) \mid Z_i$.
 
-**Prevalence.** All methods except CS-AKN use one prevalence $\pi$ for
-every observation, i.e. they assume that $Z$ is independent of $x$. When
-the latent category depends on the covariates they are biased unless a
-covariate-dependent prevalence $\Pr(Z \mid x)$ is modelled
-(`control_mc(prevalence_model = ~ ...)`, see the validation vignette).
+**Prevalence.** By default all methods except CS-AKN use one prevalence
+$\pi$ for every observation, i.e. they assume that $Z$ is independent of
+$x$. When the latent category depends on the covariates they are biased
+unless a covariate-dependent prevalence $\rho(x_i) = \Pr(Z_i = 1 \mid x_i)$
+is supplied (for $K = 2$, `pi_z` with one value per observation; the
+rates `p01` and `p10` may vary with $x$ in the same way, see
+[below](#covariate-dependent-misclassification-k-2)) or modelled from a
+validation sample (`control_mc(prevalence_model = ~ ...)`, see the
+validation vignette).
 
 ## The naive estimator and its drift
 
@@ -75,21 +82,25 @@ m_i(\psi) = \begin{pmatrix} -c_1\, \delta_i(\psi) \\ -c_2\, \delta_i(\psi)\, x_i
 \delta_i(\psi) = \mu(\gamma + \alpha^\top x_i) - \mu(\alpha^\top x_i),
 $$
 $c_1 = p_{01}(1-\pi)$ and $c_2 = p_{01}(1-\pi) - p_{10}\pi$ (Warmuz and
-Beresewicz, 2026; the multicategory drift uses $(\Pi, \pi)$ in the same
+Beręsewicz, 2026; the multicategory drift uses $(\Pi, \pi)$ in the same
 way). The drift is the conditional expectation of the naive score given the
 covariates, $m_i(\psi) = \mathbb{E}_\psi[\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} \mid x_i]$.
+The derivation needs only nondifferential misclassification given $x_i$,
+so with covariate-dependent probabilities the same formula holds with
+$c_1(x_i) = p_{01}(x_i)\{1 - \rho(x_i)\}$ and
+$c_2(x_i) = c_1(x_i) - p_{10}(x_i)\rho(x_i)$.
 
 ## The estimators
 
 | Method | Estimating function or idea | Needs | Assumes $Z \perp x$ |
 |---|---|---|---|
 | `naive` | proxy GLM | -- | -- (inconsistent) |
-| `bca` | $\hat\psi - \hat I^{-1}\hat m(\hat\psi)$ | $\Pi, \pi$ | yes |
-| `bcm` | $\hat\psi - (\hat I + \hat M)^{-1}\hat m(\hat\psi)$ | $\Pi, \pi$ | yes |
-| `cs` | $\sum_i [\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi)] = 0$ | $\Pi, \pi$ | yes |
-| `sub` | $\sum_i \hat\xi_i\{Y_i - \nu_i(\psi)\} = 0$, $\nu_i = \sum_\ell W_{\hat z_i\ell}\,\mu(\gamma_\ell + \alpha^\top x_i)$ | $\Pi, \pi$ | yes (or a prevalence model) |
-| `ec` | $\sum_i \sum_\ell \omega_{i\ell}(\psi) S_{i\ell}(\psi) = 0$, $\omega_{i\ell} \propto W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)$ | $\Pi, \pi$, response distribution | yes (or a prevalence model) |
-| `il` | maximise $\prod_i \sum_\ell W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)$ | $\Pi, \pi$, response distribution | yes (or a prevalence model) |
+| `bca` | $\hat\psi - \hat I^{-1}\hat m(\hat\psi)$ | $\Pi, \pi$ | yes (or per-observation $\pi$) |
+| `bcm` | $\hat\psi - (\hat I + \hat M)^{-1}\hat m(\hat\psi)$ | $\Pi, \pi$ | yes (or per-observation $\pi$) |
+| `cs` | $\sum_i [\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi)] = 0$ | $\Pi, \pi$ | yes (or per-observation $\pi$) |
+| `sub` | $\sum_i \hat\xi_i\{Y_i - \nu_i(\psi)\} = 0$, $\nu_i = \sum_\ell W_{\hat z_i\ell}\,\mu(\gamma_\ell + \alpha^\top x_i)$ | $\Pi, \pi$ | yes (or per-observation $\pi$, or a prevalence model) |
+| `ec` | $\sum_i \sum_\ell \omega_{i\ell}(\psi) S_{i\ell}(\psi) = 0$, $\omega_{i\ell} \propto W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)$ | $\Pi, \pi$, response distribution | yes (or per-observation $\pi$, or a prevalence model) |
+| `il` | maximise $\prod_i \sum_\ell W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)$ | $\Pi, \pi$, response distribution | yes (or per-observation $\pi$, or a prevalence model) |
 | `cs_akn` | corrected score: $\sum_i \sum_\ell \tilde x_{i\ell} S_{i\ell}(\psi) = 0$, $\tilde x_{i\cdot}$ the $\hat z_i$-th column of $\Pi^{-1}$ | $\Pi$ only | no |
 | `onestep` | maximise $\prod_i \sum_\ell \omega_{\hat z_i\ell} f(Y_i \mid \ell, x_i)$ with free or fixed weights | -- (`fix_omega = TRUE`: $\Pi, \pi$) | yes |
 
@@ -227,6 +238,47 @@ round(do.call(rbind, fit3$coefficients), 3)
 
 The true effects are $\gamma = (1.0, -0.9)$.
 
+### Covariate-dependent misclassification ($K = 2$)
+
+For a binary latent category, `p01`, `p10` and `pi_z` may hold one value
+per observation: $p_{01}(x_i)$, $p_{10}(x_i)$ and
+$\rho(x_i) = \Pr(Z_i = 1 \mid x_i)$, for example predictions from models
+fitted on an audit. `bca`, `bcm` and `cs` then use the drift with
+$c_1(x_i)$ and $c_2(x_i)$, `sub`, `ec` and `il` use
+$\Pr(Z_i = \ell \mid \hat Z_i, x_i)$, and `cs_akn` the surrogate
+$\{\hat Z_i - p_{01}(x_i)\} / \{1 - p_{01}(x_i) - p_{10}(x_i)\}$. The
+probabilities are treated as known. Below, $Z$ and both error rates
+depend on $x_1$:
+
+```{r covdep}
+n   <- 5000
+x1  <- rnorm(n)
+rho <- plogis(-0.5 + 1.5 * x1)   # P(Z = 1 | x)
+p01 <- plogis(-2.5 + 1.0 * x1)   # P(Z_hat = 1 | Z = 0, x)
+p10 <- plogis(-1.5 - 0.8 * x1)   # P(Z_hat = 0 | Z = 1, x)
+z   <- rbinom(n, 1, rho)
+zh  <- ifelse(z == 1, 1 - rbinom(n, 1, p10), rbinom(n, 1, p01))
+y   <- rpois(n, exp(0.6 * z - 0.4 + 0.5 * x1))
+dfx <- data.frame(y = y, z = zh, x1 = x1)
+
+mx <- c("naive", "cs", "sub", "il", "cs_akn")
+fit_avg <- mcglm(y ~ mc(z) + x1, data = dfx, method = mx,
+                 p01 = mean(p01), p10 = mean(p10), pi_z = mean(rho))
+fit_x   <- mcglm(y ~ mc(z) + x1, data = dfx, method = mx,
+                 p01 = p01, p10 = p10, pi_z = rho)
+gx <- rbind(averaged        = sapply(mx, function(k) coef(fit_avg, method = k)[[1]]),
+            per_observation = sapply(mx, function(k) coef(fit_x, method = k)[[1]]),
+            se              = sapply(mx, function(k) sqrt(vcov(fit_x, method = k)[1, 1])))
+round(gx, 3)
+```
+
+The true effect is $\gamma_0 = 0.6$. With the averaged probabilities `cs`
+(`r f3(gx["averaged", "cs"])`) and especially `cs_akn`
+(`r f3(gx["averaged", "cs_akn"])`), whose surrogate relies on the error
+rates alone, are far from it; with the per-observation probabilities the
+corrected estimates lie between `r f3(min(gx["per_observation", -1]))` and
+`r f3(max(gx["per_observation", -1]))`.
+
 ### Confidence intervals
 
 ```{r ci}
@@ -322,8 +374,9 @@ Nakamura, T. (1990). Corrected score function for errors-in-variables
 models: methodology and application to generalized linear models.
 *Biometrika*, 77(1), 127--137. doi:10.1093/biomet/77.1.127.
 
-Warmuz, M. and Beresewicz, M. (2026). Bias corrections for GLMs with
-misclassified covariates. Working paper.
+Warmuz, M. and Beręsewicz, M. (2026). Mass imputation inference for
+non-probability samples with misclassified auxiliary variables. Working
+paper.
 
 Yi, G. Y., Yan, Y., Liao, X. and Spiegelman, D. (2019). Parametric
 regression analysis with covariate misclassification in main

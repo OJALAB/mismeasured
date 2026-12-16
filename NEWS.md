@@ -17,6 +17,17 @@
 
 ## New features
 
+* **Covariate-dependent misclassification with known probabilities
+  (K = 2).** `p01`, `p10` and `pi_z` accept one value per observation,
+  `p01(x_i)`, `p10(x_i)` and `P(Z_i = 1 | x_i)`, for example predictions
+  from a model fitted elsewhere. `"bca"`, `"bcm"` and `"cs"` use the drift
+  with `c1(x_i) = p01(x_i) {1 - rho(x_i)}` and
+  `c2(x_i) = c1(x_i) - p10(x_i) rho(x_i)`; `"sub"`, `"ec"` and `"il"` use
+  `P(Z_i | Z_hat_i, x_i)` row by row; `"cs_akn"` uses the surrogate
+  `(Z_hat_i - p01(x_i)) / (1 - p01(x_i) - p10(x_i))`. With a constant
+  prevalence these methods (except `"cs_akn"`) are biased when `Z` depends
+  on `x`; the per-observation prevalence removes that bias. Not available
+  with `validation`, for `"onestep"` or for the multinomial family.
 * **Subtraction correction (`method = "sub"`)** following Yi, Yan, Liao and
   Spiegelman (2019, *Int. J. Biostat.*, doi:10.1515/ijb-2017-0002, Section
   3.2). It solves `sum_i xi_hat_i {Y_i - nu_i(psi)} = 0`, where `nu_i` averages
@@ -171,7 +182,9 @@
   estimators: their estimating functions, what each needs and assumes, how
   they relate (`"sub"` dominates `"cs"`; `"ec"` and `"il"` coincide with
   known probabilities; structural versus functional methods), and how to
-  choose. Two new vignettes cover validation samples and sparse audits.
+  choose. Two new vignettes cover validation samples and sparse audits,
+  and `vignette("cheatsheet")` compares the estimators side by side: what
+  each conditions on, what it needs and what it costs.
   `"cs"` is no longer described as a corrected score, nor as
   population-equivalent to `"cs_akn"`; the Akazawa, Kinukawa and Nakamura
   (1998) reference (doi:10.14490/jjss1995.28.115) is attributed to
@@ -180,8 +193,31 @@
   and `"cs"` use the validation-sample proportions (for `"cs"` these are the
   empirical probabilities its validation covariance requires).
 * `mclm()` gains `validation` and `mc_control`, forwarded to `mcglm()`.
-* `"cs_akn"` with known probabilities records its solver status in
-  `fit$convergence`, as `"sub"`, `"ec"` and `"il"` do.
+* `"cs"` and `"cs_akn"` with known probabilities record their solver
+  status in `fit$convergence`, as `"sub"`, `"ec"` and `"il"` do.
+
+## Bug fixes
+
+* **Frequency weights.** When `pi_z` is estimated from the proxy
+  frequencies it now uses the weighted frequencies (the weights were
+  ignored). `nobs()` returns the sum of the weights, so `BIC()` equals that
+  of the expanded data; the naive Gaussian `logLik()` treats the weights as
+  frequencies (`glm()` reads them as precisions); `print()` and `summary()`
+  report the degrees of freedom of the expanded data. Coefficients and
+  `vcov()` of every method already equalled those of the expanded data.
+* Internal validation stratified by the proxy (`strata = "z_hat"`) with
+  main-study frequency weights: the default stratum weights `N_h / n_h`
+  now count the validated units with their frequency weights, as `N_h`
+  does; `n_h` counted rows, which biased the estimated `Pi` used by
+  `"bca"`, `"bcm"`, `"cs"` and `"cs_akn"` (`"sub"`, `"ec"` and `"il"` were
+  unaffected).
+* The likelihood-ratio test of association between the true category and
+  the covariates in an internal validation sample counts the validated
+  rows with their frequency weights.
+* `AIC()` and `BIC()` gain `method`. A `method` argument was ignored
+  before, and the one-step likelihood was used whenever it had been fitted.
+* `estfun()` and `bread()` default to the last fitted method they support
+  instead of failing when the last fitted method is, e.g., `"il"`.
 
 # mismeasured 0.7.1
 
@@ -349,7 +385,7 @@
 
 * **References updated**: `mcglm()` now cites Nakamura (1990), Akazawa,
   Kinukawa & Nakamura (1998), Battaglia et al. (2025), and the package
-  theory note (Warmuz & Beresewicz, 2026).
+  theory note (Warmuz & Beręsewicz, 2026).
 
 # mismeasured 0.5.4
 

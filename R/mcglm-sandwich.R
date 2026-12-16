@@ -39,9 +39,9 @@
 #' that includes the uncertainty of the estimated probabilities.
 #'
 #' @param x An \code{mcglm} object.
-#' @param method Estimation method; defaults to the last fitted one.
-#'   One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"},
-#'   \code{"sub"}.
+#' @param method One of \code{"naive"}, \code{"bca"}, \code{"bcm"},
+#'   \code{"cs"}, \code{"sub"}; defaults to the last of these that was
+#'   fitted.
 #' @param ... Unused.
 #' @return An \eqn{n \times p} numeric matrix. With frequency weights the
 #'   rows are multiplied by the weights (the \pkg{sandwich} convention for
@@ -53,8 +53,7 @@
 estfun.mcglm <- function(x, method = NULL, ...) {
   if (isTRUE(x$is_multinomial))
     stop("estfun() is not available for multinomial mcglm fits.")
-  if (is.null(method)) method <- .mcglm_default_method(x)
-  method <- match.arg(method, c("naive", "bca", "bcm", "cs", "sub"))
+  method <- .mcglm_sandwich_method(x, method)
   psi <- unname(stats::coef(x, method = method))
   fam <- .normalize_family(x$family)
 
@@ -89,7 +88,7 @@ estfun.mcglm <- function(x, method = NULL, ...) {
 #' \code{"bca"}, \code{"bcm"}, each evaluated at that method's coefficients.
 #'
 #' @param x An \code{mcglm} object.
-#' @param method Estimation method; defaults to the last fitted one.
+#' @param method As in \code{\link{estfun.mcglm}}.
 #' @param ... Unused.
 #' @return A \eqn{p \times p} matrix, such that
 #'   \code{sandwich::sandwich(fit)} assembles
@@ -100,8 +99,7 @@ estfun.mcglm <- function(x, method = NULL, ...) {
 bread.mcglm <- function(x, method = NULL, ...) {
   if (isTRUE(x$is_multinomial))
     stop("bread() is not available for multinomial mcglm fits.")
-  if (is.null(method)) method <- .mcglm_default_method(x)
-  method <- match.arg(method, c("naive", "bca", "bcm", "cs", "sub"))
+  method <- .mcglm_sandwich_method(x, method)
   psi <- unname(stats::coef(x, method = method))
   fam <- .normalize_family(x$family)
   wt  <- x$weights
@@ -139,6 +137,22 @@ bread.mcglm <- function(x, method = NULL, ...) {
   B
 }
 
+#' Method for estfun() and bread(): the one given, or the last fitted one
+#' they support
+#' @keywords internal
+.mcglm_sandwich_method <- function(x, method = NULL) {
+  supported <- c("naive", "bca", "bcm", "cs", "sub")
+  if (is.null(method)) {
+    fitted <- intersect(x$method, supported)
+    if (!length(fitted))
+      stop("estfun() and bread() support methods ",
+           paste(supported, collapse = ", "), "; none was fitted.",
+           call. = FALSE)
+    method <- fitted[length(fitted)]
+  }
+  match.arg(method, supported)
+}
+
 #' Rows of the predictive matrix for a SUB fit with known probabilities
 #'
 #' \code{estfun()} and \code{bread()} return the SUB estimating functions
@@ -153,10 +167,8 @@ bread.mcglm <- function(x, method = NULL, ...) {
          "use vcov(fit, method = 'sub'), the stacked sandwich.",
          call. = FALSE)
   mc <- x$misclass
-  Pi <- mc$Pi
-  if (is.null(Pi))
-    Pi <- matrix(c(1 - mc$p01, mc$p01, mc$p10, 1 - mc$p10), 2L, 2L)
-  .mcglm_predictive_matrix(Pi, mc$pi_z)[x$z_hat + 1L, , drop = FALSE]
+  .mcglm_known_Wi(x$z_hat, x$K, Pi = mc$Pi, p01 = mc$p01, p10 = mc$p10,
+                  pi_z = mc$pi_z)
 }
 
 #' Linear predictor at arbitrary coefficients (binary or multicategory:

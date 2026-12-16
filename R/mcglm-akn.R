@@ -64,6 +64,25 @@
     msg <- sprintf("the condition number of Q is %.3g, above %g", v,
                    control$kappa_max)
   }
+  .akn_flag(msg, control)
+}
+
+#' Guard against near-singular per-observation AKN transforms (K = 2)
+#'
+#' With per-observation \code{p01} and \code{p10} the surrogate divides by
+#' \eqn{1 - p_{01}(x_i) - p_{10}(x_i)}; flags its smallest absolute value
+#' below \code{control$sigma_min}.
+#' @keywords internal
+.akn_check_rates <- function(p01, p10, control = control_mc()) {
+  v <- min(abs(1 - p01 - p10))
+  if (v >= control$sigma_min) return(invisible(TRUE))
+  .akn_flag(sprintf("min |1 - p01 - p10| over the observations = %.3g is below %g",
+                    v, control$sigma_min), control)
+}
+
+#' Warn or stop for an ill-conditioned AKN transform, per control$on_ill
+#' @keywords internal
+.akn_flag <- function(msg, control) {
   msg <- paste0("cs_akn: ", msg, "; the corrected score inverts Q and its ",
                 "estimates are unstable (see control_mc()).")
   if (control$on_ill == "error") stop(msg, call. = FALSE)

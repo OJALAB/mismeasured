@@ -1,6 +1,6 @@
 ---
 title: "Sparse validation samples: shrinkage, diagnostics and variance"
-author: "Maciej Beresewicz"
+author: "Maciej Beręsewicz"
 date: "`r Sys.Date()`"
 output: rmarkdown::html_vignette
 vignette: >

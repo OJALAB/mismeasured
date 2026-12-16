@@ -74,13 +74,17 @@ singular \eqn{Q} is flagged according to \code{mc_control}
 \eqn{|1 - p_{01} - p_{10}|} when \eqn{K = 2}).}
 
 \item{p01}{False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
-(\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.}
+(\code{K = 2} only): one value, or one per observation (see
+\emph{Covariate-dependent misclassification}). Auto-extracted from
+\code{Pi} when supplied.}
 
 \item{p10}{False-negative rate \eqn{p_{10} = \Pr(\hat Z = 0 \mid Z = 1)}
-(\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.}
+(\code{K = 2} only): one value, or one per observation.
+Auto-extracted from \code{Pi} when supplied.}
 
 \item{pi_z}{Latent prevalence: a scalar
-\eqn{\pi = \Pr(Z = 1)} (\code{K = 2}) or a \eqn{K}-vector
+\eqn{\pi = \Pr(Z = 1)} or one value \eqn{\Pr(Z_i = 1 \mid x_i)} per
+observation (\code{K = 2}), or a \eqn{K}-vector
 \eqn{(\pi_0, \dots, \pi_{K-1})} of class probabilities. If
 \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
 \code{Pi} by maximum likelihood (EM; equal to
@@ -389,9 +393,34 @@ to supply parameters for methods you are not fitting.
     \eqn{c_1 = p_{01}(1 - \pi)} and \eqn{c_2 = c_1 - p_{10}\pi} are computed
     automatically.
 }
+
 The formula interface
 (\code{y ~ mc(z, Pi) + ...}) extracts \code{Pi} automatically and is
 the recommended entry point.
+}
+
+\section{Covariate-dependent misclassification (K = 2)}{
+
+\code{p01}, \code{p10} and \code{pi_z} may be given as one value per
+observation, \eqn{p_{01}(x_i)}, \eqn{p_{10}(x_i)} and
+\eqn{\rho(x_i) = \Pr(Z_i = 1 \mid x_i)}, for example predictions from a
+model fitted elsewhere; scalars and vectors can be mixed. Each method
+then uses them row by row: \code{"bca"}, \code{"bcm"} and \code{"cs"}
+the drift with \eqn{c_1(x_i) = p_{01}(x_i)\{1 - \rho(x_i)\}} and
+\eqn{c_2(x_i) = c_1(x_i) - p_{10}(x_i)\rho(x_i)}, which is the
+conditional mean of the naive score given \eqn{x_i} under
+nondifferential misclassification; \code{"sub"}, \code{"ec"} and
+\code{"il"} the predictive probabilities
+\eqn{\Pr(Z_i = \ell \mid \hat Z_i, x_i)}; and \code{"cs_akn"} the surrogate
+\eqn{(\hat Z_i - p_{01}(x_i)) / (1 - p_{01}(x_i) - p_{10}(x_i))}, which needs
+only the two rates. With a constant prevalence these methods (except
+\code{"cs_akn"}) are biased when \eqn{Z} depends on \eqn{x}; supplying
+\eqn{\rho(x_i)} removes that bias. The probabilities are treated as
+known: the standard errors do not include their estimation
+uncertainty. Not available with \code{validation}, for
+\code{"onestep"} (use \code{"il"}) or for \code{family =
+"multinomial"}, and per-observation rates cannot be combined with
+\code{Pi}.
 }
 
 \examples{
@@ -484,8 +513,9 @@ learning. \emph{arXiv preprint arXiv:2402.15585}. Drifting-asymptotics
 framework for linear models with AI/ML-generated covariates;
 originating reference for the BCA/BCM and one-step estimators.
 
-Warmuz, M. and Beresewicz, M. (2026). Bias corrections for GLMs with
-misclassified covariates. Working paper. Extends the drifting-regime
+Warmuz, M. and Beręsewicz, M. (2026). Mass imputation inference for
+non-probability samples with misclassified auxiliary variables. Working
+paper. Extends the drifting-regime
 BCA/BCM to GLMs, derives the corrected-score estimator under fixed
 misclassification probabilities for binary and multicategory latent
 regressors with explicit drift formulas, and gives the plug-in

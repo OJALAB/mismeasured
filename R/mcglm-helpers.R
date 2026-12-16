@@ -14,7 +14,7 @@
 #' @return Numeric vector of length K (estimated true prevalences); a
 #'   scalar \eqn{\Pr(Z = 1)} when K = 2.
 #' @keywords internal
-.mcglm_estimate_pi_z <- function(z_hat, Pi) {
+.mcglm_estimate_pi_z <- function(z_hat, Pi, w = NULL) {
   K <- nrow(Pi)
   # Coding errors must surface as such, not as empty-category errors
   if (any(z_hat < 0L) || any(z_hat >= K))
@@ -31,7 +31,9 @@
            error = function(e)
              stop("Cannot estimate pi_z: the misclassification matrix Pi is ",
                   "singular. Supply pi_z directly.", call. = FALSE))
-  em <- .mc_prevalence_em(tab / sum(tab), Pi)
+  freq <- if (is.null(w)) tab else
+    vapply(seq_len(K), function(k) sum(w[z_hat == k - 1L]), numeric(1))
+  em <- .mc_prevalence_em(freq / sum(freq), Pi)
   if (em$boundary)
     warning("Estimated pi_z lies on the boundary of the probability ",
             "simplex (", paste(round(em$pi, 4), collapse = ", "), "): Pi^{-1} ",

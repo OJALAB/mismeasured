@@ -4,7 +4,10 @@
 \alias{.mc_independence_test}
 \title{Likelihood-ratio test of independence between Z and covariates}
 \usage{
-.mc_independence_test(z, x, K)
+.mc_independence_test(z, x, K, w = NULL)
+}
+\arguments{
+\item{w}{Frequency weights of the validation rows (\code{NULL}: one each).}
 }
 \value{
 \code{NULL} when \code{x} has no non-constant column, otherwise

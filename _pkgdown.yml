@@ -76,5 +76,6 @@ articles:
     contents:
       - simex
       - mcglm
+      - cheatsheet
       - validation
       - sparse

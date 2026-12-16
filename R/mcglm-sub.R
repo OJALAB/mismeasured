@@ -46,6 +46,43 @@
   joint / marg
 }
 
+#' Rows of the predictive matrix for known probabilities
+#'
+#' Returns the n x K matrix of \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}.
+#' With constant probabilities these are rows of
+#' \code{.mcglm_predictive_matrix(Pi, pi_z)}. For \eqn{K = 2}, \code{p01},
+#' \code{p10} and \code{pi_z} may hold one value per observation, and then
+#' \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto
+#' \Pr(\hat Z_i \mid Z = \ell, x_i)\Pr(Z = \ell \mid x_i)}.
+#' @keywords internal
+.mcglm_known_Wi <- function(z_hat, K, Pi = NULL, p01 = NULL, p10 = NULL,
+                            pi_z) {
+  if (.mcglm_per_obs(p01, p10, pi_z, K = K)) {
+    n <- length(z_hat)
+    if (is.null(p01)) p01 <- Pi[2L, 1L]
+    if (is.null(p10)) p10 <- Pi[1L, 2L]
+    p01 <- rep_len(p01, n)
+    p10 <- rep_len(p10, n)
+    rho <- rep_len(pi_z, n)
+    j0 <- ifelse(z_hat == 1L, p01, 1 - p01) * (1 - rho)
+    j1 <- ifelse(z_hat == 1L, 1 - p10, p10) * rho
+    marg <- j0 + j1
+    if (any(!(marg > 0)))
+      stop("P(Z_hat = z_hat_i | x_i) implied by p01, p10 and pi_z is zero ",
+           "for ", sum(!(marg > 0)), " observation(s); the predictive ",
+           "probabilities P(Z | Z_hat, x) are undefined.", call. = FALSE)
+    return(cbind(j0, j1, deparse.level = 0) / marg)
+  }
+  if (is.null(Pi)) Pi <- matrix(c(1 - p01, p01, p10, 1 - p10), 2L, 2L)
+  .mcglm_predictive_matrix(Pi, pi_z)[z_hat + 1L, , drop = FALSE]
+}
+
+#' Are the misclassification probabilities given per observation?
+#' @keywords internal
+.mcglm_per_obs <- function(p01, p10, pi_z, K) {
+  K == 2L && (length(p01) > 1L || length(p10) > 1L || length(pi_z) > 1L)
+}
+
 #' Per-class mean functions evaluated at every row
 #'
 #' @return n x K matrix with column l + 1 equal to fun(gamma_l + alpha'x),
@@ -80,16 +117,16 @@
 
 #' Solve the subtraction-corrected estimating equation
 #'
-#' @param W Predictive matrix from \code{.mcglm_predictive_matrix}.
+#' @param Wi n x K matrix of \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}
+#'   (see \code{.mcglm_known_Wi}).
 #' @return List with \code{coefficients}, \code{converged}, \code{termcd}
 #'   and \code{iterations}.
 #' @keywords internal
-.mcglm_fit_sub <- function(psi_init, y, xi_hat, z_hat, x, K, family, W,
+.mcglm_fit_sub <- function(psi_init, y, xi_hat, x, K, family, Wi,
                            wt = NULL) {
   fam <- .normalize_family(family)
   w   <- if (is.null(wt)) rep(1, length(y)) else wt
   N   <- sum(w)
-  Wi  <- W[z_hat + 1L, , drop = FALSE]
 
   score_mean <- function(psi)
     colSums(w * .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, Wi)$U) / N
@@ -128,17 +165,17 @@
 
 #' Sandwich variance of the subtraction-corrected estimator
 #'
-#' Treats the predictive matrix \code{W} as known:
+#' Treats the predictive rows \code{Wi} (see \code{.mcglm_known_Wi}) as
+#' known:
 #' \eqn{J^{-1} S J^{-\top} / N} with \eqn{J = -N^{-1}\sum_i \hat\xi_i
 #' \partial\nu_i/\partial\psi^\top} and \eqn{S = N^{-1}\sum_i U_i U_i^\top}.
 #' @keywords internal
-.mcglm_vcov_sub <- function(psi, y, xi_hat, z_hat, x, K, family, W,
+.mcglm_vcov_sub <- function(psi, y, xi_hat, x, K, family, Wi,
                             wt = NULL) {
   fam <- .normalize_family(family)
   w   <- if (is.null(wt)) rep(1, length(y)) else wt
   N   <- sum(w)
-  parts <- .mcglm_sub_parts(psi, y, xi_hat, x, K, fam,
-                            W[z_hat + 1L, , drop = FALSE])
+  parts <- .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, Wi)
   S <- crossprod(parts$U * w, parts$U) / N
   J <- -crossprod(xi_hat * w, parts$D) / N
   J_inv <- solve(J)

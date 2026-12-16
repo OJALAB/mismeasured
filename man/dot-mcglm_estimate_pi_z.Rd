@@ -4,7 +4,7 @@
 \alias{.mcglm_estimate_pi_z}
 \title{Estimate pi_z (true prevalence) from observed proxy and Pi}
 \usage{
-.mcglm_estimate_pi_z(z_hat, Pi)
+.mcglm_estimate_pi_z(z_hat, Pi, w = NULL)
 }
 \arguments{
 \item{z_hat}{Integer vector of observed proxy values (0-based).}

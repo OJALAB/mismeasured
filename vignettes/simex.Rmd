@@ -1,6 +1,6 @@
 ---
 title: "SIMEX and MC-SIMEX with mismeasured"
-author: "Maciej Beresewicz"
+author: "Maciej Beręsewicz"
 date: "`r Sys.Date()`"
 output: rmarkdown::html_vignette
 vignette: >

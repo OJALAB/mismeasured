@@ -68,13 +68,17 @@ singular \eqn{Q} is flagged according to \code{mc_control}
 \eqn{|1 - p_{01} - p_{10}|} when \eqn{K = 2}).}
 
 \item{p01}{False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
-(\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.}
+(\code{K = 2} only): one value, or one per observation (see
+\emph{Covariate-dependent misclassification}). Auto-extracted from
+\code{Pi} when supplied.}
 
 \item{p10}{False-negative rate \eqn{p_{10} = \Pr(\hat Z = 0 \mid Z = 1)}
-(\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.}
+(\code{K = 2} only): one value, or one per observation.
+Auto-extracted from \code{Pi} when supplied.}
 
 \item{pi_z}{Latent prevalence: a scalar
-\eqn{\pi = \Pr(Z = 1)} (\code{K = 2}) or a \eqn{K}-vector
+\eqn{\pi = \Pr(Z = 1)} or one value \eqn{\Pr(Z_i = 1 \mid x_i)} per
+observation (\code{K = 2}), or a \eqn{K}-vector
 \eqn{(\pi_0, \dots, \pi_{K-1})} of class probabilities. If
 \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
 \code{Pi} by maximum likelihood (EM; equal to

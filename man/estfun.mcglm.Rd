@@ -9,9 +9,9 @@
 \arguments{
 \item{x}{An \code{mcglm} object.}
 
-\item{method}{Estimation method; defaults to the last fitted one.
-One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"},
-\code{"sub"}.}
+\item{method}{One of \code{"naive"}, \code{"bca"}, \code{"bcm"},
+\code{"cs"}, \code{"sub"}; defaults to the last of these that was
+fitted.}
 
 \item{...}{Unused.}
 }

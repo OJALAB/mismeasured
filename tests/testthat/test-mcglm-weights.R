@@ -165,3 +165,176 @@ test_that("multicategory onestep respects frequency weights", {
   expect_equal(fit_w$coefficients$onestep, fit_e$coefficients$onestep,
                tolerance = 1e-3)
 })
+
+# --------------------------------------------------------------------------
+# All corrected methods, validation samples, estimated pi_z and the
+# likelihood-based S3 methods under frequency weights
+# --------------------------------------------------------------------------
+
+gen_w <- function(n = 300, family = "poisson", seed = 1) {
+  set.seed(seed)
+  x1 <- rnorm(n)
+  z  <- rbinom(n, 1, 0.4)
+  zh <- ifelse(z == 1, 1 - rbinom(n, 1, 0.15), rbinom(n, 1, 0.1))
+  eta <- 0.6 * z - 0.4 + 0.5 * x1
+  y <- switch(family,
+              poisson  = rpois(n, exp(eta)),
+              binomial = rbinom(n, 1, plogis(eta)),
+              gaussian = rnorm(n, eta))
+  w <- sample(1:4, n, replace = TRUE)
+  list(y = y, z = z, zh = zh, x = cbind(1, x1), w = w,
+       i = rep(seq_len(n), w))
+}
+
+test_that("weighted fits equal expanded-data fits for every method", {
+  m <- c("naive", "bca", "bcm", "cs", "sub", "ec", "il", "cs_akn")
+  for (fam in c("poisson", "binomial", "gaussian")) {
+    d <- gen_w(family = fam, seed = 2)
+    args <- list(family = fam, method = m, p01 = 0.1, p10 = 0.15, pi_z = 0.4,
+                 vcov_corrected = TRUE)
+    fw <- do.call(mcglm, c(list(d$y, z_hat = d$zh, x = d$x, weights = d$w),
+                           args))
+    fe <- do.call(mcglm, c(list(d$y[d$i], z_hat = d$zh[d$i],
+                                x = d$x[d$i, ]), args))
+    for (mm in m) {
+      expect_equal(coef(fw, method = mm), coef(fe, method = mm),
+                   tolerance = 1e-6, info = paste(fam, mm))
+      expect_equal(vcov(fw, method = mm), vcov(fe, method = mm),
+                   tolerance = 1e-6, info = paste(fam, mm))
+    }
+  }
+})
+
+test_that("weighted fits equal expanded fits with a validation sample", {
+  d <- gen_w(n = 500, seed = 3)
+  m <- c("naive", "cs", "sub", "ec", "il", "cs_akn")
+  set.seed(30)
+  zv  <- rbinom(150, 1, 0.4)
+  zhv <- ifelse(zv == 1, 1 - rbinom(150, 1, 0.15), rbinom(150, 1, 0.1))
+  fw <- mcglm(d$y, z_hat = d$zh, x = d$x, method = m, weights = d$w,
+              validation = list(z = zv, z_hat = zhv))
+  fe <- mcglm(d$y[d$i], z_hat = d$zh[d$i], x = d$x[d$i, ], method = m,
+              validation = list(z = zv, z_hat = zhv))
+  idx <- 1:120
+  idx_e <- which(d$i %in% idx)
+  fwi <- mcglm(d$y, z_hat = d$zh, x = d$x, method = m, weights = d$w,
+               validation = list(z = d$z[idx], index = idx))
+  fei <- mcglm(d$y[d$i], z_hat = d$zh[d$i], x = d$x[d$i, ], method = m,
+               validation = list(z = d$z[d$i][idx_e], index = idx_e))
+  for (mm in m) {
+    expect_equal(coef(fw, method = mm), coef(fe, method = mm),
+                 tolerance = 1e-8, info = mm)
+    expect_equal(vcov(fw, method = mm), vcov(fe, method = mm),
+                 tolerance = 1e-5, info = mm)
+    expect_equal(coef(fwi, method = mm), coef(fei, method = mm),
+                 tolerance = 1e-8, info = mm)
+    expect_equal(vcov(fwi, method = mm), vcov(fei, method = mm),
+                 tolerance = 1e-5, info = mm)
+  }
+})
+
+test_that("pi_z estimated from the proxies uses the weights", {
+  d <- gen_w(seed = 4)
+  Pi <- matrix(c(0.9, 0.1, 0.15, 0.85), 2L)
+  fw <- mcglm(d$y, z_hat = d$zh, x = d$x, method = c("cs", "sub"), Pi = Pi,
+              weights = d$w)
+  fe <- mcglm(d$y[d$i], z_hat = d$zh[d$i], x = d$x[d$i, ],
+              method = c("cs", "sub"), Pi = Pi)
+  expect_equal(fw$misclass$pi_z, fe$misclass$pi_z)
+  expect_equal(coef(fw, method = "sub"), coef(fe, method = "sub"))
+})
+
+test_that("nobs, logLik, AIC and BIC follow the expanded data", {
+  for (fam in c("poisson", "binomial", "gaussian")) {
+    d <- gen_w(family = fam, seed = 5)
+    fw <- mcglm(d$y, z_hat = d$zh, x = d$x, family = fam, method = "naive",
+                weights = d$w)
+    fe <- mcglm(d$y[d$i], z_hat = d$zh[d$i], x = d$x[d$i, ], family = fam,
+                method = "naive")
+    expect_equal(nobs(fw), sum(d$w))
+    expect_equal(nobs(fw), nobs(fe))
+    expect_equal(logLik(fw), logLik(fe), info = fam)
+    expect_equal(AIC(fw), AIC(fe), info = fam)
+    expect_equal(BIC(fw), BIC(fe), info = fam)
+    expect_equal(summary(fw)$df.residual, summary(fe)$df.residual)
+  }
+})
+
+test_that("AIC and BIC honour method", {
+  skip_if_not_installed("RTMB")
+  d <- gen_w(seed = 6)
+  fit <- mcglm(d$y, z_hat = d$zh, x = d$x, method = c("naive", "onestep"))
+  for (mm in c("naive", "onestep")) {
+    ll <- logLik(fit, method = mm)
+    expect_equal(AIC(fit, method = mm),
+                 -2 * as.numeric(ll) + 2 * attr(ll, "df"), info = mm)
+    expect_equal(BIC(fit, method = mm),
+                 -2 * as.numeric(ll) + log(nobs(fit)) * attr(ll, "df"),
+                 info = mm)
+  }
+  expect_false(isTRUE(all.equal(AIC(fit, method = "naive"),
+                                AIC(fit, method = "onestep"))))
+})
+
+test_that("estfun and bread default to the last method they support", {
+  skip_if_not_installed("sandwich")
+  d <- gen_w(seed = 7)
+  fit <- mcglm(d$y, z_hat = d$zh, x = d$x, method = c("naive", "cs", "il"),
+               p01 = 0.1, p10 = 0.15, pi_z = 0.4)
+  expect_equal(sandwich::estfun(fit), sandwich::estfun(fit, method = "cs"))
+  expect_equal(sandwich::bread(fit), sandwich::bread(fit, method = "cs"))
+  fit_il <- mcglm(d$y, z_hat = d$zh, x = d$x, method = "il",
+                  p01 = 0.1, p10 = 0.15, pi_z = 0.4)
+  expect_error(sandwich::estfun(fit_il), "none was fitted")
+})
+
+test_that("Z_hat-stratified audits with main-study frequency weights equal the expanded data", {
+  d <- gen_w(n = 600, seed = 8)
+  m <- c("cs", "sub", "il", "cs_akn")
+  idx <- c(which(d$zh == 0)[1:60], which(d$zh == 1)[1:60])
+  idx_e <- which(d$i %in% idx)
+  quiet <- control_mc(on_ill = "none")   # no Z-x warning for this seed
+  fw <- mcglm(d$y, z_hat = d$zh, x = d$x, method = m, weights = d$w,
+              validation = validation_sample(d$z[idx], index = idx,
+                                             strata = "z_hat"),
+              mc_control = quiet)
+  fe <- mcglm(d$y[d$i], z_hat = d$zh[d$i], x = d$x[d$i, ], method = m,
+              validation = validation_sample(d$z[d$i][idx_e], index = idx_e,
+                                             strata = "z_hat"),
+              mc_control = quiet)
+  set.seed(80)
+  zv  <- rbinom(400, 1, 0.4)
+  zhv <- ifelse(zv == 1, 1 - rbinom(400, 1, 0.15), rbinom(400, 1, 0.1))
+  iv  <- c(which(zhv == 0)[1:80], which(zhv == 1)[1:80])
+  ext <- validation_sample(zv[iv], zhv[iv], strata = "z_hat",
+                           N_strata = c("0" = sum(zhv == 0),
+                                        "1" = sum(zhv == 1)))
+  fwx <- mcglm(d$y, z_hat = d$zh, x = d$x, method = m, weights = d$w,
+               validation = ext)
+  fex <- mcglm(d$y[d$i], z_hat = d$zh[d$i], x = d$x[d$i, ], method = m,
+               validation = ext)
+  for (mm in m) {
+    expect_equal(coef(fw, method = mm), coef(fe, method = mm),
+                 tolerance = 1e-8, info = mm)
+    expect_equal(vcov(fw, method = mm), vcov(fe, method = mm),
+                 tolerance = 1e-5, info = mm)
+    expect_equal(coef(fwx, method = mm), coef(fex, method = mm),
+                 tolerance = 1e-8, info = mm)
+    expect_equal(vcov(fwx, method = mm), vcov(fex, method = mm),
+                 tolerance = 1e-5, info = mm)
+  }
+})
+
+test_that("the Z-x independence test counts validated rows with their weights", {
+  d <- gen_w(n = 600, seed = 9)
+  idx <- 1:150
+  idx_e <- which(d$i %in% idx)
+  fw <- suppressWarnings(mcglm(d$y, z_hat = d$zh, x = d$x, method = "sub",
+                               weights = d$w,
+                               validation = list(z = d$z[idx], index = idx)))
+  fe <- suppressWarnings(mcglm(d$y[d$i], z_hat = d$zh[d$i], x = d$x[d$i, ],
+                               method = "sub",
+                               validation = list(z = d$z[d$i][idx_e],
+                                                 index = idx_e)))
+  expect_equal(fw$independence_test, fe$independence_test, tolerance = 1e-6)
+})

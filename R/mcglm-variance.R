@@ -131,11 +131,6 @@
 }
 
 
-# Same fall-through for the BCA/BCM corrected sandwich.
-# (The earlier definition above already exists; here we extend the binary
-#  helper signature to accept c1/c2 the same way.)
-
-
 # ---- Multicategory variance estimators ----
 
 #' Sandwich variance for naive estimator (multicategory)

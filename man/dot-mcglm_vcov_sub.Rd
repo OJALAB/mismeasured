@@ -4,10 +4,11 @@
 \alias{.mcglm_vcov_sub}
 \title{Sandwich variance of the subtraction-corrected estimator}
 \usage{
-.mcglm_vcov_sub(psi, y, xi_hat, z_hat, x, K, family, W, wt = NULL)
+.mcglm_vcov_sub(psi, y, xi_hat, x, K, family, Wi, wt = NULL)
 }
 \description{
-Treats the predictive matrix \code{W} as known:
+Treats the predictive rows \code{Wi} (see \code{.mcglm_known_Wi}) as
+known:
 \eqn{J^{-1} S J^{-\top} / N} with \eqn{J = -N^{-1}\sum_i \hat\xi_i
 \partial\nu_i/\partial\psi^\top} and \eqn{S = N^{-1}\sum_i U_i U_i^\top}.
 }

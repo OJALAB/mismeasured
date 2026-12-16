@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{An \code{mcglm} object.}
 
-\item{method}{Estimation method; defaults to the last fitted one.}
+\item{method}{As in \code{\link{estfun.mcglm}}.}
 
 \item{...}{Unused.}
 }

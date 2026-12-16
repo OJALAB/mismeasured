@@ -1,6 +1,6 @@
 ---
 title: "Specifying validation samples for misclassification correction"
-author: "Maciej Beresewicz"
+author: "Maciej Beręsewicz"
 date: "`r Sys.Date()`"
 output: rmarkdown::html_vignette
 vignette: >

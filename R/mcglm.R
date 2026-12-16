@@ -142,9 +142,32 @@
 #'     \eqn{c_1 = p_{01}(1 - \pi)} and \eqn{c_2 = c_1 - p_{10}\pi} are computed
 #'     automatically.
 #' }
+#'
 #' The formula interface
 #' (\code{y ~ mc(z, Pi) + ...}) extracts \code{Pi} automatically and is
 #' the recommended entry point.
+#'
+#' @section Covariate-dependent misclassification (K = 2):
+#' \code{p01}, \code{p10} and \code{pi_z} may be given as one value per
+#' observation, \eqn{p_{01}(x_i)}, \eqn{p_{10}(x_i)} and
+#' \eqn{\rho(x_i) = \Pr(Z_i = 1 \mid x_i)}, for example predictions from a
+#' model fitted elsewhere; scalars and vectors can be mixed. Each method
+#' then uses them row by row: \code{"bca"}, \code{"bcm"} and \code{"cs"}
+#' the drift with \eqn{c_1(x_i) = p_{01}(x_i)\{1 - \rho(x_i)\}} and
+#' \eqn{c_2(x_i) = c_1(x_i) - p_{10}(x_i)\rho(x_i)}, which is the
+#' conditional mean of the naive score given \eqn{x_i} under
+#' nondifferential misclassification; \code{"sub"}, \code{"ec"} and
+#' \code{"il"} the predictive probabilities
+#' \eqn{\Pr(Z_i = \ell \mid \hat Z_i, x_i)}; and \code{"cs_akn"} the surrogate
+#' \eqn{(\hat Z_i - p_{01}(x_i)) / (1 - p_{01}(x_i) - p_{10}(x_i))}, which needs
+#' only the two rates. With a constant prevalence these methods (except
+#' \code{"cs_akn"}) are biased when \eqn{Z} depends on \eqn{x}; supplying
+#' \eqn{\rho(x_i)} removes that bias. The probabilities are treated as
+#' known: the standard errors do not include their estimation
+#' uncertainty. Not available with \code{validation}, for
+#' \code{"onestep"} (use \code{"il"}) or for \code{family =
+#' "multinomial"}, and per-observation rates cannot be combined with
+#' \code{Pi}.
 #'
 #' @param formula Either a formula of the form
 #'   \code{y ~ mc(z, Pi) + x1 + x2}, where \code{\link{mc}()} marks the
@@ -187,11 +210,15 @@
 #'   (\code{kappa_max} for \eqn{K > 2}, \code{sigma_min} for
 #'   \eqn{|1 - p_{01} - p_{10}|} when \eqn{K = 2}).
 #' @param p01 False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
-#'   (\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.
+#'   (\code{K = 2} only): one value, or one per observation (see
+#'   \emph{Covariate-dependent misclassification}). Auto-extracted from
+#'   \code{Pi} when supplied.
 #' @param p10 False-negative rate \eqn{p_{10} = \Pr(\hat Z = 0 \mid Z = 1)}
-#'   (\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.
+#'   (\code{K = 2} only): one value, or one per observation.
+#'   Auto-extracted from \code{Pi} when supplied.
 #' @param pi_z Latent prevalence: a scalar
-#'   \eqn{\pi = \Pr(Z = 1)} (\code{K = 2}) or a \eqn{K}-vector
+#'   \eqn{\pi = \Pr(Z = 1)} or one value \eqn{\Pr(Z_i = 1 \mid x_i)} per
+#'   observation (\code{K = 2}), or a \eqn{K}-vector
 #'   \eqn{(\pi_0, \dots, \pi_{K-1})} of class probabilities. If
 #'   \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
 #'   \code{Pi} by maximum likelihood (EM; equal to
@@ -367,8 +394,9 @@
 #' framework for linear models with AI/ML-generated covariates;
 #' originating reference for the BCA/BCM and one-step estimators.
 #'
-#' Warmuz, M. and Beresewicz, M. (2026). Bias corrections for GLMs with
-#' misclassified covariates. Working paper. Extends the drifting-regime
+#' Warmuz, M. and Beręsewicz, M. (2026). Mass imputation inference for
+#' non-probability samples with misclassified auxiliary variables. Working
+#' paper. Extends the drifting-regime
 #' BCA/BCM to GLMs, derives the corrected-score estimator under fixed
 #' misclassification probabilities for binary and multicategory latent
 #' regressors with explicit drift formulas, and gives the plug-in
@@ -499,19 +527,31 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   }
 
   if (!is.null(Pi)) Pi <- .validate_mc_matrix(Pi, "Pi")
-  .check_probability_scalar <- function(value, name) {
+  n_obs <- if (is.matrix(y)) nrow(y) else length(y)
+  .check_probability <- function(value, name) {
     if (is.null(value)) return(invisible(NULL))
-    if (!is.numeric(value) || length(value) != 1L || !is.finite(value) ||
-        value < 0 || value > 1)
-      stop(name, " must be one finite probability in [0, 1].", call. = FALSE)
+    if (!is.numeric(value) || !(length(value) %in% c(1L, n_obs)) ||
+        any(!is.finite(value)) || any(value < 0 | value > 1))
+      stop(name, " must be one finite probability in [0, 1] or, for ",
+           "covariate-dependent misclassification, one per observation ",
+           "(length ", n_obs, ").", call. = FALSE)
     invisible(NULL)
   }
-  .check_probability_scalar(p01, "p01")
-  .check_probability_scalar(p10, "p10")
+  .check_probability(p01, "p01")
+  .check_probability(p10, "p10")
   if (!is.null(pi_z) &&
       (!is.numeric(pi_z) || !length(pi_z) || any(!is.finite(pi_z)) ||
        any(pi_z < 0 | pi_z > 1)))
     stop("pi_z must contain finite probabilities in [0, 1].", call. = FALSE)
+  per_obs_rates <- length(p01) > 1L || length(p10) > 1L
+  if (per_obs_rates && !is.null(Pi))
+    stop("Give per-observation p01 and p10 without Pi (including a ",
+         "matrix in mc()); Pi describes misclassification that is the same ",
+         "for every observation.", call. = FALSE)
+  if (!is.null(validation) && (per_obs_rates || length(pi_z) == n_obs))
+    stop("Per-observation p01, p10 or pi_z cannot be combined with a ",
+         "validation sample; with validation, model the prevalence through ",
+         "control_mc(prevalence_model = ~ ...).", call. = FALSE)
 
   # --- Validation sample: probabilities are estimated, not supplied ---
   if (!is.null(validation)) {
@@ -571,7 +611,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   # --- Estimate pi_z from observed data + Pi if not supplied ---
   if (is.null(pi_z) && !is.null(Pi) && !is.null(z_hat)) {
     .mcglm_check_z_hat(z_hat)
-    pi_z <- .mcglm_estimate_pi_z(as.integer(z_hat), Pi)
+    # invalid weights are reported by .mcglm_fit(); use only valid ones here
+    w_pi <- if (is.numeric(weights) && length(weights) == length(z_hat) &&
+                all(is.finite(weights)) && all(weights > 0))
+      as.numeric(weights)
+    pi_z <- .mcglm_estimate_pi_z(as.integer(z_hat), Pi, w = w_pi)
   }
 
   # --- Derive c1/c2 from (p01, p10, pi_z) ---
@@ -831,10 +875,10 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     invisible(.mcglm_ec_model(y, x, K, family))
 
   if (!is.null(pi_z)) {
-    expected <- if (is_binary) 1L else K
-    if (length(pi_z) != expected)
-      stop("pi_z must have length ", expected, " for K = ", K, ".",
-           call. = FALSE)
+    expected <- if (is_binary) unique(c(1L, n)) else K
+    if (!(length(pi_z) %in% expected))
+      stop("pi_z must have length ", paste(expected, collapse = " or "),
+           " for K = ", K, ".", call. = FALSE)
     if (!is_binary && abs(sum(pi_z) - 1) > 1e-6)
       stop("For K > 2, pi_z must sum to 1.", call. = FALSE)
   }
@@ -867,6 +911,22 @@ mcglm <- function(formula, data = NULL, family = "poisson",
          "level coding of z_hat.", call. = FALSE)
   }
 
+  # Per-observation (covariate-dependent) probabilities: K = 2 only, and
+  # only for the methods whose estimating functions are built row by row.
+  per_obs <- .mcglm_per_obs(p01, p10, pi_z, K = K)
+  if (!is_binary && (length(p01) > 1L || length(p10) > 1L))
+    stop("Per-observation p01 and p10 are available for K = 2 only.",
+         call. = FALSE)
+  if (per_obs) {
+    if (is_multinomial)
+      stop("Per-observation p01, p10 or pi_z are not supported for ",
+           "family = 'multinomial'.", call. = FALSE)
+    if ("onestep" %in% method)
+      stop("Per-observation p01, p10 or pi_z are not supported for method ",
+           "'onestep'; use 'il', its equivalent with known probabilities.",
+           call. = FALSE)
+  }
+
   # --- validate misclassification parameters ---
   needs_correction <- any(method %in% c("bca", "bcm", "cs", "cs_akn", "sub",
                                         "ec", "il", "onestep"))
@@ -883,7 +943,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
         if (is.null(Pi)) {
           if (is.null(p01) || is.null(p10))
             stop("For binary cs_akn, supply Pi or both p01 and p10.")
-          Pi <- matrix(c(1 - p01, p01, p10, 1 - p10), 2L, 2L)
+          if (length(p01) == 1L && length(p10) == 1L)
+            Pi <- matrix(c(1 - p01, p01, p10, 1 - p10), 2L, 2L)
         }
       }
     } else {
@@ -932,7 +993,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     if (vd$type == "internal" && is.null(est$prevalence$model) &&
         !vd$user_weights && length(at_risk)) {
       independence_test <- .mc_independence_test(vd$z,
-                                                 x[vd$index, , drop = FALSE], K)
+                                                 x[vd$index, , drop = FALSE], K,
+                                                 w = vd$w_v)
       if (!is.null(independence_test) && independence_test$p.value < 0.01 &&
           mc_control$on_ill != "none") {
         msg <- paste0("In the validation sample the true category is ",
@@ -966,19 +1028,18 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     validation <- list(type = vd$type, n = vd$n, index = vd$index)
   }
 
-  # --- SUB / EC / IL need the full (Pi, pi_z) through P(Z | Z_hat) ---
-  known_W <- NULL
+  # --- SUB / EC / IL need the full (Pi, pi_z) through P(Z | Z_hat, x) ---
+  known_Wi <- NULL
   needs_W <- intersect(c("sub", "ec", "il"), method)
   if (length(needs_W) && is.null(vd)) {
-    Pi_known <- Pi
-    if (is.null(Pi_known) && is_binary && !is.null(p01) && !is.null(p10))
-      Pi_known <- matrix(c(1 - p01, p01, p10, 1 - p10), 2L, 2L)
-    if (is.null(Pi_known) || is.null(pi_z))
+    have_rates <- !is.null(Pi) || (is_binary && !is.null(p01) && !is.null(p10))
+    if (!have_rates || is.null(pi_z))
       stop("For ", paste(needs_W, collapse = "/"), ", supply Pi (or p01 ",
            "and p10 when K = 2) and pi_z.", call. = FALSE)
-    Pi_known <- as.matrix(Pi_known)
-    stopifnot(nrow(Pi_known) == K, ncol(Pi_known) == K)
-    known_W <- .mcglm_predictive_matrix(Pi_known, pi_z)
+    if (!is.null(Pi))
+      stopifnot(nrow(as.matrix(Pi)) == K, ncol(as.matrix(Pi)) == K)
+    known_Wi <- .mcglm_known_Wi(z_hat, K, Pi = Pi, p01 = p01, p10 = p10,
+                                pi_z = pi_z)
   }
 
   # --- build xi_hat once ---
@@ -988,15 +1049,27 @@ mcglm <- function(formula, data = NULL, family = "poisson",
 
   # --- AKN98 unbiased surrogate (built once, reused for fit + variance) ---
   x_akn   <- NULL
-  akn_fit <- NULL
   if (needs_cs_akn && is.null(vd)) {
-    .akn_check_Q(Pi, K, mc_control)
-    Q_pack <- .akn_build_Q(Pi, K)
-    x_akn  <- .akn_unbiased_surrogate(z_hat, Q_pack$Q_inv, Q_pack$p0, K)
+    if (is.null(Pi)) {
+      # per-observation p01, p10 (K = 2): E[x_akn_i | Z_i] = Z_i row by row
+      .akn_check_rates(p01, p10, mc_control)
+      x_akn <- matrix((z_hat - p01) / (1 - p01 - p10), ncol = 1L)
+    } else {
+      .akn_check_Q(Pi, K, mc_control)
+      Q_pack <- .akn_build_Q(Pi, K)
+      x_akn  <- .akn_unbiased_surrogate(z_hat, Q_pack$Q_inv, Q_pack$p0, K)
+    }
   }
 
   # --- fit ---
-  results <- list()
+  results     <- list()
+  convergence <- list()
+  nuisance    <- list()
+  extra_vcov  <- list()
+  record_fit  <- function(name, fit) {
+    results[[name]]     <<- fit$coefficients
+    convergence[[name]] <<- fit[c("converged", "termcd", "iterations")]
+  }
   onestep_vcov   <- NULL
   onestep_loglik <- NULL
   onestep_npar   <- NULL
@@ -1034,10 +1107,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       results$bcm <- .mcglm_fit_bcm_bin(psi, y, xi_hat, x, family, c1, c2,
                                          iterate = iterate, wt = wt)
     if ("cs"  %in% method)
-      results$cs  <- .mcglm_fit_cs_bin(psi, y, xi_hat, x, family, c1, c2,
-                                        wt = wt)
+      record_fit("cs", .mcglm_fit_cs_bin(psi, y, xi_hat, x, family, c1, c2,
+                                         wt = wt))
     if ("cs_akn" %in% method && is.null(vd))
-      akn_fit <- .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family, wt = wt)
+      record_fit("cs_akn", .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family,
+                                             wt = wt))
 
     if ("onestep" %in% method) {
       os <- .mcglm_fit_onestep_bin(y, z_hat, x, family, p01, p10, pi_z,
@@ -1065,11 +1139,12 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                                            Pi, pi_z, iterate = iterate, wt = wt,
                                            jacobian = jacobian)
     if ("cs"  %in% method)
-      results$cs  <- .mcglm_fit_cs_multi(psi, y, xi_hat, z_hat, x, K, family,
-                                          Pi, pi_z, wt = wt,
-                                          jacobian = jacobian)
+      record_fit("cs", .mcglm_fit_cs_multi(psi, y, xi_hat, z_hat, x, K,
+                                           family, Pi, pi_z, wt = wt,
+                                           jacobian = jacobian))
     if ("cs_akn" %in% method && is.null(vd))
-      akn_fit <- .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family, wt = wt)
+      record_fit("cs_akn", .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family,
+                                             wt = wt))
 
     if ("onestep" %in% method) {
       os <- .mcglm_fit_onestep_multi(y, z_hat, x, K, family, Pi, pi_z,
@@ -1083,17 +1158,10 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     }
   }
 
-  convergence <- list()
-  nuisance    <- list()
-  extra_vcov  <- list()
-  if (!is.null(akn_fit)) {
-    results$cs_akn     <- akn_fit$coefficients
-    convergence$cs_akn <- akn_fit[c("converged", "termcd", "iterations")]
-  }
   if ("sub" %in% method && !is_multinomial) {
     if (is.null(vd)) {
-      sub_fit <- .mcglm_fit_sub(results$naive, y, xi_hat, z_hat, x, K,
-                                family, known_W, wt = wt)
+      sub_fit <- .mcglm_fit_sub(results$naive, y, xi_hat, x, K, family,
+                                known_Wi, wt = wt)
     } else {
       sub_fit <- .mcglm_fit_sub_validated(results$naive, y, xi_hat, z_hat,
                                           x, K, family, est, wt = wt,
@@ -1138,7 +1206,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     fits <- list()
     if (is.null(vd)) {
       ec_fit <- .mcglm_fit_ec(results$naive, y, xi_hat, z_hat, x, K, family,
-                              known_W, wt = wt,
+                              NULL, wt = wt, Wi = known_Wi,
                               label = toupper(paste(ec_il, collapse = "/")))
       for (m in ec_il) fits[[m]] <- ec_fit
     } else {
@@ -1248,7 +1316,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
         } else if (nm == "cs_akn") {
           .mcglm_vcov_cs_akn(psi_nm, y, x_akn, x, K, family, wt = wt)
         } else if (nm == "sub") {
-          .mcglm_vcov_sub(psi_nm, y, xi_hat, z_hat, x, K, family, known_W,
+          .mcglm_vcov_sub(psi_nm, y, xi_hat, x, K, family, known_Wi,
                           wt = wt)
         } else if (nm == "onestep") {
           onestep_vcov
@@ -1321,6 +1389,12 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   names(object$coefficients)[1]
 }
 
+.mcglm_n_label <- function(n, weights) {
+  if (is.null(weights)) return(format(n))
+  paste0(n, " rows (frequency weights sum to ",
+         format(sum(weights), big.mark = ""), ")")
+}
+
 .mcglm_family_string <- function(object) {
   if (is.character(object$family)) return(object$family)
   if (inherits(object$family, "family")) return(object$family$family)
@@ -1342,7 +1416,7 @@ print.mcglm <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
   cat("\nCall:\n")
   if (!is.null(x$call)) print(x$call) else cat("mcglm(...)\n")
   cat("\nFamily: ", .mcglm_family_string(x),
-      "  |  n = ", x$n, ", K = ", x$K,
+      "  |  n = ", .mcglm_n_label(x$n, x$weights), ", K = ", x$K,
       ", p = ", x$p, "\n", sep = "")
   cat("Methods: ", paste(x$method, collapse = ", "), "\n\n", sep = "")
 
@@ -1353,14 +1427,15 @@ print.mcglm <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
                 quote = FALSE)
 
   if (!is.null(x$naive_fit)) {
-    rdf <- x$naive_fit$df.residual
-    cat("\nDegrees of Freedom:", x$naive_fit$df.null, "Total (i.e. Null); ",
-        rdf, "Residual\n")
+    shift <- nobs(x) - x$n   # frequency weights: rows of the expanded data
+    rdf <- x$naive_fit$df.residual + shift
+    cat("\nDegrees of Freedom:", x$naive_fit$df.null + shift,
+        "Total (i.e. Null); ", rdf, "Residual\n")
     cat("Null Deviance:    ",
         format(signif(x$naive_fit$null.deviance, digits)), "\n")
     cat("Residual Deviance:",
         format(signif(x$naive_fit$deviance, digits)),
-        " | AIC (naive):", format(signif(stats::AIC(x$naive_fit), digits)),
+        " | AIC (naive):", format(signif(AIC(x, method = "naive"), digits)),
         "\n")
   }
   if (!is.null(x$loglik_onestep)) {
@@ -1430,14 +1505,17 @@ summary.mcglm <- function(object, ...) {
     call    = object$call,
     family  = fam_str,
     n       = object$n,
+    weights_sum = if (!is.null(object$weights)) sum(object$weights),
     p       = object$p,
     K       = object$K,
     method  = object$method,
     z_levels = object$z_levels,
     coefficients = list(),
     deviance     = if (!is.null(object$naive_fit)) object$naive_fit$deviance,
-    df.residual  = if (!is.null(object$naive_fit)) object$naive_fit$df.residual,
-    aic_naive    = if (!is.null(object$naive_fit)) stats::AIC(object$naive_fit),
+    df.residual  = if (!is.null(object$naive_fit))
+      object$naive_fit$df.residual + nobs(object) - object$n,
+    aic_naive    = if (!is.null(object$naive_fit))
+      AIC(object, method = "naive"),
     loglik_onestep = object$loglik_onestep
   )
   for (nm in names(object$coefficients)) {
@@ -1469,7 +1547,8 @@ print.summary.mcglm <- function(x,
   cat("\nCall:\n")
   if (!is.null(x$call)) print(x$call) else cat("mcglm(...)\n")
   cat("\nFamily: ", x$family,
-      "  |  n = ", x$n, ", K = ", x$K, ", p = ", x$p, "\n", sep = "")
+      "  |  n = ", .mcglm_n_label(x$n, x$weights_sum), ", K = ", x$K,
+      ", p = ", x$p, "\n", sep = "")
   cat("Methods: ", paste(x$method, collapse = ", "), "\n", sep = "")
   if (!is.null(x$z_levels))
     cat("z categories (Pi assumed in this order): ",
@@ -1663,10 +1742,15 @@ residuals.mcglm <- function(object, method = NULL,
 
 
 #' Number of observations
+#'
+#' The number of rows or, with frequency weights, their sum (the size of
+#' the expanded data set). \code{BIC()} uses it.
 #' @param object An \code{mcglm} object.
 #' @param ... Unused.
 #' @export
-nobs.mcglm <- function(object, ...) object$n
+nobs.mcglm <- function(object, ...) {
+  if (is.null(object$weights)) object$n else sum(object$weights)
+}
 
 
 #' Family of an \code{mcglm} fit
@@ -1716,12 +1800,22 @@ logLik.mcglm <- function(object, method = NULL, ...) {
       length(coef(object, method = "onestep"))
     }
     attr(val, "df")   <- df
-    attr(val, "nobs") <- object$n
+    attr(val, "nobs") <- nobs(object)
     class(val) <- "logLik"
     return(val)
   }
   if (method == "naive" && !is.null(object$naive_fit)) {
-    return(stats::logLik(object$naive_fit))
+    ll <- stats::logLik(object$naive_fit)
+    val <- as.numeric(ll)
+    # glm() reads gaussian weights as precisions; with frequency weights the
+    # log-likelihood is that of the expanded data
+    if (!is.null(object$weights) &&
+        identical(object$naive_fit$family$family, "gaussian")) {
+      N <- sum(object$weights)
+      val <- -N / 2 * (log(2 * pi * object$naive_fit$deviance / N) + 1)
+    }
+    return(structure(val, df = attr(ll, "df"), nobs = nobs(object),
+                     class = "logLik"))
   }
   stop("logLik not defined for method '", method, "'. ",
        "Available: ", paste(intersect(c("naive", "onestep"), object$method),
@@ -1733,18 +1827,24 @@ logLik.mcglm <- function(object, method = NULL, ...) {
 #' @param object An \code{mcglm} object.
 #' @param ... Additional arguments (ignored).
 #' @param k Penalty per parameter (default 2).
+#' @param method \code{"naive"} or \code{"onestep"}; defaults to
+#'   \code{"onestep"} when it was fitted (see \code{\link{logLik.mcglm}}).
 #' @export
-AIC.mcglm <- function(object, ..., k = 2) {
-  ll <- logLik(object)
+AIC.mcglm <- function(object, ..., k = 2, method = NULL) {
+  ll <- logLik(object, method = method)
   -2 * as.numeric(ll) + k * attr(ll, "df")
 }
 
 
 #' BIC of an \code{mcglm} fit
+#'
+#' Uses \code{nobs()}, the sum of the frequency weights when there are any.
 #' @param object An \code{mcglm} object.
 #' @param ... Additional arguments (ignored).
+#' @param method \code{"naive"} or \code{"onestep"}; defaults to
+#'   \code{"onestep"} when it was fitted (see \code{\link{logLik.mcglm}}).
 #' @export
-BIC.mcglm <- function(object, ...) {
-  ll <- logLik(object)
+BIC.mcglm <- function(object, ..., method = NULL) {
+  ll <- logLik(object, method = method)
   -2 * as.numeric(ll) + log(attr(ll, "nobs")) * attr(ll, "df")
 }

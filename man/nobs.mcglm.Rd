@@ -12,5 +12,6 @@
 \item{...}{Unused.}
 }
 \description{
-Number of observations
+The number of rows or, with frequency weights, their sum (the size of
+the expanded data set). \code{BIC()} uses it.
 }

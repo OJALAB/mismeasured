@@ -123,17 +123,21 @@
 #' Compares multinomial logits of the true category on the non-constant
 #' columns of \code{x} and on an intercept only, within the validation
 #' sample. Used to warn when the constant-prevalence methods are at risk.
+#' @param w Frequency weights of the validation rows (\code{NULL}: one each).
 #' @return \code{NULL} when \code{x} has no non-constant column, otherwise
 #'   a list with \code{statistic}, \code{df} and \code{p.value}.
 #' @keywords internal
-.mc_independence_test <- function(z, x, K) {
+.mc_independence_test <- function(z, x, K, w = NULL) {
   keep <- vapply(seq_len(ncol(x)), function(k) length(unique(x[, k])) > 1L,
                  logical(1))
   if (!any(keep)) return(NULL)
   X <- x[, keep, drop = FALSE]
   response <- factor(z, levels = seq_len(K) - 1L)
-  f1 <- nnet::multinom(response ~ X, trace = FALSE, maxit = 1000L)
-  f0 <- nnet::multinom(response ~ 1, trace = FALSE, maxit = 1000L)
+  if (is.null(w)) w <- rep(1, length(z))
+  f1 <- nnet::multinom(response ~ X, weights = w, trace = FALSE,
+                       maxit = 1000L)
+  f0 <- nnet::multinom(response ~ 1, weights = w, trace = FALSE,
+                       maxit = 1000L)
   stat <- max(f0$deviance - f1$deviance, 0)
   df <- (K - 1L) * ncol(X)
   list(statistic = stat, df = df,

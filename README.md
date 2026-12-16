@@ -47,6 +47,9 @@ Hansen & Sacher, 2025):
   multiplicative bias corrections
 - **One-step** — joint mixture-likelihood via automatic differentiation
   (RTMB)
+- **Covariate-dependent misclassification** (binary): `p01`, `p10` and
+  `pi_z` given per observation, e.g. predictions from models fitted
+  elsewhere
 - **Validation samples**: misclassification probabilities estimated from
   internal or external audits (`validation_sample()`, `estimate_mc()`),
   with design weights, strata, a covariate-dependent prevalence,
@@ -155,7 +158,8 @@ summary(fit_mc)
 
 For analytical bias corrections when misclassification rates are known
 (see `vignette("validation", "mismeasured")` when they are estimated
-from an audit):
+from an audit, and `vignette("cheatsheet", "mismeasured")` for how the
+methods differ):
 
 ``` r
 set.seed(42)

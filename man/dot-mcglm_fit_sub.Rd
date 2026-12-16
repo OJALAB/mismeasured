@@ -4,10 +4,11 @@
 \alias{.mcglm_fit_sub}
 \title{Solve the subtraction-corrected estimating equation}
 \usage{
-.mcglm_fit_sub(psi_init, y, xi_hat, z_hat, x, K, family, W, wt = NULL)
+.mcglm_fit_sub(psi_init, y, xi_hat, x, K, family, Wi, wt = NULL)
 }
 \arguments{
-\item{W}{Predictive matrix from \code{.mcglm_predictive_matrix}.}
+\item{Wi}{n x K matrix of \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}
+(see \code{.mcglm_known_Wi}).}
 }
 \value{
 List with \code{coefficients}, \code{converged}, \code{termcd}

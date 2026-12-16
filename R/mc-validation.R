@@ -43,9 +43,15 @@
 #' @param weights Optional design weights \eqn{d_i} (inverse inclusion
 #'   probabilities) of the validation units. For internal validation these
 #'   are inclusion probabilities within the main study, e.g. for an audit
-#'   subsample of a nonprobability sample. When \code{NULL}, weights follow
-#'   from the design: \eqn{N_h / n_h} within strata, or a constant for a
-#'   simple random sample.
+#'   subsample of a nonprobability sample; they cannot be combined with
+#'   main-study frequency weights (\code{mcglm(weights = )}), whereas
+#'   design weights derived from \code{strata} can. When \code{NULL},
+#'   weights follow from the design: \eqn{N_h / n_h} within strata, or a
+#'   constant for a simple random sample. These are not frequency weights:
+#'   each row is one sampled unit, so an audit stored as a table of counts
+#'   must be expanded first (e.g. \code{rep(z, n)}, \code{rep(z_hat, n)});
+#'   passing the counts as \code{weights} gives the same \eqn{\hat\Pi} but
+#'   standard errors for a sample of as many units as the table has rows.
 #' @param strata Optional stratum labels of the validation units, or the
 #'   string \code{"z_hat"} for an audit stratified by the predicted
 #'   category. Strata define the default weights and enter the
@@ -354,7 +360,9 @@ print.mc_validation <- function(x, ...) {
   d <- if (user_weights) {
     val$weights
   } else if (!is.null(N_h)) {
-    n_h <- as.numeric(table(strata)[as.character(strata)])
+    # validated units per stratum: rows count with their main-study
+    # frequency weights, as N_h does
+    n_h <- as.numeric(tapply(w_v, strata, sum)[as.character(strata)])
     N_h / n_h
   } else if (!is.null(N)) {
     rep(N / sum(w_v), nv)
