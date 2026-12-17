@@ -2,15 +2,25 @@
 % Please edit documentation in R/mcglm-validation.R
 \name{.mc_with_rows}
 \alias{.mc_with_rows}
-\title{Row-specific predictive probabilities for the main study}
+\title{Row-specific probabilities for the main study}
 \usage{
-.mc_with_rows(par, z_hat, w_main = NULL)
+.mc_with_rows(par, z_hat, est)
+}
+\arguments{
+\item{par}{Output of \code{est$map(eta)}.}
+
+\item{z_hat}{Main-study proxy codes.}
+
+\item{est}{The \code{"mc_estimate"} object (its main-study designs).}
 }
 \description{
-Adds \code{Wi} (n x K, \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}) to the
-parameters returned by an estimate's \code{map()}: the proxy's row of the
-predictive matrix for a constant prevalence, or
-\eqn{\Pi_{\hat z_i \ell}\pi_\ell(x_i) / \sum_m \Pi_{\hat z_i m}\pi_m(x_i)}
-under a prevalence model (with \code{P}, the n x K prevalences).
+Adds to the parameters returned by an estimate's \code{map()}:
+\code{Wi} (n x K, \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}): the proxy's
+row of the predictive matrix for constant probabilities, otherwise
+\eqn{L_{i\ell}\pi_\ell(x_i) / \sum_m L_{im}\pi_m(x_i)} with
+\eqn{L_{i\ell} = \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)}. With a
+prevalence or misclassification model it also adds \code{P} (n x K
+prevalences) and, for K = 2, the per-row \code{p01_i}, \code{p10_i} and
+\code{rho_i}.
 }
 \keyword{internal}

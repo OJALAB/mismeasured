@@ -27,7 +27,9 @@
   `(Z_hat_i - p01(x_i)) / (1 - p01(x_i) - p10(x_i))`. With a constant
   prevalence these methods (except `"cs_akn"`) are biased when `Z` depends
   on `x`; the per-observation prevalence removes that bias. Not available
-  with `validation`, for `"onestep"` or for the multinomial family.
+  for `"onestep"` or the multinomial family; with `validation` the
+  probabilities are estimated through `misclass_formula` and
+  `prevalence_formula` instead.
 * **Subtraction correction (`method = "sub"`)** following Yi, Yan, Liao and
   Spiegelman (2019, *Int. J. Biostat.*, doi:10.1515/ijb-2017-0002, Section
   3.2). It solves `sum_i xi_hat_i {Y_i - nu_i(psi)} = 0`, where `nu_i` averages
@@ -126,19 +128,36 @@
   Probabilities supplied together with a validation sample must equal the
   audit's estimates (checked against the estimate object instead of the
   joint cells).
-* **Covariate-dependent prevalence.** `control_mc(prevalence_model = ~ x1 +
-  region)` replaces the constant prevalence of `"sub"`, `"ec"` and `"il"` by a
-  multinomial logit `P(Z | x)` (Yi et al., 2019, Section 4.3), fitted with
-  `nnet::multinom` (now in Imports): on the validation sample
-  (`prevalence = "validation"`, design-weighted; external audits supply
-  covariates through `validation_sample(data = )`), by maximum likelihood
-  from the main study's proxies given `Pi` (`prevalence = "em"`), or jointly
-  in `"il"`. Its coefficients enter the stacked sandwich. Without it, these
-  methods (and `"bca"`, `"bcm"`, `"cs"`) assume that the latent category is
-  independent of the covariates and are biased otherwise; `mcglm()` now
-  tests that association in internal validation samples and warns when it
-  is significant (`fit$independence_test`; follows `control_mc(on_ill)`).
+* **Covariate-dependent prevalence.** `mcglm()`, `mclm()` and
+  `estimate_mc()` gain `prevalence_formula = ~ x1 + region`, which replaces
+  the constant prevalence by a multinomial logit `P(Z | x)` (Yi et al.,
+  2019, Section 4.3), fitted with `nnet::multinom` (now in Imports): on the
+  validation sample (`prevalence = "validation"`, design-weighted; external
+  audits supply covariates through `validation_sample(data = )`), by
+  maximum likelihood from the main study's proxies given `Pi`
+  (`prevalence = "em"`), or jointly in `"il"`. Its coefficients enter the
+  stacked sandwich. For K = 2 every corrected method except `"onestep"`
+  accepts it; for K > 2, `"sub"`, `"ec"`, `"il"` and `"cs_akn"`.
   `estimate_mc()` gains a `data` argument for the model's variables.
+* **Covariate-dependent misclassification estimated from an audit
+  (K = 2).** `misclass_formula = ~ x1` fits logits of `p01(v)` and
+  `p10(v)` on the audited units of each true category (design-weighted),
+  and the methods use the per-observation rates as with known `p01`/`p10`.
+  Without `prevalence_formula`, the prevalence is the audit's
+  (intercept-only model). The coefficients enter the stacked sandwich
+  (internal and external audits, strata, design and frequency weights,
+  `prevalence = "em"`, bootstrap). Not yet available for `"il"`,
+  `"onestep"`, shrinkage estimators, `variance = "posterior"` or
+  `simex()`.
+* **Checks of the constant-probability assumptions.** With an internal
+  audit without design weights, `mcglm()` runs likelihood-ratio tests of
+  `Z ~ x` (when a method needs the prevalence and there is no prevalence
+  model) and of `Z_hat ~ x` within each true category (when there is no
+  misclassification model), and warns at `p < 0.01`. The table is
+  `fit$covariate_tests` and is printed by `summary()`;
+  `control_mc(covariate_check = "warn"/"error"/"none")` sets the action.
+  In a `z_hat`-stratified audit the prevalence test is not interpretable
+  when the misclassification check fails, and its warning is withheld.
 * **`"cs_akn"` with validation samples.** The corrected score of
   Akazawa, Kinukawa and Nakamura (Yi et al., 2019, eq. 17) estimates `Pi`
   from an internal or external audit and propagates its uncertainty

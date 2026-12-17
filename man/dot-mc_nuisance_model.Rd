@@ -2,20 +2,37 @@
 % Please edit documentation in R/mc-estimate.R
 \name{.mc_nuisance_model}
 \alias{.mc_nuisance_model}
-\title{Nuisance estimates with a covariate-dependent prevalence}
+\title{Nuisance estimates with covariate-dependent probabilities}
 \usage{
-.mc_nuisance_model(vb, z_hat, K, control, wt, w_main, w_v)
+.mc_nuisance_model(vb, z_hat, K, control, wt, prev, mis = NULL, levels = NULL)
+}
+\arguments{
+\item{prev, mis}{Designs from \code{.estimate_mc_codes}: lists with
+\code{main} and \code{v} (model matrices of the main-study and
+validation rows); \code{mis} is \code{NULL} without a
+misclassification model.}
+
+\item{levels}{Category labels for messages.}
 }
 \description{
-Parameters: the free entries of \eqn{\Pi} (as without a model) and the
-multinomial-logit coefficients \eqn{\alpha} ((K - 1) x q, stored
-column-major). Estimating functions for \eqn{\alpha}:
+Parameters, stored column-major:
 \itemize{
-  \item \code{prevalence = "validation"}: validation units,
-    \eqn{d_i\{1(Z_i = \ell) - \pi_\ell(x_i)\} x_i};
-  \item \code{prevalence = "em"}: main units,
-    \eqn{\{\Pr(Z = \ell \mid \hat Z_i, x_i) - \pi_\ell(x_i)\} x_i}, the
-    score of \eqn{\log \sum_\ell \Pi_{\hat z_i \ell}\pi_\ell(x_i)}.
+  \item without a misclassification model, the free entries of \eqn{\Pi}
+    (as in \code{.mc_nuisance}); with one, for each true class
+    \eqn{\ell} the (K - 1) x q coefficients \eqn{\beta_\ell} of the logit
+    of \eqn{\Pr(\hat Z = j \mid Z = \ell, x)} against
+    \eqn{\hat Z = \ell}, with validation-unit estimating functions
+    \eqn{d_i 1(Z_i = \ell)\{1(\hat Z_i = j) - \Pr(\hat Z = j \mid Z = \ell,
+    x_i)\} x_i};
+  \item the multinomial-logit coefficients \eqn{\alpha} ((K - 1) x q) of
+    the prevalence (an intercept only without a prevalence model), with
+    estimating functions, for \code{prevalence = "validation"},
+    \eqn{d_i\{1(Z_i = \ell) - \pi_\ell(x_i)\} x_i} on validation units
+    and, for \code{prevalence = "em"},
+    \eqn{\{\Pr(Z = \ell \mid \hat Z_i, x_i) - \pi_\ell(x_i)\} x_i} on main
+    units, the score of
+    \eqn{\log \sum_\ell \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)
+    \pi_\ell(x_i)}.
 }
 Starting values come from \code{nnet::multinom} (EM with multinom
 M-steps for \code{"em"}); Newton steps then solve the stacked equations.

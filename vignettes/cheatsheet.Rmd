@@ -233,12 +233,17 @@ distribution for identification. It requires the RTMB package.
   efficient as `cs`.
 * **$Z$ depends on $x$:** supply $\Pr(Z_i = 1 \mid x_i)$ as a
   per-observation `pi_z` ($K = 2$), fit a prevalence model to an audit
-  (`control_mc(prevalence_model = ~ ...)`; `sub`, `ec`, `il`), or use
-  `cs_akn`, which needs no model for $Z$ at the cost of a larger variance.
-  With an internal validation sample (no design weights, no prevalence
-  model), `mcglm()`
-  tests whether the true category is associated with $x$ and warns when
-  it is (likelihood-ratio test, $p < 0.01$).
+  (`prevalence_formula = ~ ...`), or use `cs_akn`, which needs no model
+  for $Z$ at the cost of a larger variance.
+* **The error rates depend on $x$ ($K = 2$):** supply per-observation
+  `p01` and `p10`, or fit them to an audit (`misclass_formula = ~ ...`;
+  every method except `il` and `onestep`). `cs_akn` is not protected
+  here: its surrogate uses the error rates.
+* **Checks.** With an internal audit without design weights, `mcglm()`
+  tests whether the true category, or the misclassification within each
+  true category, depends on $x$, and warns when it does
+  (likelihood-ratio tests, $p < 0.01$; `fit$covariate_tests`,
+  `control_mc(covariate_check = )`).
 * **A trusted response distribution:** `ec` or `il`; `il` also uses the
   main study to estimate $\Pi$.
 * **An explicit formula for the bias:** `cs`, and `bca`/`bcm` when the

@@ -89,9 +89,10 @@
     if (est$validation$type != "external")
       stop("variance = 'posterior' is for external audits; use 'bootstrap' ",
            "or 'delta' for an internal one.", call. = FALSE)
-    if (!is.null(est$prevalence$model))
-      stop("variance = 'posterior' needs a constant prevalence; use ",
-           "'bootstrap' or 'delta' with a prevalence model.", call. = FALSE)
+    if (isTRUE(est$rowwise))
+      stop("variance = 'posterior' needs constant misclassification ",
+           "probabilities and prevalence; use 'bootstrap' or 'delta' with ",
+           "misclass_formula or prevalence_formula.", call. = FALSE)
   }
   if (inherits(args$validation, "mc_estimate") || is.null(args$validation))
     stop("variance = '", type, "' needs the validation sample itself ",
@@ -103,6 +104,7 @@
   base <- args
   base$mc_control$variance <- "conditional"
   base$mc_control$on_ill <- "none"
+  base$mc_control$covariate_check <- "none"
   refit <- function(a) tryCatch(suppressWarnings(do.call(mcglm, a)),
                                 error = function(e) NULL)
   keep_methods <- methods

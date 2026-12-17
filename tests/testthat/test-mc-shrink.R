@@ -244,19 +244,23 @@ test_that("validation designs combine with every estimator and variance", {
     validation_sample(lev[z[is] + 1], index = is, strata = "z_hat"),
     validation_sample(lev[zv + 1], lev[zhv + 1], strata = "z_hat",
                       N_strata = c(a = 2000, b = 1500, c = 1000), data = dv))
-  ctrls <- list(control_mc(on_ill = "none"),
-                control_mc(estimator = "eb", target = "groups",
-                           groups = c(1, 1, 2), on_ill = "none"),
-                control_mc(prevalence = "em", on_ill = "none"),
-                control_mc(prevalence_model = ~ x1 + region, on_ill = "none"),
-                control_mc(variance = "bootstrap", B = 10, seed = 1,
-                           on_ill = "none"))
-  for (v in vals) for (ct in ctrls) {
-    m <- if (is.null(ct$prevalence_model))
+  quiet <- control_mc(on_ill = "none")
+  ctrls <- list(list(quiet, NULL),
+                list(control_mc(estimator = "eb", target = "groups",
+                                groups = c(1, 1, 2), on_ill = "none"), NULL),
+                list(control_mc(prevalence = "em", on_ill = "none"), NULL),
+                list(quiet, ~ x1 + region),
+                list(control_mc(variance = "bootstrap", B = 10, seed = 1,
+                                on_ill = "none"), NULL))
+  for (v in vals) for (cc in ctrls) {
+    ct <- cc[[1]]
+    pf <- cc[[2]]
+    m <- if (is.null(pf))
       c("bca", "bcm", "cs", "sub", "ec", "il", "cs_akn") else
       c("sub", "ec", "il", "cs_akn")
     f <- suppressWarnings(mcglm(y ~ mc(occ) + x1 + region, data = df,
-                                method = m, validation = v, mc_control = ct))
+                                method = m, validation = v, mc_control = ct,
+                                prevalence_formula = pf))
     for (mm in m) expect_true(all(is.finite(f$se[[mm]])), label = mm)
   }
 })

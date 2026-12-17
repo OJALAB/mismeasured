@@ -65,8 +65,8 @@ unless a covariate-dependent prevalence $\rho(x_i) = \Pr(Z_i = 1 \mid x_i)$
 is supplied (for $K = 2$, `pi_z` with one value per observation; the
 rates `p01` and `p10` may vary with $x$ in the same way, see
 [below](#covariate-dependent-misclassification-k-2)) or modelled from a
-validation sample (`control_mc(prevalence_model = ~ ...)`, see the
-validation vignette).
+validation sample (`prevalence_formula = ~ ...` and
+`misclass_formula = ~ ...`; see below and the validation vignette).
 
 ## The naive estimator and its drift
 
@@ -279,6 +279,40 @@ rates alone, are far from it; with the per-observation probabilities the
 corrected estimates lie between `r f3(min(gx["per_observation", -1]))` and
 `r f3(max(gx["per_observation", -1]))`.
 
+**Estimated from a validation sample.** In practice the three
+probabilities are unknown. With an audit, `misclass_formula` fits
+logits of $p_{01}(v)$ and $p_{10}(v)$ on the audited units of each true
+category, and `prevalence_formula` a logit of $\rho(v)$; their
+uncertainty enters the stacked sandwich. Here the first 800 rows are
+audited:
+
+```{r covdep-validation}
+idx_x <- 1:800
+val_x <- validation_sample(z[idx_x], index = idx_x)
+mv <- c("naive", "cs", "sub", "ec", "cs_akn")
+fit_v <- mcglm(y ~ mc(z) + x1, data = dfx, method = mv, validation = val_x,
+               misclass_formula = ~ x1, prevalence_formula = ~ x1)
+fit_v0 <- suppressWarnings(
+  mcglm(y ~ mc(z) + x1, data = dfx, method = mv, validation = val_x))
+gv <- rbind(constant    = sapply(mv, function(k) coef(fit_v0, method = k)[[1]]),
+            formulas    = sapply(mv, function(k) coef(fit_v, method = k)[[1]]),
+            se_formulas = sapply(mv, function(k) fit_v$se[[k]][[1]]))
+round(gv, 3)
+```
+
+With constant probabilities `cs_akn` gives `r f3(gv["constant", "cs_akn"])`
+and `sub` `r f3(gv["constant", "sub"])`; with the formulas the corrected
+estimates lie between `r f3(min(gv["formulas", -1]))` and
+`r f3(max(gv["formulas", -1]))`, within one standard error of 0.6.
+Without the formulas `mcglm()` estimates constant probabilities and warns
+that the audit contradicts them; the tests are kept in the fit:
+
+```{r covdep-checks}
+fit_v0$covariate_tests[, c("check", "part", "statistic", "df", "p.value")]
+```
+
+`il` and `onestep` are not yet available with `misclass_formula`.
+
 ### Confidence intervals
 
 ```{r ci}
@@ -334,11 +368,14 @@ jointly (`fitg$nuisance$il$sigma`).
   response. With an estimated misclassification matrix `il` also lets the
   main study inform it, and for an internal audit it needs no design
   weights when selection depends only on observed variables.
-* **$Z$ may depend on the covariates:** add a prevalence model to
-  `sub`/`ec`/`il` (`control_mc(prevalence_model = ~ ...)`), or use
-  `cs_akn`, which needs only $\Pi$. Without either, all other methods are
-  biased; with an internal audit `mcglm()` tests for this association and
-  warns.
+* **$Z$ may depend on the covariates:** add a prevalence model
+  (`prevalence_formula = ~ ...`), or use `cs_akn`, which needs only $\Pi$.
+  Without either, all other methods are biased; with an internal audit
+  `mcglm()` tests for this association and warns.
+* **The error rates may depend on the covariates ($K = 2$):** add
+  `misclass_formula = ~ ...` (all methods except `il` and `onestep`);
+  `cs_akn` relies on the error rates and is biased without it. `mcglm()`
+  tests this too in internal audits.
 * **Only $\Pi$ is credible (e.g. an external benchmark with another
   prevalence):** `cs_akn`, or the other methods with the prevalence
   re-estimated from the main study (`control_mc(prevalence = "em")`).

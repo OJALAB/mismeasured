@@ -15,7 +15,7 @@ control_mc(
   on_ill = c("warn", "error", "none", "regularize"),
   em_maxit = 1000L,
   em_tol = 1e-10,
-  prevalence_model = NULL,
+  covariate_check = c("warn", "error", "none"),
   target = c("pooled", "groups", "loglinear", "matrix"),
   groups = NULL,
   target_matrix = NULL,
@@ -79,19 +79,10 @@ validation units per true category.}
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
 prevalence.}
 
-\item{prevalence_model}{Optional one-sided formula for a covariate-
-dependent prevalence \eqn{\Pr(Z = \ell \mid x)}, a multinomial logit
-(binary logit for \eqn{K = 2}) fitted with \code{nnet::multinom}
-(Yi et al., 2019, Section 4.3). Use it when the latent category depends
-on covariates (e.g. occupation on region and industry): the constant
-prevalence of \code{"sub"}, \code{"ec"} and \code{"il"} then makes
-them inconsistent. The model is fitted on the validation sample
-(\code{prevalence = "validation"}; design-weighted) or by maximum
-likelihood from the main study's proxies given \eqn{\hat\Pi}
-(\code{prevalence = "em"}); \code{"il"} estimates it jointly.
-Variables are taken from the main-study data and, for an external
-audit with \code{prevalence = "validation"}, from
-\code{validation_sample(data = )}.}
+\item{covariate_check}{What to do when the covariate checks of
+\code{\link{mcglm}} reject a constant-probability assumption in an
+internal validation sample (\code{fit$covariate_tests}):
+\code{"warn"} (default), \code{"error"} or \code{"none"}.}
 
 \item{target}{Shrinkage target for \code{"eb"}: \code{"pooled"} (one
 accuracy for all classes, errors spread evenly), \code{"groups"}

@@ -42,6 +42,7 @@ mclm <- function(formula, data = NULL,
                  homoskedastic = TRUE,
                  optim_control = list(),
                  z_hat = NULL, x = NULL, validation = NULL,
+                 misclass_formula = NULL, prevalence_formula = NULL,
                  mc_control = control_mc()) {
 
   cl <- match.call()

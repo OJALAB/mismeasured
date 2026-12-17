@@ -267,7 +267,7 @@
   vb <- est$validation
   p <- model$p
   # Warm start: the known-probability solution at the estimated W.
-  par0 <- .mc_with_rows(est$map(est$eta), z_hat, est$w_main)
+  par0 <- .mc_with_rows(est$map(est$eta), z_hat, est)
   start <- .mcglm_fit_ec(psi_naive, y, xi_hat, z_hat, x, K, family, NULL,
                          wt = wt, Wi = par0$Wi)$theta
   U_fun <- function(theta, par)
@@ -333,8 +333,11 @@
          "use control_mc(prevalence = 'validation') or 'em'.", call. = FALSE)
   v_prev <- !internal && prev_mode == "validation"
   has_model <- !is.null(est$prevalence$model)
-  w_main <- est$w_main
-  w_v <- if (has_model && v_prev) est$w_v else NULL
+  if (!is.null(est$misclass$model))
+    stop("method = 'il' is not yet available with misclass_formula; use ",
+         "'ec', 'sub', 'cs' or 'cs_akn'.", call. = FALSE)
+  w_main <- est$designs$prev$main
+  w_v <- if (has_model && v_prev) est$designs$prev$v else NULL
   q_w <- if (has_model) ncol(w_main) else 1L
 
   Hm <- outer(z_hat, 0:s, "==") * 1

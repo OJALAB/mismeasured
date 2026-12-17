@@ -24,6 +24,8 @@ mclm(
   z_hat = NULL,
   x = NULL,
   validation = NULL,
+  misclass_formula = NULL,
+  prevalence_formula = NULL,
   mc_control = control_mc()
 )
 }
@@ -179,16 +181,17 @@ depends on the method:
     \code{prevalence = "validation"}, \eqn{\log \pi_z} (design
     weights, normalised to sum to \eqn{n_V}, give a
     pseudo-likelihood). The estimates are in \code{$nuisance$il}.}
-  \item{prevalence model}{with \code{control_mc(prevalence_model =
-    ~ ...)}, \code{"sub"}, \code{"ec"} and \code{"il"} use
-    \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto \Pi_{\hat z_i \ell}
-    \pi_\ell(x_i)} with a multinomial-logit \eqn{\pi_\ell(x)} fitted by
-    \code{nnet::multinom}; its coefficients are part of the stacked
-    sandwich (\code{"il"}: of the joint likelihood). The model's
-    variables come from \code{data} (formula interface) and, for an
-    external audit with \code{prevalence = "validation"}, from
-    \code{validation_sample(data = )}. \code{"bca"}, \code{"bcm"} and
-    \code{"cs"} cannot be combined with it.}
+  \item{misclassification and prevalence models}{with
+    \code{misclass_formula} or \code{prevalence_formula}, the methods
+    use the per-row probabilities of the fitted models (see
+    \emph{Covariate-dependent misclassification}), e.g. \code{"sub"},
+    \code{"ec"} and \code{"il"} use
+    \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto
+    \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)\, \pi_\ell(x_i)}. The
+    coefficients are part of the stacked sandwich (\code{"il"}: of
+    the joint likelihood). The models' variables come from
+    \code{data} (formula interface) and, for an external audit, from
+    \code{validation_sample(data = )}.}
   \item{\code{"cs_akn"}}{\eqn{\Pi} is estimated from the validation
     sample and plugged into the unbiased surrogate; the stacked
     sandwich propagates its uncertainty. The prevalence is not used,
@@ -209,13 +212,26 @@ With \code{NULL}, all methods condition on the supplied
 probabilities, including when \code{pi_z} is inferred from proxy
 frequencies.}
 
+\item{misclass_formula}{Optional one-sided formula, e.g. \code{~ x1 +
+region}, for misclassification probabilities that depend on
+covariates, estimated from \code{validation} (K = 2; see
+\emph{Covariate-dependent misclassification}). \code{NULL} (default)
+estimates one misclassification matrix.}
+
+\item{prevalence_formula}{Optional one-sided formula for a prevalence
+\eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
+\code{validation} (with \code{control_mc(prevalence = "validation")},
+design-weighted) or from the main study's proxies
+(\code{prevalence = "em"}); \code{"il"} estimates it jointly.
+\code{NULL} (default) estimates one prevalence vector.}
+
 \item{mc_control}{A \code{\link{control_mc}} object: how the
 misclassification probabilities are estimated from \code{validation}
 (prevalence source, diagnostics) and how their estimation enters the
 fit (\code{variance}, \code{beta_equation}). When \code{validation}
 is already an \code{estimate_mc()} result, its own estimation settings
-are kept and only \code{variance} and \code{beta_equation} are taken
-from here.}
+are kept and only \code{variance}, \code{beta_equation} and
+\code{covariate_check} are taken from here.}
 }
 \value{
 An object of class \code{"mcglm"} with components:
@@ -236,6 +252,18 @@ An object of class \code{"mcglm"} with components:
       (when \code{onestep} is fit).}
     \item{call, formula}{The matched call and the formula
       (\code{NULL} if the matrix interface was used).}
+    \item{covariate_tests}{With an internal validation sample, the
+      covariate checks: a data frame with one row per check
+      (\code{check} \code{"prevalence"}: true category on \eqn{x};
+      \code{"misclassification"}: proxy on \eqn{x} within each true
+      class, \code{part} \code{"p01"}, \code{"p10"} or
+      \code{"z = <level>"}, and \code{"all"} for the combined test),
+      with \code{statistic}, \code{df}, \code{p.value}, \code{n}
+      (validation units, frequency weights counted) and a
+      \code{note} when a check could not be run. Checks run without
+      design weights (an audit stratified on \eqn{\hat Z} keeps the
+      misclassification test valid) and are skipped when the audit has
+      user-supplied design weights.}
   }
   See \code{\link{summary.mcglm}}, \code{\link{vcov.mcglm}},
   \code{\link{confint.mcglm}}, \code{\link{predict.mcglm}}, and

@@ -48,13 +48,13 @@ Hansen & Sacher, 2025):
 - **One-step** — joint mixture-likelihood via automatic differentiation
   (RTMB)
 - **Covariate-dependent misclassification** (binary): `p01`, `p10` and
-  `pi_z` given per observation, e.g. predictions from models fitted
-  elsewhere
+  `pi_z` given per observation, or estimated from an audit with
+  `misclass_formula = ~ x` and `prevalence_formula = ~ x`
 - **Validation samples**: misclassification probabilities estimated from
   internal or external audits (`validation_sample()`, `estimate_mc()`),
-  with design weights, strata, a covariate-dependent prevalence,
-  shrinkage for sparse audits, and their uncertainty propagated into the
-  standard errors
+  with design weights, strata, covariate-dependent prevalence and error
+  rates, shrinkage for sparse audits, checks of the constant-probability
+  assumptions, and their uncertainty propagated into the standard errors
 - Supports binary and multicategory misclassified covariates,
   Poisson/Binomial/Gaussian families, and multinomial response models
 - Asymptotic inference (sandwich SE, Wald CIs) and the usual glm-style

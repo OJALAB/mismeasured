@@ -480,7 +480,8 @@ all methods, with these exceptions (each gives an informative error):
 | `prevalence = "validation"` | yes | yes | assumes the audit's prevalence is the main study's for external audits |
 | `prevalence = "em"` | yes | yes | needs the main study's proxies (always available in `mcglm()`) |
 | `prevalence = "inverse"` | yes | yes | not with `"il"` or a prevalence model |
-| `prevalence_model = ~ ...` | yes | yes (`validation_sample(data = )` for `prevalence = "validation"`) | only with `"sub"`, `"ec"`, `"il"`, `"cs_akn"` |
+| `prevalence_formula = ~ ...` | yes | yes (`validation_sample(data = )` for `prevalence = "validation"`) | $K > 2$: only with `"sub"`, `"ec"`, `"il"`, `"cs_akn"` |
+| `misclass_formula = ~ ...` | yes | yes (`validation_sample(data = )`) | $K = 2$, `estimator = "mle"`; not with `"il"`, `"onestep"`, `variance = "posterior"` |
 | `variance = "delta"` / `"conditional"` | yes | yes | |
 | `variance = "bootstrap"` | yes | yes | needs the `validation_sample()` itself (not an `estimate_mc()` object) and no supplied probabilities |
 | `variance = "posterior"` | no | yes | constant prevalence only; `"il"`, `"bca"`, `"bcm"` keep the delta method |

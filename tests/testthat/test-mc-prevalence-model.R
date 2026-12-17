@@ -1,4 +1,4 @@
-# Covariate-dependent prevalence P(Z | x) (control_mc(prevalence_model = )).
+# Covariate-dependent prevalence P(Z | x) (prevalence_formula = ).
 
 .pm_data <- function(n = 2000L, nv = 400L, seed = 801L, a = -0.5, b = 1.2,
                      type = "internal") {
@@ -18,7 +18,6 @@
   }
   list(df = df, z = z, val = val)
 }
-.pm <- control_mc(prevalence_model = ~ x1)
 
 test_that("multinom wrapper and prevalence probabilities", {
   set.seed(1)
@@ -36,7 +35,8 @@ test_that("multinom wrapper and prevalence probabilities", {
 
 test_that("estimate_mc() with a prevalence model: validation and em", {
   d <- .pm_data()
-  est <- estimate_mc(d$val, z_hat = d$df$z, data = d$df, control = .pm)
+  est <- estimate_mc(d$val, z_hat = d$df$z, data = d$df,
+                     prevalence_formula = ~ x1)
   vb <- est$validation
   ref <- suppressWarnings(glm(vb$z ~ d$df$x1[vb$index], family = binomial))
   alpha <- est$map(est$eta)$alpha
@@ -56,8 +56,8 @@ test_that("estimate_mc() with a prevalence model: validation and em", {
   e <- .pm_data(type = "external", seed = 802L)
   ext <- validation_sample(e$val$z, e$val$z_hat)
   est_em <- estimate_mc(ext, z_hat = e$df$z, data = e$df,
-                        control = control_mc(prevalence = "em",
-                                             prevalence_model = ~ x1))
+                        prevalence_formula = ~ x1,
+                        control = control_mc(prevalence = "em"))
   a <- est_em$map(est_em$eta)$alpha
   X <- cbind(1, e$df$x1)
   P <- cbind(1 - plogis(drop(X %*% t(a))), plogis(drop(X %*% t(a))))
@@ -70,7 +70,7 @@ test_that("sub with a prevalence model matches an independent stacked reference"
   for (type in c("internal", "external")) {
     d <- .pm_data(n = 800L, nv = 250L, type = type, seed = 810L)
     fit <- mcglm(y ~ mc(z) + x1, data = d$df, method = "sub",
-                 validation = d$val, mc_control = .pm)
+                 validation = d$val, prevalence_formula = ~ x1)
     psi <- unname(coef(fit, method = "sub"))
     est <- fit$mc_estimate
     vb <- est$validation
@@ -117,7 +117,7 @@ test_that("sub with a prevalence model matches an independent stacked reference"
 test_that("il with a prevalence model maximises the joint likelihood", {
   d <- .pm_data(n = 700L, nv = 220L, seed = 820L)
   fit <- mcglm(y ~ mc(z) + x1, data = d$df, method = "il",
-               validation = d$val, mc_control = .pm)
+               validation = d$val, prevalence_formula = ~ x1)
   vb <- fit$mc_estimate$validation
   X <- cbind(1, d$df$x1)
   idx <- vb$index
@@ -157,14 +157,15 @@ test_that("a prevalence model removes the bias when Z depends on x", {
     f0 <- mcglm(y ~ mc(z) + x1, data = d$df, method = c("sub", "il"),
                 validation = d$val),
     "associated with the covariates")
-  expect_lt(f0$independence_test$p.value, 1e-6)
+  ct <- f0$covariate_tests
+  expect_lt(ct$p.value[ct$check == "prevalence"], 1e-6)
   f <- mcglm(y ~ mc(z) + x1, data = d$df, method = c("sub", "ec", "il"),
-             validation = d$val, mc_control = .pm)
+             validation = d$val, prevalence_formula = ~ x1)
   truth <- c(0.8, -0.3, 0.5)
   expect_gt(abs(coef(f0, method = "sub")[3] - 0.5), 0.06)
   for (m in c("sub", "ec", "il"))
     expect_lt(max(abs(coef(f, method = m) - truth)), 0.05, label = m)
-  expect_null(f$independence_test)
+  expect_false("prevalence" %in% f$covariate_tests$check)
 })
 
 test_that("prevalence models: factor covariates and K = 3", {
@@ -183,7 +184,7 @@ test_that("prevalence models: factor covariates and K = 3", {
                method = c("sub", "ec", "il", "cs_akn"),
                validation = validation_sample(c("a", "b", "c")[z[idx] + 1L],
                                               index = idx),
-               mc_control = control_mc(prevalence_model = ~ x1 + region))
+               prevalence_formula = ~ x1 + region)
   for (m in c("sub", "ec", "il", "cs_akn"))
     expect_true(all(is.finite(fit$se[[m]])), label = m)
   expect_identical(dim(fit$nuisance$il$alpha), c(2L, 4L))
@@ -192,19 +193,22 @@ test_that("prevalence models: factor covariates and K = 3", {
 
 test_that("prevalence model input errors", {
   d <- .pm_data(n = 300L, nv = 100L, seed = 850L)
-  expect_error(control_mc(prevalence = "inverse", prevalence_model = ~ x1),
+  expect_error(estimate_mc(d$val, z_hat = d$df$z, data = d$df,
+                           prevalence_formula = ~ x1,
+                           control = control_mc(prevalence = "inverse")),
                "no covariate-dependent")
-  expect_error(control_mc(prevalence_model = y ~ x1), "one-sided")
-  expect_error(mcglm(y ~ mc(z) + x1, data = d$df, method = c("sub", "cs"),
-                     validation = d$val, mc_control = .pm),
-               "constant prevalence")
+  expect_error(mcglm(y ~ mc(z) + x1, data = d$df, method = "sub",
+                     validation = d$val, prevalence_formula = y ~ x1),
+               "one-sided")
+  expect_error(control_mc(prevalence_model = ~ x1), "unused argument")
   expect_error(mcglm(d$df$y, z_hat = d$df$z, x = cbind(1, d$df$x1),
-                     method = "sub", validation = d$val, mc_control = .pm),
+                     method = "sub", validation = d$val, prevalence_formula = ~ x1),
                "needs the data")
   e <- .pm_data(n = 300L, nv = 100L, seed = 851L, type = "external")
   no_data <- validation_sample(e$val$z, e$val$z_hat)
   expect_error(mcglm(y ~ mc(z) + x1, data = e$df, method = "sub",
-                     validation = no_data, mc_control = .pm), "needs the data")
+                     validation = no_data, prevalence_formula = ~ x1),
+               "needs the data")
   expect_error(validation_sample(c(0, 1), index = 1:2,
                                  data = data.frame(x1 = 1:2)), "external")
 })
@@ -214,14 +218,15 @@ test_that("prevalence-model fits are unbiased and calibrated", {
   reps <- 60L
   for (type in c("internal", "external")) {
     out <- matrix(NA_real_, reps, 6L)
-    ctrl <- if (type == "internal") .pm else
-      control_mc(prevalence = "em", prevalence_model = ~ x1)
+    ctrl <- control_mc(prevalence = if (type == "internal") "validation"
+                       else "em")
     for (r in seq_len(reps)) {
       d <- .pm_data(n = 2000L, nv = 400L, seed = 9000L + r, type = type)
       val <- if (type == "internal") d$val else
         validation_sample(d$val$z, d$val$z_hat)
       fit <- mcglm(y ~ mc(z) + x1, data = d$df, method = c("sub", "ec", "il"),
-                   validation = val, mc_control = ctrl)
+                   validation = val, prevalence_formula = ~ x1,
+                   mc_control = ctrl)
       out[r, ] <- c(sapply(c("sub", "ec", "il"), function(m)
         c(coef(fit, method = m)[1], fit$se[[m]][1])))
     }
@@ -233,17 +238,20 @@ test_that("prevalence-model fits are unbiased and calibrated", {
   }
 })
 
-test_that("the independence warning follows control_mc(on_ill)", {
+test_that("the prevalence check follows control_mc(covariate_check)", {
   d <- .pm_data(n = 3000L, nv = 600L, seed = 860L, b = 2)
   expect_error(mcglm(y ~ mc(z) + x1, data = d$df, method = "sub",
                      validation = d$val,
-                     mc_control = control_mc(on_ill = "error")),
+                     mc_control = control_mc(covariate_check = "error")),
                "sub assumes a constant prevalence")
-  fit <- mcglm(y ~ mc(z) + x1, data = d$df, method = c("sub", "cs_akn"),
-               validation = d$val, mc_control = control_mc(on_ill = "none"))
-  expect_lt(fit$independence_test$p.value, 0.01)
-  # cs_akn alone does not depend on the prevalence: no test
+  expect_silent(fit <- mcglm(y ~ mc(z) + x1, data = d$df,
+                             method = c("sub", "cs_akn"), validation = d$val,
+                             mc_control = control_mc(covariate_check = "none")))
+  ct <- fit$covariate_tests
+  expect_lt(ct$p.value[ct$check == "prevalence"], 0.01)
+  # cs_akn alone does not depend on the prevalence: no prevalence check
   fit2 <- mcglm(y ~ mc(z) + x1, data = d$df, method = "cs_akn",
                 validation = d$val)
-  expect_null(fit2$independence_test)
+  expect_false("prevalence" %in% fit2$covariate_tests$check)
+  expect_true("misclassification" %in% fit2$covariate_tests$check)
 })

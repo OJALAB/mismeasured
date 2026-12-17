@@ -136,7 +136,8 @@ test_that("propagated cs/bca/bcm standard errors are calibrated", {
       d <- .pp_data(type = type, seed = 12000L + r)
       fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x,
                    method = c("bca", "bcm", "cs"), validation = d$v,
-                   mc_control = control_mc(on_ill = "none"))
+                   mc_control = control_mc(on_ill = "none",
+                                           covariate_check = "none"))
       out[r, ] <- c(sapply(c("bca", "bcm", "cs"), function(m)
         c(coef(fit, method = m)[1], fit$se[[m]][1])))
     }

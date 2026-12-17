@@ -574,22 +574,24 @@ ordinary sampling variation; in repeated samples it is unbiased. Its standard er
 the independence of $Z$ and $x$ nor a model for $\Pr(Z \mid x)$.
 
 Because the audit is internal, `mcglm()` also tested whether the true
-category is associated with the covariates in the audit and warned:
+category is associated with the covariates in the audit (and, within
+each true category, whether the misclassification is) and warned about
+the prevalence:
 
 ```{r dependence-test}
-fit_dep$independence_test
+fit_dep$covariate_tests
 ```
 
-The remedy for `"sub"`, `"ec"` and `"il"` is a covariate-dependent
-prevalence, a multinomial logit for $\Pr(Z \mid x)$ fitted with
-`nnet::multinom` (Yi et al., 2019, Section 4.3):
+The remedy is a covariate-dependent prevalence, a multinomial logit for
+$\Pr(Z \mid x)$ fitted with `nnet::multinom` (Yi et al., 2019,
+Section 4.3), given as `prevalence_formula`:
 
 ```{r dependence-model}
 fit_dep_pm <- mcglm(y ~ mc(z) + x1, data = df_dep,
                     method = c("sub", "il"),
                     validation = validation_sample(df_dep$z_true[idx_dep],
                                                    index = idx_dep),
-                    mc_control = control_mc(prevalence_model = ~ x1))
+                    prevalence_formula = ~ x1)
 dep_pm <- sapply(c("sub", "il"), function(m)
   c(coef(fit_dep_pm, method = m)[c("gamma", "x1")],
     fit_dep_pm$se[[m]][c("gamma", "x1")]))
@@ -607,7 +609,10 @@ true-category fit by `r d3pm("sub")` and `r d3pm("il")`, and they keep
 smaller standard errors than `"cs_akn"`. For an external audit, give its
 covariates with `validation_sample(z, z_hat, data = audit_df)`, or estimate
 the model from the regression data's proxies with
-`control_mc(prevalence = "em", prevalence_model = ~ x1)`.
+`prevalence_formula = ~ x1` and `control_mc(prevalence = "em")`.
+When the error rates themselves depend on covariates ($K = 2$),
+`misclass_formula = ~ x1` fits logits of $p_{01}(x)$ and $p_{10}(x)$ on
+the audit in the same way (see the mcglm vignette).
 
 ## Summary
 
@@ -619,7 +624,8 @@ the model from the regression data's proxies with
 | Internal, fixed $n$ per predicted class | `(z, index = rows, strata = "z_hat")` | weights $N_j/n_j$ from the data |
 | Internal, unequal known probabilities | `(z, index = rows, weights = 1/p)` | design-weighted equation; Hajek or `estimator = "ht"` |
 | External, stratified | `(z, z_hat, strata = ..., N_strata = ...)` | stratum-centred variance |
-| True category depends on covariates | any of the above + `control_mc(prevalence_model = ~ x1 + ...)`, or `method = "cs_akn"` | external audits with `prevalence = "validation"` need `validation_sample(data = )` |
+| True category depends on covariates | any of the above + `prevalence_formula = ~ x1 + ...`, or `method = "cs_akn"` | external audits with `prevalence = "validation"` need `validation_sample(data = )` |
+| Error rates depend on covariates ($K = 2$) | any of the above + `misclass_formula = ~ x1 + ...` | external audits need `validation_sample(data = )` |
 
 ## References
 

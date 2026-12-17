@@ -262,7 +262,8 @@
 #' AKN98 corrected score with a validation sample
 #'
 #' Rebuilds the unbiased surrogate from the misclassification matrix of an
-#' \code{\link{estimate_mc}} object and solves the corrected score with
+#' \code{\link{estimate_mc}} object (from the per-row rates of its
+#' misclassification model, K = 2) and solves the corrected score with
 #' \code{.mcglm_fit_validated} (score at the true category on internal
 #' validation rows; stacked sandwich). Only \eqn{\Pi} enters the
 #' estimating function, so the prevalence part of the estimate does not
@@ -272,19 +273,29 @@
                                         est, wt = NULL,
                                         control = control_mc()) {
   fam <- .normalize_family(family)
-  .akn_check_Q(unname(est$Pi), K, control)
-  surrogate <- function(Pi) {
-    Q_pack <- .akn_build_Q(Pi, K)
+  by_row <- !is.null(est$misclass$model)
+  if (by_row) {
+    par0 <- .mc_with_rows(est$map(est$eta), z_hat, est)
+    .akn_check_rates(par0$p01_i, par0$p10_i, control)
+  } else {
+    .akn_check_Q(unname(est$Pi), K, control)
+  }
+  # With a misclassification model (K = 2) the surrogate uses the per-row
+  # rates, (z_hat_i - p01_i) / (1 - p01_i - p10_i).
+  surrogate <- function(par) {
+    if (by_row)
+      return(matrix((z_hat - par$p01_i) / (1 - par$p01_i - par$p10_i),
+                    ncol = 1L))
+    Q_pack <- .akn_build_Q(par$Pi, K)
     .akn_unbiased_surrogate(z_hat, Q_pack$Q_inv, Q_pack$p0, K)
   }
-  U_fun <- function(psi, par) .akn_phi(psi, y, surrogate(par$Pi), x, K, fam)
+  U_fun <- function(psi, par) .akn_phi(psi, y, surrogate(par), x, K, fam)
   J_fun <- function(psi, par, w)
-    -sum(w) * .akn_information(psi, y, surrogate(par$Pi), x, K, fam, wt = w)
+    -sum(w) * .akn_information(psi, y, surrogate(par), x, K, fam, wt = w)
   fit <- .mcglm_fit_validated(psi_init, est, y, x, z_hat, K, fam, U_fun,
                               J_fun, wt = wt, control = control,
                               label = "cs_akn")
-  s <- K - 1L
-  keep <- seq_len(K * s)
+  keep <- est$blocks$Pi
   fit$nuisance <- list(eta = est$eta[keep],
                        vcov = est$vcov[keep, keep, drop = FALSE],
                        Pi = est$Pi, variance = control$variance,

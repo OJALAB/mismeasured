@@ -42,16 +42,18 @@
 #' \eqn{(\pi_0, \dots, \pi_{K-1})}. Misclassification is assumed
 #' nondifferential: \eqn{\hat Z \perp\!\!\!\perp (Y, x) \mid Z}.
 #'
-#' \emph{Prevalence.} BCA, BCM, CS, SUB, EC and IL use \eqn{\Pr(Z = \ell)}
-#' and assume that \eqn{Z} is independent of \eqn{x}; when the latent
-#' category depends on the covariates they are biased (Yi et al., 2019,
-#' Sections 3.5 and 4.3). With a validation sample, SUB, EC and IL can
-#' instead use a covariate-dependent prevalence \eqn{\Pr(Z = \ell \mid x)}
-#' (\code{\link{control_mc}(prevalence_model = ~ ...)}), and CS-AKN does not
-#' use the prevalence at all. For an internal validation sample without a
-#' prevalence model, \code{mcglm} tests the association between the true
-#' category and \eqn{x} in the audit (likelihood ratio, stored in
-#' \code{$independence_test}) and warns when \eqn{p < 0.01}.
+#' \emph{Prevalence and covariates.} BCA, BCM, CS, SUB, EC and IL use
+#' \eqn{\Pr(Z = \ell)} and assume that \eqn{Z} is independent of \eqn{x};
+#' when the latent category depends on the covariates they are biased (Yi
+#' et al., 2019, Sections 3.5 and 4.3). All methods, CS-AKN included,
+#' also assume misclassification probabilities that do not depend on
+#' \eqn{x}. With a validation sample, \code{prevalence_formula} and
+#' \code{misclass_formula} model both on covariates (see
+#' \emph{Covariate-dependent misclassification}); with known
+#' probabilities, \code{p01}, \code{p10} and \code{pi_z} can be given per
+#' observation. For an internal validation sample, \code{mcglm} tests both
+#' assumptions in the audit (\code{$covariate_tests}) and warns when
+#' \eqn{p < 0.01}; see \code{\link{control_mc}(covariate_check = )}.
 #'
 #' \emph{Estimators.}
 #' Let \eqn{\hat\psi} solve the proxy score
@@ -147,9 +149,10 @@
 #' (\code{y ~ mc(z, Pi) + ...}) extracts \code{Pi} automatically and is
 #' the recommended entry point.
 #'
-#' @section Covariate-dependent misclassification (K = 2):
-#' \code{p01}, \code{p10} and \code{pi_z} may be given as one value per
-#' observation, \eqn{p_{01}(x_i)}, \eqn{p_{10}(x_i)} and
+#' @section Covariate-dependent misclassification:
+#' \emph{Known probabilities (K = 2).} \code{p01}, \code{p10} and
+#' \code{pi_z} may be given as one value per observation,
+#' \eqn{p_{01}(x_i)}, \eqn{p_{10}(x_i)} and
 #' \eqn{\rho(x_i) = \Pr(Z_i = 1 \mid x_i)}, for example predictions from a
 #' model fitted elsewhere; scalars and vectors can be mixed. Each method
 #' then uses them row by row: \code{"bca"}, \code{"bcm"} and \code{"cs"}
@@ -164,10 +167,26 @@
 #' \code{"cs_akn"}) are biased when \eqn{Z} depends on \eqn{x}; supplying
 #' \eqn{\rho(x_i)} removes that bias. The probabilities are treated as
 #' known: the standard errors do not include their estimation
-#' uncertainty. Not available with \code{validation}, for
-#' \code{"onestep"} (use \code{"il"}) or for \code{family =
-#' "multinomial"}, and per-observation rates cannot be combined with
-#' \code{Pi}.
+#' uncertainty. Not available for \code{"onestep"} (use \code{"il"}) or
+#' for \code{family = "multinomial"}; per-observation rates cannot be
+#' combined with \code{Pi}, and with \code{validation} they are estimated
+#' instead (below).
+#'
+#' \emph{Estimated probabilities.} With \code{validation},
+#' \code{misclass_formula = ~ v} fits logits of \eqn{p_{01}(v)} and
+#' \eqn{p_{10}(v)} on the validation rows with \eqn{Z = 0} and \eqn{Z = 1}
+#' (K = 2), and \code{prevalence_formula = ~ v} a multinomial logit of
+#' \eqn{\Pr(Z = \ell \mid v)} (any K). Both use the audit's design weights,
+#' which matter when the audit is stratified on \eqn{\hat Z}. The methods
+#' then use the per-row probabilities as above, and the coefficients of
+#' both models enter the stacked sandwich (\code{variance = "bootstrap"}
+#' refits them). The covariates \eqn{v} may include variables outside the
+#' outcome model; this assumes \eqn{Y \perp v \mid (Z, x)} and
+#' misclassification that is nondifferential given \eqn{(Z, x, v)}.
+#' Supported: \code{"bca"}, \code{"bcm"}, \code{"cs"} (K = 2),
+#' \code{"sub"}, \code{"ec"} and \code{"cs_akn"} (the prevalence model is
+#' not used by \code{"cs_akn"}), and \code{"il"} with
+#' \code{prevalence_formula} only. Not available for \code{"onestep"}.
 #'
 #' @param formula Either a formula of the form
 #'   \code{y ~ mc(z, Pi) + x1 + x2}, where \code{\link{mc}()} marks the
@@ -292,16 +311,17 @@
 #'       \code{prevalence = "validation"}, \eqn{\log \pi_z} (design
 #'       weights, normalised to sum to \eqn{n_V}, give a
 #'       pseudo-likelihood). The estimates are in \code{$nuisance$il}.}
-#'     \item{prevalence model}{with \code{control_mc(prevalence_model =
-#'       ~ ...)}, \code{"sub"}, \code{"ec"} and \code{"il"} use
-#'       \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto \Pi_{\hat z_i \ell}
-#'       \pi_\ell(x_i)} with a multinomial-logit \eqn{\pi_\ell(x)} fitted by
-#'       \code{nnet::multinom}; its coefficients are part of the stacked
-#'       sandwich (\code{"il"}: of the joint likelihood). The model's
-#'       variables come from \code{data} (formula interface) and, for an
-#'       external audit with \code{prevalence = "validation"}, from
-#'       \code{validation_sample(data = )}. \code{"bca"}, \code{"bcm"} and
-#'       \code{"cs"} cannot be combined with it.}
+#'     \item{misclassification and prevalence models}{with
+#'       \code{misclass_formula} or \code{prevalence_formula}, the methods
+#'       use the per-row probabilities of the fitted models (see
+#'       \emph{Covariate-dependent misclassification}), e.g. \code{"sub"},
+#'       \code{"ec"} and \code{"il"} use
+#'       \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto
+#'       \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)\, \pi_\ell(x_i)}. The
+#'       coefficients are part of the stacked sandwich (\code{"il"}: of
+#'       the joint likelihood). The models' variables come from
+#'       \code{data} (formula interface) and, for an external audit, from
+#'       \code{validation_sample(data = )}.}
 #'     \item{\code{"cs_akn"}}{\eqn{\Pi} is estimated from the validation
 #'       sample and plugged into the unbiased surrogate; the stacked
 #'       sandwich propagates its uncertainty. The prevalence is not used,
@@ -326,8 +346,19 @@
 #'   (prevalence source, diagnostics) and how their estimation enters the
 #'   fit (\code{variance}, \code{beta_equation}). When \code{validation}
 #'   is already an \code{estimate_mc()} result, its own estimation settings
-#'   are kept and only \code{variance} and \code{beta_equation} are taken
-#'   from here.
+#'   are kept and only \code{variance}, \code{beta_equation} and
+#'   \code{covariate_check} are taken from here.
+#' @param misclass_formula Optional one-sided formula, e.g. \code{~ x1 +
+#'   region}, for misclassification probabilities that depend on
+#'   covariates, estimated from \code{validation} (K = 2; see
+#'   \emph{Covariate-dependent misclassification}). \code{NULL} (default)
+#'   estimates one misclassification matrix.
+#' @param prevalence_formula Optional one-sided formula for a prevalence
+#'   \eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
+#'   \code{validation} (with \code{control_mc(prevalence = "validation")},
+#'   design-weighted) or from the main study's proxies
+#'   (\code{prevalence = "em"}); \code{"il"} estimates it jointly.
+#'   \code{NULL} (default) estimates one prevalence vector.
 #' @param J Number of response categories (multinomial family only;
 #'   auto-detected).
 #' @param homoskedastic Logical. For one-step Gaussian fits, assume a
@@ -361,6 +392,18 @@
 #'       (when \code{onestep} is fit).}
 #'     \item{call, formula}{The matched call and the formula
 #'       (\code{NULL} if the matrix interface was used).}
+#'     \item{covariate_tests}{With an internal validation sample, the
+#'       covariate checks: a data frame with one row per check
+#'       (\code{check} \code{"prevalence"}: true category on \eqn{x};
+#'       \code{"misclassification"}: proxy on \eqn{x} within each true
+#'       class, \code{part} \code{"p01"}, \code{"p10"} or
+#'       \code{"z = <level>"}, and \code{"all"} for the combined test),
+#'       with \code{statistic}, \code{df}, \code{p.value}, \code{n}
+#'       (validation units, frequency weights counted) and a
+#'       \code{note} when a check could not be run. Checks run without
+#'       design weights (an audit stratified on \eqn{\hat Z} keeps the
+#'       misclassification test valid) and are skipped when the audit has
+#'       user-supplied design weights.}
 #'   }
 #'   See \code{\link{summary.mcglm}}, \code{\link{vcov.mcglm}},
 #'   \code{\link{confint.mcglm}}, \code{\link{predict.mcglm}}, and
@@ -483,6 +526,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                   homoskedastic = TRUE,
                   optim_control = list(),
                   z_hat = NULL, x = NULL, validation = NULL,
+                  misclass_formula = NULL, prevalence_formula = NULL,
                   mc_control = control_mc()) {
 
   cl <- match.call()
@@ -517,6 +561,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     z_levels <- parsed$z_levels
     x_levels <- parsed$x_levels
     x_names  <- colnames(parsed$x)
+    check_labels <- .mcglm_formula_labels(formula)
   } else {
     # Matrix interface: first arg is y. Coefficients keep the positional
     # gamma/alpha names; no factor-level bookkeeping applies.
@@ -524,6 +569,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     z_levels <- NULL
     x_levels <- NULL
     x_names  <- NULL
+    check_labels <- list(z = "z_hat", covariates = NULL)
   }
 
   if (!is.null(Pi)) Pi <- .validate_mc_matrix(Pi, "Pi")
@@ -548,10 +594,18 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     stop("Give per-observation p01 and p10 without Pi (including a ",
          "matrix in mc()); Pi describes misclassification that is the same ",
          "for every observation.", call. = FALSE)
+  .mc_check_formula(misclass_formula, "misclass_formula")
+  .mc_check_formula(prevalence_formula, "prevalence_formula")
+  has_formula <- !is.null(misclass_formula) || !is.null(prevalence_formula)
+  if (has_formula && is.null(validation))
+    stop("misclass_formula and prevalence_formula are estimated from a ",
+         "validation sample (validation = ); for known covariate-dependent ",
+         "probabilities give p01, p10 and pi_z per observation.",
+         call. = FALSE)
   if (!is.null(validation) && (per_obs_rates || length(pi_z) == n_obs))
     stop("Per-observation p01, p10 or pi_z cannot be combined with a ",
-         "validation sample; with validation, model the prevalence through ",
-         "control_mc(prevalence_model = ~ ...).", call. = FALSE)
+         "validation sample; with validation, model the probabilities ",
+         "through misclass_formula and prevalence_formula.", call. = FALSE)
 
   # --- Validation sample: probabilities are estimated, not supplied ---
   if (!is.null(validation)) {
@@ -566,6 +620,10 @@ mcglm <- function(formula, data = NULL, family = "poisson",
            " (including a matrix given in mc()).", call. = FALSE)
     .mcglm_check_z_hat(z_hat)
     if (inherits(validation, "mc_estimate")) {
+      if (has_formula)
+        stop("The estimate_mc() object already fixes the misclassification ",
+             "and prevalence models; give misclass_formula and ",
+             "prevalence_formula to estimate_mc() instead.", call. = FALSE)
       if (!is.null(K) && K != validation$K)
         stop("K = ", K, " differs from the estimate_mc() object's K = ",
              validation$K, ".", call. = FALSE)
@@ -579,26 +637,51 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       validation <- .estimate_mc_codes(
         as_validation_sample(validation), as.integer(z_hat),
         .mcglm_model_levels(z_levels, K_v), main_weights = weights,
-        control = mc_control, data = data)
+        control = mc_control, data = data,
+        misclass_formula = misclass_formula,
+        prevalence_formula = prevalence_formula)
     }
-    pm <- validation$prevalence$model
-    if (!is.null(pm)) {
+    if (isTRUE(validation$rowwise)) {
+      if (any(supplied))
+        stop("With a misclassification or prevalence model the ",
+             "probabilities are estimated from the validation sample; ",
+             "remove ", paste(names(supplied)[supplied], collapse = ", "),
+             " (including a matrix given in mc()).", call. = FALSE)
+      if ("onestep" %in% method)
+        stop("method = 'onestep' assumes constant misclassification ",
+             "probabilities and prevalence; with misclass_formula or ",
+             "prevalence_formula use 'sub', 'ec', 'cs', 'bca', 'bcm' or ",
+             "'cs_akn'.", call. = FALSE)
+      if (!is.null(validation$misclass$model) && "il" %in% method)
+        stop("method = 'il' is not yet available with misclass_formula; use ",
+             "'ec', 'sub', 'cs' or 'cs_akn'.", call. = FALSE)
       constant <- intersect(method, c("bca", "bcm", "cs"))
-      if (length(constant))
-        stop("A prevalence model cannot be used with method(s) ",
-             paste(constant, collapse = ", "), ", which assume a constant ",
-             "prevalence; use 'sub', 'ec', 'il' or 'cs_akn'.", call. = FALSE)
-      if (is.null(validation$w_main))
-        validation$w_main <- .mc_prev_design(pm$formula, data, pm$terms,
-                                             pm$xlevels)$x
-    }
-    if (any(supplied))
-      .mc_check_supplied(validation, validation$K, Pi = Pi, pi_z = pi_z,
-                         p01 = p01, p10 = p10)
-    if (!any(supplied)) {
-      Pi   <- unname(validation$Pi)
-      pi_z <- unname(if (validation$K == 2L) validation$pi[2L] else
-        validation$pi)
+      if (validation$K > 2L && length(constant))
+        stop("A prevalence model with K > 2 cannot be used with method(s) ",
+             paste(constant, collapse = ", "), "; use 'sub', 'ec', 'il' or ",
+             "'cs_akn'.", call. = FALSE)
+      validation <- .mc_complete_designs(validation, data, length(z_hat))
+      if (validation$K == 2L) {
+        # per-row probabilities at the main-study rows
+        par_i <- .mc_with_rows(validation$map(validation$eta),
+                               as.integer(z_hat), validation)
+        p01  <- par_i$p01_i
+        p10  <- par_i$p10_i
+        pi_z <- par_i$rho_i
+        Pi   <- NULL
+      } else {
+        Pi   <- unname(validation$Pi)
+        pi_z <- unname(validation$pi)
+      }
+    } else {
+      if (any(supplied))
+        .mc_check_supplied(validation, validation$K, Pi = Pi, pi_z = pi_z,
+                           p01 = p01, p10 = p10)
+      if (!any(supplied)) {
+        Pi   <- unname(validation$Pi)
+        pi_z <- unname(if (validation$K == 2L) validation$pi[2L] else
+          validation$pi)
+      }
     }
   }
 
@@ -637,7 +720,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                     homoskedastic = homoskedastic,
                     optim_control = optim_control,
                     z_levels = z_levels, x_names = x_names,
-                    validation = validation, mc_control = mc_control)
+                    validation = validation, mc_control = mc_control,
+                    check_labels = check_labels)
   out$call     <- cl
   out$formula  <- formula_obj
   out$z_levels <- z_levels
@@ -646,6 +730,24 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       mc_control$variance %in% c("bootstrap", "posterior"))
     out <- .mcglm_replicate(out, args0)
   out
+}
+
+
+#' Names used by the covariate checks of mcglm()
+#'
+#' @param formula The model formula.
+#' @return List with \code{z} (the variable in \code{mc()}) and
+#'   \code{covariates} (the other right-hand-side terms).
+#' @keywords internal
+.mcglm_formula_labels <- function(formula) {
+  tt <- stats::terms(formula, specials = "mc")
+  labels <- attr(tt, "term.labels")
+  is_mc <- grepl("^mc\\(", labels)
+  z <- if (any(is_mc)) {
+    call <- str2lang(labels[is_mc][1L])
+    if (length(call) >= 2L) deparse(call[[2L]]) else "z"
+  } else "z"
+  list(z = z, covariates = labels[!is_mc])
 }
 
 
@@ -814,7 +916,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                        optim_control = list(),
                        z_levels = NULL,
                        x_names = NULL, validation = NULL,
-                       mc_control = control_mc()) {
+                       mc_control = control_mc(),
+                       check_labels = NULL) {
 
   # --- input validation ---
   y     <- as.numeric(y)
@@ -988,26 +1091,16 @@ mcglm <- function(formula, data = NULL, family = "poisson",
            "levels = levels(<the mc() variable>).", call. = FALSE)
     est <- validation
     vd  <- est$validation
-    independence_test <- NULL
-    at_risk <- intersect(method, c("sub", "ec", "il", "cs", "bca", "bcm"))
-    if (vd$type == "internal" && is.null(est$prevalence$model) &&
-        !vd$user_weights && length(at_risk)) {
-      independence_test <- .mc_independence_test(vd$z,
-                                                 x[vd$index, , drop = FALSE], K,
-                                                 w = vd$w_v)
-      if (!is.null(independence_test) && independence_test$p.value < 0.01 &&
-          mc_control$on_ill != "none") {
-        msg <- paste0("In the validation sample the true category is ",
-                      "associated with the covariates (likelihood-ratio test ",
-                      "p = ", format.pval(independence_test$p.value, digits = 2),
-                      "). ", paste(at_risk, collapse = "/"),
-                      if (length(at_risk) == 1L) " assumes" else " assume",
-                      " a constant prevalence; consider ",
-                      "control_mc(prevalence_model = ~ ...) or ",
-                      "method = 'cs_akn'.")
-        if (mc_control$on_ill == "error") stop(msg, call. = FALSE)
-        warning(msg, call. = FALSE)
-      }
+    covariate_tests <- .mcglm_covariate_checks(
+      vd, est, x, K, method, labels = model_levels,
+      z_name = if (is.null(check_labels$z)) "z" else check_labels$z,
+      covariates = check_labels$covariates,
+      min_n = mc_control$min_class_n)
+    if (length(covariate_tests$messages) &&
+        mc_control$covariate_check != "none") {
+      if (mc_control$covariate_check == "error")
+        stop(paste(covariate_tests$messages, collapse = "\n"), call. = FALSE)
+      for (msg in covariate_tests$messages) warning(msg, call. = FALSE)
     }
     if (!any(method %in% c("bca", "bcm", "cs", "onestep",
                            .mcglm_validated_methods)))
@@ -1365,8 +1458,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   if (length(convergence)) out$convergence <- convergence
   if (length(nuisance)) out$nuisance <- nuisance
   out$validation_design <- if (is.null(vd)) "known" else vd$type
-  if (!is.null(vd) && !is.null(independence_test))
-    out$independence_test <- independence_test
+  if (!is.null(vd) && !is.null(covariate_tests))
+    out$covariate_tests <- covariate_tests$table
   if (!is.null(est)) out$mc_estimate <- est
   if (!is.null(validation)) out$validation <- validation
   if (is_multinomial)  out$J     <- J
@@ -1516,7 +1609,10 @@ summary.mcglm <- function(object, ...) {
       object$naive_fit$df.residual + nobs(object) - object$n,
     aic_naive    = if (!is.null(object$naive_fit))
       AIC(object, method = "naive"),
-    loglik_onestep = object$loglik_onestep
+    loglik_onestep = object$loglik_onestep,
+    covariate_tests = object$covariate_tests,
+    validation_n = if (!is.null(object$mc_estimate))
+      object$mc_estimate$validation$n
   )
   for (nm in names(object$coefficients)) {
     est <- object$coefficients[[nm]]
@@ -1578,6 +1674,8 @@ print.summary.mcglm <- function(x,
     cat("logLik (onestep): ", format(signif(x$loglik_onestep, digits)), "\n",
         sep = "")
   }
+  if (!is.null(x$covariate_tests))
+    .mcglm_print_covariate_tests(x$covariate_tests, x$validation_n, digits)
   if (length(x$coefficients) > 1L) {
     cat("\nBias correction (difference from naive):\n")
     naive <- x$coefficients[["naive"]][, "Estimate"]
@@ -1590,6 +1688,32 @@ print.summary.mcglm <- function(x,
                   quote = FALSE)
   }
   invisible(x)
+}
+
+
+#' Print the covariate checks of an mcglm fit
+#' @keywords internal
+.mcglm_print_covariate_tests <- function(tab, n_v, digits = 4L) {
+  cat("\nValidation checks (internal audit",
+      if (!is.null(n_v)) sprintf(", %d rows", n_v), "; * p < 0.01):\n",
+      sep = "")
+  label <- ifelse(tab$check == "prevalence", "Prevalence: Z ~ x",
+                  paste0("Misclassification: ",
+                         ifelse(tab$part == "all", "all classes",
+                                paste0(tab$part, ", z_hat ~ x"))))
+  out <- data.frame(
+    LR = ifelse(is.na(tab$statistic), "",
+                format(round(tab$statistic, 2), nsmall = 2)),
+    df = ifelse(is.na(tab$df), "", as.character(tab$df)),
+    `p-value` = ifelse(is.na(tab$p.value), "",
+                       paste0(format.pval(tab$p.value, digits = 2),
+                              ifelse(tab$p.value < 0.01, " *", ""))),
+    n = tab$n, note = tab$note, check.names = FALSE,
+    stringsAsFactors = FALSE)
+  if (all(out$note == "")) out$note <- NULL
+  rownames(out) <- label
+  print(out, right = FALSE)
+  invisible(NULL)
 }
 
 

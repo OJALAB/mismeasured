@@ -26,9 +26,12 @@
   }
   B <- matrix(tabulate(proxy_v + 1L + K * v$z, nbins = K * K), K) / nv
   pi <- colSums(B)
+  # x is independent of the labels; the covariate check is off because
+  # seed 723 flags p10 by chance (LR = 12.7 in the nv = 700 audit)
   args <- list(formula = y, z_hat = d$z_hat, x = x, family = family,
                Pi = sweep(B, 2, pi, "/"), pi_z = if (K == 2L) pi[2L] else pi,
-               method = c("naive", "bca", "bcm", "cs"))
+               method = c("naive", "bca", "bcm", "cs"),
+               mc_control = control_mc(covariate_check = "none"))
   list(args = args, v = v, B = B, proxy_v = proxy_v)
 }
 
@@ -94,8 +97,10 @@ test_that("validation sandwich matches independent derivatives for all GLM famil
       expect_identical(vcov(fit, method = "naive"), vcov(old, method = "naive"))
       # bca/bcm now propagate the validation uncertainty; conditional on the
       # estimated probabilities every method reproduces the known-Pi fit
-      cond <- do.call(mcglm, c(d$args, list(
-        validation = d$v, mc_control = control_mc(variance = "conditional"))))
+      cond_args <- d$args
+      cond_args$mc_control <- control_mc(variance = "conditional",
+                                         covariate_check = "none")
+      cond <- do.call(mcglm, c(cond_args, list(validation = d$v)))
       for (method in c("naive", "bca", "bcm", "cs"))
         expect_equal(vcov(cond, method = method), vcov(old, method = method),
                      tolerance = 1e-12)

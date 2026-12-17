@@ -10,6 +10,8 @@ estimate_mc(
   K = NULL,
   levels = NULL,
   main_weights = NULL,
+  misclass_formula = NULL,
+  prevalence_formula = NULL,
   control = control_mc(),
   data = NULL
 )
@@ -33,17 +35,40 @@ own labels. Use it so that the estimate matches the levels of the
 
 \item{main_weights}{Optional main-study frequency weights.}
 
+\item{misclass_formula}{Optional one-sided formula for misclassification
+that depends on covariates, \eqn{\Pr(\hat Z = j \mid Z = \ell, x)}:
+for \eqn{K = 2}, logits of \eqn{p_{01}(x)} and \eqn{p_{10}(x)}, fitted
+on the validation rows with \eqn{Z = 0} and \eqn{Z = 1} using their
+design weights. \code{NULL} (default) estimates one matrix \eqn{\Pi}.
+Available for \eqn{K = 2}.}
+
+\item{prevalence_formula}{Optional one-sided formula for a prevalence
+that depends on covariates, \eqn{\Pr(Z = \ell \mid x)}: a multinomial
+logit (binary logit for \eqn{K = 2}; Yi et al., 2019, Section 4.3),
+fitted on the validation sample (\code{prevalence = "validation"},
+design-weighted) or by maximum likelihood from the main study's proxies
+(\code{prevalence = "em"}). \code{NULL} (default) estimates one
+prevalence vector. Both models solve design-weighted estimating
+equations, so the Hajek and Horvitz--Thompson settings of
+\code{validation_sample()} give the same fit; without
+\code{prevalence_formula}, a \code{misclass_formula} fit uses the
+design-weighted (Hajek) prevalence.}
+
 \item{control}{A \code{\link{control_mc}} object.}
 
-\item{data}{Main-study data frame with the variables of
-\code{control$prevalence_model} (rows aligned with \code{z_hat}).}
+\item{data}{Main-study data frame with the variables of the formulas
+(rows aligned with \code{z_hat}). An external audit gives them in
+\code{validation_sample(data = )}.}
 }
 \value{
 An object of class \code{"mc_estimate"} with components
   \code{Pi}, \code{pi}, \code{W} (labelled by category), \code{K},
   \code{levels}, \code{eta} (free parameters), \code{vcov} (their
   covariance), \code{diagnostics}, the bound validation sample and the
-  control settings.
+  control settings. With a formula, \code{Pi} and \code{pi} are averages
+  over the main-study rows (the validation rows without main-study
+  data), \code{W} is \code{NULL}, and \code{prevalence$model} and
+  \code{misclass$model} describe the models.
 }
 \description{
 Estimates the misclassification matrix
@@ -76,12 +101,26 @@ z_hat <- ifelse(z == 1, rbinom(300, 1, 0.85), rbinom(300, 1, 0.1))
 est <- estimate_mc(validation_sample(z, z_hat))
 est
 summary(est)
+
+# misclassification that depends on a covariate (external audit)
+x1 <- rnorm(300)
+z_hat2 <- ifelse(z == 1, rbinom(300, 1, plogis(1.5 + x1)),
+                 rbinom(300, 1, plogis(-2 + x1)))
+est_x <- estimate_mc(validation_sample(z, z_hat2,
+                                       data = data.frame(x1 = x1)),
+                     misclass_formula = ~ x1)
+est_x
 }
 \references{
 Saerens, M., Latinne, P. and Decaestecker, C. (2002). Adjusting the
 outputs of a classifier to new a priori probabilities: a simple
 procedure. \emph{Neural Computation}, 14(1), 21--41.
 \doi{10.1162/089976602753284446}.
+
+Yi, G. Y., Yan, Y., Liao, X. and Spiegelman, D. (2019). Parametric
+regression analysis with covariate misclassification in main
+study/validation study designs. \emph{The International Journal of
+Biostatistics}, 15(1), 20170002. \doi{10.1515/ijb-2017-0002}.
 }
 \seealso{
 \code{\link{validation_sample}}, \code{\link{diagnose_mc}},

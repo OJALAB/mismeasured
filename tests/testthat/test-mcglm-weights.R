@@ -293,7 +293,7 @@ test_that("Z_hat-stratified audits with main-study frequency weights equal the e
   m <- c("cs", "sub", "il", "cs_akn")
   idx <- c(which(d$zh == 0)[1:60], which(d$zh == 1)[1:60])
   idx_e <- which(d$i %in% idx)
-  quiet <- control_mc(on_ill = "none")   # no Z-x warning for this seed
+  quiet <- control_mc(on_ill = "none", covariate_check = "none")
   fw <- mcglm(d$y, z_hat = d$zh, x = d$x, method = m, weights = d$w,
               validation = validation_sample(d$z[idx], index = idx,
                                              strata = "z_hat"),
@@ -325,7 +325,7 @@ test_that("Z_hat-stratified audits with main-study frequency weights equal the e
   }
 })
 
-test_that("the Z-x independence test counts validated rows with their weights", {
+test_that("the covariate checks count validated rows with their weights", {
   d <- gen_w(n = 600, seed = 9)
   idx <- 1:150
   idx_e <- which(d$i %in% idx)
@@ -336,5 +336,6 @@ test_that("the Z-x independence test counts validated rows with their weights", 
                                method = "sub",
                                validation = list(z = d$z[d$i][idx_e],
                                                  index = idx_e)))
-  expect_equal(fw$independence_test, fe$independence_test, tolerance = 1e-6)
+  expect_false(is.null(fw$covariate_tests))
+  expect_equal(fw$covariate_tests, fe$covariate_tests, tolerance = 1e-6)
 })

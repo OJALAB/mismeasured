@@ -44,8 +44,10 @@
 #' The drift-corrected score
 #' \eqn{\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi; \Pi, \pi)}
 #' (the multicategory drift, which reduces to the \eqn{c_1, c_2} form for
-#' \eqn{K = 2}) is stacked with the estimating functions of the estimate
-#' object at the fitted \eqn{\hat\psi}.
+#' \eqn{K = 2}; per-row \eqn{c_{1i}, c_{2i}} with a prevalence or
+#' misclassification model, see \code{.mcglm_drift_par}) is stacked with
+#' the estimating functions of the estimate object at the fitted
+#' \eqn{\hat\psi}.
 #' @keywords internal
 .mcglm_cs_validated_vcov <- function(psi, y, xi_hat, z_hat, x, K, family,
                                      est, wt = NULL,
@@ -53,7 +55,7 @@
   fam <- .normalize_family(family)
   U_fun <- function(b, par)
     xi_hat * (y - fam$linkinv(drop(xi_hat %*% b))) -
-      .mcglm_compute_m_multi(b, x, K, fam$linkinv, par$Pi, par$pi)
+      .mcglm_drift_par(b, x, K, fam$linkinv, par)
   J_fun <- function(b, par, w)
     .mc_num_jacobian(function(bb) colSums(w * U_fun(bb, par)), b)
   .mcglm_fit_validated(psi, est, y, x, z_hat, K, fam, U_fun, J_fun,
@@ -90,15 +92,14 @@
   q <- length(est$eta)
   w <- if (is.null(wt)) rep(1, n) else wt
 
-  drift <- function(b, par)
-    .mcglm_compute_m_multi(b, x, K, fam$linkinv, par$Pi, par$pi)
+  drift <- function(b, par) .mcglm_drift_par(b, x, K, fam$linkinv, par)
   score <- function(b) xi_hat * (y - fam$linkinv(drop(xi_hat %*% b)))
   info_times <- function(b, d)
     xi_hat * (fam$mu.eta(drop(xi_hat %*% b)) * drop(xi_hat %*% d))
   rows <- function(theta) {
     bn <- theta[seq_len(p)]
     b  <- theta[p + seq_len(p)]
-    par <- est$map(theta[2L * p + seq_len(q)])
+    par <- .mc_with_rows(est$map(theta[2L * p + seq_len(q)]), z_hat, est)
     d <- b - bn
     h <- if (type == "bca") {
       info_times(bn, d) + drift(if (iterate) b else bn, par)
@@ -137,7 +138,7 @@
                                           control = control_mc()) {
   model <- .mcglm_ec_model(y, x, K, family)
   w <- if (is.null(wt)) rep(1, length(y)) else wt
-  par0 <- .mc_with_rows(est$map(est$eta), z_hat, est$w_main)
+  par0 <- .mc_with_rows(est$map(est$eta), z_hat, est)
   theta <- psi
   if (model$has_sigma) {
     tau_score <- function(tau)

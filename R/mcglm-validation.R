@@ -54,23 +54,78 @@
   -crossprod(parts$xi * (w * parts$mud), parts$xi)
 }
 
-#' Row-specific predictive probabilities for the main study
+#' Row-specific probabilities for the main study
 #'
-#' Adds \code{Wi} (n x K, \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}) to the
-#' parameters returned by an estimate's \code{map()}: the proxy's row of the
-#' predictive matrix for a constant prevalence, or
-#' \eqn{\Pi_{\hat z_i \ell}\pi_\ell(x_i) / \sum_m \Pi_{\hat z_i m}\pi_m(x_i)}
-#' under a prevalence model (with \code{P}, the n x K prevalences).
+#' Adds to the parameters returned by an estimate's \code{map()}:
+#' \code{Wi} (n x K, \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}): the proxy's
+#' row of the predictive matrix for constant probabilities, otherwise
+#' \eqn{L_{i\ell}\pi_\ell(x_i) / \sum_m L_{im}\pi_m(x_i)} with
+#' \eqn{L_{i\ell} = \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)}. With a
+#' prevalence or misclassification model it also adds \code{P} (n x K
+#' prevalences) and, for K = 2, the per-row \code{p01_i}, \code{p10_i} and
+#' \code{rho_i}.
+#' @param par Output of \code{est$map(eta)}.
+#' @param z_hat Main-study proxy codes.
+#' @param est The \code{"mc_estimate"} object (its main-study designs).
 #' @keywords internal
-.mc_with_rows <- function(par, z_hat, w_main = NULL) {
-  if (is.null(par$alpha)) {
+.mc_with_rows <- function(par, z_hat, est) {
+  if (!isTRUE(est$rowwise)) {
     par$Wi <- par$W[z_hat + 1L, , drop = FALSE]
     return(par)
   }
-  par$P <- .mc_prev_probs(par$alpha, w_main)
-  joint <- par$Pi[z_hat + 1L, , drop = FALSE] * par$P
+  K <- est$K
+  n <- length(z_hat)
+  par$P <- .mc_prev_probs(par$alpha, est$designs$prev$main)
+  L <- if (is.null(par$beta)) par$Pi[z_hat + 1L, , drop = FALSE] else
+    .mc_mis_at(par$beta, est$designs$mis$main, z_hat, K)
+  joint <- L * par$P
   par$Wi <- joint / rowSums(joint)
+  if (K == 2L) {
+    if (is.null(par$beta)) {
+      par$p01_i <- rep(par$Pi[2L, 1L], n)
+      par$p10_i <- rep(par$Pi[1L, 2L], n)
+    } else {
+      V <- est$designs$mis$main
+      par$p01_i <- .mc_mis_probs(par$beta[[1L]], V, 0L, K)[, 2L]
+      par$p10_i <- .mc_mis_probs(par$beta[[2L]], V, 1L, K)[, 1L]
+    }
+    par$rho_i <- par$P[, 2L]
+  }
   par
+}
+
+#' Complete the main-study designs of an estimate
+#'
+#' An estimate built from an external audit without the main-study data has
+#' no main-study model matrices; they are built here from \code{data}
+#' (or, for an intercept-only design, from the number of rows).
+#' @keywords internal
+.mc_complete_designs <- function(est, data, n) {
+  if (!isTRUE(est$rowwise)) return(est)
+  for (nm in c("prev", "mis")) {
+    d <- est$designs[[nm]]
+    if (is.null(d) || !is.null(d$main)) next
+    est$designs[[nm]]$main <- .mc_model_design(
+      d$formula, data, paste0(if (nm == "prev") "prevalence" else "misclass",
+                              "_formula"),
+      n = n, terms = d$terms, xlevels = d$xlevels)$x
+  }
+  est
+}
+
+#' Drift rows of "cs", "bca" and "bcm" for estimated probabilities
+#'
+#' The binary drift with per-row \eqn{c_{1i} = p_{01i}(1 - \rho_i)} and
+#' \eqn{c_{2i} = c_{1i} - p_{10i}\rho_i} when the estimate has a prevalence
+#' or misclassification model (K = 2), the multicategory drift with the
+#' constant \eqn{(\Pi, \pi)} otherwise.
+#' @keywords internal
+.mcglm_drift_par <- function(b, x, K, linkinv, par) {
+  if (!is.null(par$rho_i)) {
+    c1 <- par$p01_i * (1 - par$rho_i)
+    return(.mcglm_compute_m_bin(b, x, linkinv, c1, c1 - par$p10_i * par$rho_i))
+  }
+  .mcglm_compute_m_multi(b, x, K, linkinv, par$Pi, par$pi)
 }
 
 #' Check that an estimate object belongs to the main study being fitted
@@ -79,10 +134,13 @@
   if (est$K != K)
     stop("The estimate_mc() object has K = ", est$K, " but the model has K = ",
          K, ".", call. = FALSE)
-  if (!is.null(est$prevalence$model) &&
-      (is.null(est$w_main) || nrow(est$w_main) != length(z_hat)))
-    stop("The estimate_mc() object's prevalence model has no covariates for ",
-         "the data being fitted.", call. = FALSE)
+  if (isTRUE(est$rowwise)) {
+    for (d in est$designs)
+      if (!is.null(d) && (is.null(d$main) || nrow(d$main) != length(z_hat)))
+        stop("The estimate_mc() object's misclassification or prevalence ",
+             "model has no covariates for the data being fitted.",
+             call. = FALSE)
+  }
   if (isTRUE(est$main_dependent)) {
     if (!identical(as.integer(est$z_hat), as.integer(z_hat)))
       stop("The estimate_mc() object was computed with different main-study ",
@@ -177,7 +235,7 @@
         true_fun$J(psi, vb$d * wt_m[idx])
   }
 
-  par0 <- .mc_with_rows(est$map(est$eta), z_hat, est$w_main)
+  par0 <- .mc_with_rows(est$map(est$eta), z_hat, est)
   N <- sum(wt_m)
   if (is.null(psi_fixed)) {
     sol <- nleqslv::nleqslv(
@@ -197,7 +255,7 @@
   A_pp <- psi_jac(psi, par0)
   A_pe <- .mc_num_jacobian(
     function(e) colSums(wt_m * psi_rows(psi, .mc_with_rows(est$map(e), z_hat,
-                                                            est$w_main))),
+                                                            est))),
     unname(est$eta))
   A <- rbind(cbind(A_pp, A_pe), cbind(matrix(0, q, p), est$A))
   r <- est$rows(est$eta)

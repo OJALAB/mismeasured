@@ -42,8 +42,8 @@ The `mismeasured` package provides two complementary approaches for correcting b
 - **CS-AKN** --- corrected score of Akazawa, Kinukawa & Nakamura (1998); needs only the misclassification matrix and allows the true category to depend on the covariates
 - **CS** --- drift-corrected score; **BCA** / **BCM** --- additive and multiplicative bias corrections
 - **One-step** --- joint mixture-likelihood via automatic differentiation (RTMB)
-- **Covariate-dependent misclassification** (binary): `p01`, `p10` and `pi_z` given per observation, e.g. predictions from models fitted elsewhere
-- **Validation samples**: misclassification probabilities estimated from internal or external audits (`validation_sample()`, `estimate_mc()`), with design weights, strata, a covariate-dependent prevalence, shrinkage for sparse audits, and their uncertainty propagated into the standard errors
+- **Covariate-dependent misclassification** (binary): `p01`, `p10` and `pi_z` given per observation, or estimated from an audit with `misclass_formula = ~ x` and `prevalence_formula = ~ x`
+- **Validation samples**: misclassification probabilities estimated from internal or external audits (`validation_sample()`, `estimate_mc()`), with design weights, strata, covariate-dependent prevalence and error rates, shrinkage for sparse audits, checks of the constant-probability assumptions, and their uncertainty propagated into the standard errors
 - Supports binary and multicategory misclassified covariates, Poisson/Binomial/Gaussian families, and multinomial response models
 - Asymptotic inference (sandwich SE, Wald CIs) and the usual glm-style
   S3 methods (`summary`, `vcov`, `confint`, `fitted`, `predict`,

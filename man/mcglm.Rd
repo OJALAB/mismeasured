@@ -25,6 +25,8 @@ mcglm(
   z_hat = NULL,
   x = NULL,
   validation = NULL,
+  misclass_formula = NULL,
+  prevalence_formula = NULL,
   mc_control = control_mc()
 )
 }
@@ -185,16 +187,17 @@ depends on the method:
     \code{prevalence = "validation"}, \eqn{\log \pi_z} (design
     weights, normalised to sum to \eqn{n_V}, give a
     pseudo-likelihood). The estimates are in \code{$nuisance$il}.}
-  \item{prevalence model}{with \code{control_mc(prevalence_model =
-    ~ ...)}, \code{"sub"}, \code{"ec"} and \code{"il"} use
-    \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto \Pi_{\hat z_i \ell}
-    \pi_\ell(x_i)} with a multinomial-logit \eqn{\pi_\ell(x)} fitted by
-    \code{nnet::multinom}; its coefficients are part of the stacked
-    sandwich (\code{"il"}: of the joint likelihood). The model's
-    variables come from \code{data} (formula interface) and, for an
-    external audit with \code{prevalence = "validation"}, from
-    \code{validation_sample(data = )}. \code{"bca"}, \code{"bcm"} and
-    \code{"cs"} cannot be combined with it.}
+  \item{misclassification and prevalence models}{with
+    \code{misclass_formula} or \code{prevalence_formula}, the methods
+    use the per-row probabilities of the fitted models (see
+    \emph{Covariate-dependent misclassification}), e.g. \code{"sub"},
+    \code{"ec"} and \code{"il"} use
+    \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto
+    \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)\, \pi_\ell(x_i)}. The
+    coefficients are part of the stacked sandwich (\code{"il"}: of
+    the joint likelihood). The models' variables come from
+    \code{data} (formula interface) and, for an external audit, from
+    \code{validation_sample(data = )}.}
   \item{\code{"cs_akn"}}{\eqn{\Pi} is estimated from the validation
     sample and plugged into the unbiased surrogate; the stacked
     sandwich propagates its uncertainty. The prevalence is not used,
@@ -215,13 +218,26 @@ With \code{NULL}, all methods condition on the supplied
 probabilities, including when \code{pi_z} is inferred from proxy
 frequencies.}
 
+\item{misclass_formula}{Optional one-sided formula, e.g. \code{~ x1 +
+region}, for misclassification probabilities that depend on
+covariates, estimated from \code{validation} (K = 2; see
+\emph{Covariate-dependent misclassification}). \code{NULL} (default)
+estimates one misclassification matrix.}
+
+\item{prevalence_formula}{Optional one-sided formula for a prevalence
+\eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
+\code{validation} (with \code{control_mc(prevalence = "validation")},
+design-weighted) or from the main study's proxies
+(\code{prevalence = "em"}); \code{"il"} estimates it jointly.
+\code{NULL} (default) estimates one prevalence vector.}
+
 \item{mc_control}{A \code{\link{control_mc}} object: how the
 misclassification probabilities are estimated from \code{validation}
 (prevalence source, diagnostics) and how their estimation enters the
 fit (\code{variance}, \code{beta_equation}). When \code{validation}
 is already an \code{estimate_mc()} result, its own estimation settings
-are kept and only \code{variance} and \code{beta_equation} are taken
-from here.}
+are kept and only \code{variance}, \code{beta_equation} and
+\code{covariate_check} are taken from here.}
 }
 \value{
 An object of class \code{"mcglm"} with components:
@@ -242,6 +258,18 @@ An object of class \code{"mcglm"} with components:
       (when \code{onestep} is fit).}
     \item{call, formula}{The matched call and the formula
       (\code{NULL} if the matrix interface was used).}
+    \item{covariate_tests}{With an internal validation sample, the
+      covariate checks: a data frame with one row per check
+      (\code{check} \code{"prevalence"}: true category on \eqn{x};
+      \code{"misclassification"}: proxy on \eqn{x} within each true
+      class, \code{part} \code{"p01"}, \code{"p10"} or
+      \code{"z = <level>"}, and \code{"all"} for the combined test),
+      with \code{statistic}, \code{df}, \code{p.value}, \code{n}
+      (validation units, frequency weights counted) and a
+      \code{note} when a check could not be run. Checks run without
+      design weights (an audit stratified on \eqn{\hat Z} keeps the
+      misclassification test valid) and are skipped when the audit has
+      user-supplied design weights.}
   }
   See \code{\link{summary.mcglm}}, \code{\link{vcov.mcglm}},
   \code{\link{confint.mcglm}}, \code{\link{predict.mcglm}}, and
@@ -291,16 +319,18 @@ matrix \eqn{\Pi_{j\ell} = \Pr(\hat Z = j - 1 \mid Z = \ell - 1)}
 \eqn{(\pi_0, \dots, \pi_{K-1})}. Misclassification is assumed
 nondifferential: \eqn{\hat Z \perp\!\!\!\perp (Y, x) \mid Z}.
 
-\emph{Prevalence.} BCA, BCM, CS, SUB, EC and IL use \eqn{\Pr(Z = \ell)}
-and assume that \eqn{Z} is independent of \eqn{x}; when the latent
-category depends on the covariates they are biased (Yi et al., 2019,
-Sections 3.5 and 4.3). With a validation sample, SUB, EC and IL can
-instead use a covariate-dependent prevalence \eqn{\Pr(Z = \ell \mid x)}
-(\code{\link{control_mc}(prevalence_model = ~ ...)}), and CS-AKN does not
-use the prevalence at all. For an internal validation sample without a
-prevalence model, \code{mcglm} tests the association between the true
-category and \eqn{x} in the audit (likelihood ratio, stored in
-\code{$independence_test}) and warns when \eqn{p < 0.01}.
+\emph{Prevalence and covariates.} BCA, BCM, CS, SUB, EC and IL use
+\eqn{\Pr(Z = \ell)} and assume that \eqn{Z} is independent of \eqn{x};
+when the latent category depends on the covariates they are biased (Yi
+et al., 2019, Sections 3.5 and 4.3). All methods, CS-AKN included,
+also assume misclassification probabilities that do not depend on
+\eqn{x}. With a validation sample, \code{prevalence_formula} and
+\code{misclass_formula} model both on covariates (see
+\emph{Covariate-dependent misclassification}); with known
+probabilities, \code{p01}, \code{p10} and \code{pi_z} can be given per
+observation. For an internal validation sample, \code{mcglm} tests both
+assumptions in the audit (\code{$covariate_tests}) and warns when
+\eqn{p < 0.01}; see \code{\link{control_mc}(covariate_check = )}.
 
 \emph{Estimators.}
 Let \eqn{\hat\psi} solve the proxy score
@@ -399,10 +429,11 @@ The formula interface
 the recommended entry point.
 }
 
-\section{Covariate-dependent misclassification (K = 2)}{
+\section{Covariate-dependent misclassification}{
 
-\code{p01}, \code{p10} and \code{pi_z} may be given as one value per
-observation, \eqn{p_{01}(x_i)}, \eqn{p_{10}(x_i)} and
+\emph{Known probabilities (K = 2).} \code{p01}, \code{p10} and
+\code{pi_z} may be given as one value per observation,
+\eqn{p_{01}(x_i)}, \eqn{p_{10}(x_i)} and
 \eqn{\rho(x_i) = \Pr(Z_i = 1 \mid x_i)}, for example predictions from a
 model fitted elsewhere; scalars and vectors can be mixed. Each method
 then uses them row by row: \code{"bca"}, \code{"bcm"} and \code{"cs"}
@@ -417,10 +448,26 @@ only the two rates. With a constant prevalence these methods (except
 \code{"cs_akn"}) are biased when \eqn{Z} depends on \eqn{x}; supplying
 \eqn{\rho(x_i)} removes that bias. The probabilities are treated as
 known: the standard errors do not include their estimation
-uncertainty. Not available with \code{validation}, for
-\code{"onestep"} (use \code{"il"}) or for \code{family =
-"multinomial"}, and per-observation rates cannot be combined with
-\code{Pi}.
+uncertainty. Not available for \code{"onestep"} (use \code{"il"}) or
+for \code{family = "multinomial"}; per-observation rates cannot be
+combined with \code{Pi}, and with \code{validation} they are estimated
+instead (below).
+
+\emph{Estimated probabilities.} With \code{validation},
+\code{misclass_formula = ~ v} fits logits of \eqn{p_{01}(v)} and
+\eqn{p_{10}(v)} on the validation rows with \eqn{Z = 0} and \eqn{Z = 1}
+(K = 2), and \code{prevalence_formula = ~ v} a multinomial logit of
+\eqn{\Pr(Z = \ell \mid v)} (any K). Both use the audit's design weights,
+which matter when the audit is stratified on \eqn{\hat Z}. The methods
+then use the per-row probabilities as above, and the coefficients of
+both models enter the stacked sandwich (\code{variance = "bootstrap"}
+refits them). The covariates \eqn{v} may include variables outside the
+outcome model; this assumes \eqn{Y \perp v \mid (Z, x)} and
+misclassification that is nondifferential given \eqn{(Z, x, v)}.
+Supported: \code{"bca"}, \code{"bcm"}, \code{"cs"} (K = 2),
+\code{"sub"}, \code{"ec"} and \code{"cs_akn"} (the prevalence model is
+not used by \code{"cs_akn"}), and \code{"il"} with
+\code{prevalence_formula} only. Not available for \code{"onestep"}.
 }
 
 \examples{

@@ -1115,6 +1115,10 @@ confint.simex <- function(object, parm, level = 0.95, ...) {
   prep <- function(tm) {
     est <- tm$estimate
     if (is.null(est)) return(tm)
+    if (!is.null(est$misclass$model))
+      stop("mc(", tm$variable, "): simex() needs one misclassification ",
+           "matrix; the estimate_mc() object has a misclassification model ",
+           "(misclass_formula).", call. = FALSE)
     x <- data[[tm$variable]]
     codes <- match(as.character(x), est$levels) - 1L
     if (anyNA(codes))

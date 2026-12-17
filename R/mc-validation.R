@@ -69,9 +69,10 @@
 #'   \code{strata = "z_hat"}; otherwise required when \code{strata} is
 #'   given without \code{weights}.
 #' @param data Optional data frame with the covariates of an external
-#'   validation sample (one row per unit), needed when a prevalence model
-#'   (\code{\link{control_mc}(prevalence_model = )}) is estimated from the
-#'   audit. Internal audits take the covariates from the main study.
+#'   validation sample (one row per unit), needed when
+#'   \code{misclass_formula} or \code{prevalence_formula} (see
+#'   \code{\link{mcglm}} and \code{\link{estimate_mc}}) is estimated from
+#'   the audit. Internal audits take the covariates from the main study.
 #'
 #' @return An object of class \code{"mc_validation"}.
 #' @seealso \code{\link{estimate_mc}}, \code{\link{mcglm}}
@@ -373,5 +374,6 @@ print.mc_validation <- function(x, ...) {
   list(type = if (internal) "internal" else "external",
        z = z, proxy = proxy, index = index, n = nv, d = d, w_v = w_v,
        strata = strata, N = N, N_h = N_h, estimator = val$estimator,
-       user_weights = user_weights, levels = levels)
+       user_weights = user_weights, strata_type = val$strata_type,
+       levels = levels)
 }

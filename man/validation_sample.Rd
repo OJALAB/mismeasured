@@ -61,9 +61,10 @@ from the main-study proxies for internal validation with
 given without \code{weights}.}
 
 \item{data}{Optional data frame with the covariates of an external
-validation sample (one row per unit), needed when a prevalence model
-(\code{\link{control_mc}(prevalence_model = )}) is estimated from the
-audit. Internal audits take the covariates from the main study.}
+validation sample (one row per unit), needed when
+\code{misclass_formula} or \code{prevalence_formula} (see
+\code{\link{mcglm}} and \code{\link{estimate_mc}}) is estimated from
+the audit. Internal audits take the covariates from the main study.}
 }
 \value{
 An object of class \code{"mc_validation"}.

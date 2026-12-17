@@ -10,7 +10,9 @@
   levels,
   main_weights = NULL,
   control = control_mc(),
-  data = NULL
+  data = NULL,
+  misclass_formula = NULL,
+  prevalence_formula = NULL
 )
 }
 \description{

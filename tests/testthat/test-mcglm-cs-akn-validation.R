@@ -143,7 +143,9 @@ test_that("validated cs_akn is unbiased and calibrated under x-dependent prevale
       d <- .akv_data(n = 1500L, nv = 300L, type = type, slope_z = 1,
                      seed = 7000L + r)
       fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "cs_akn",
-                   validation = d$v, mc_control = control_mc(on_ill = "none"))
+                   validation = d$v,
+                   mc_control = control_mc(on_ill = "none",
+                                           covariate_check = "none"))
       out[r, ] <- c(coef(fit, method = "cs_akn")[1], fit$se$cs_akn[1])
     }
     expect_lt(abs(mean(out[, 1]) - 0.8), 0.05, label = type)

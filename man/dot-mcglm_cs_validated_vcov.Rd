@@ -21,7 +21,9 @@
 The drift-corrected score
 \eqn{\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi; \Pi, \pi)}
 (the multicategory drift, which reduces to the \eqn{c_1, c_2} form for
-\eqn{K = 2}) is stacked with the estimating functions of the estimate
-object at the fitted \eqn{\hat\psi}.
+\eqn{K = 2}; per-row \eqn{c_{1i}, c_{2i}} with a prevalence or
+misclassification model, see \code{.mcglm_drift_par}) is stacked with
+the estimating functions of the estimate object at the fitted
+\eqn{\hat\psi}.
 }
 \keyword{internal}
