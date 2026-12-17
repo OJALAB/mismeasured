@@ -142,13 +142,51 @@
 
 # ---- Multicategory misclassification helpers ----
 
+#' Joint probabilities of proxy and true class, row by row
+#'
+#' @param Pi K x K matrix or n x K x K array (indices i, j, l) of
+#'   \eqn{\Pr(\hat Z = j \mid Z = \ell)}.
+#' @param pi_z Length-K vector or n x K matrix of \eqn{\Pr(Z = \ell)}.
+#' @return \code{NULL} when both are constant, otherwise the n x K x K
+#'   array \eqn{B_{ij\ell} = \Pi_{i,j\ell}\pi_{i\ell}}.
+#' @keywords internal
+.mcglm_joint_rows <- function(Pi, pi_z, n, K) {
+  by_row_Pi <- length(dim(Pi)) == 3L
+  by_row_pi <- is.matrix(pi_z)
+  if (!by_row_Pi && !by_row_pi) return(NULL)
+  B <- if (by_row_Pi) Pi else
+    array(rep(as.numeric(Pi), each = n), c(n, K, K))
+  P <- if (by_row_pi) pi_z else matrix(pi_z, n, K, byrow = TRUE)
+  for (l in seq_len(K)) B[, , l] <- B[, , l] * P[, l]
+  B
+}
+
 #' Compute per-observation drift m_i(psi) for multicategory misclassification
+#'
+#' \eqn{m_i = \sum_{j,\ell} \Pi_{j\ell}\pi_\ell \hat\xi_j
+#' \{\mu_\ell(x_i) - \mu_j(x_i)\}}, with \code{Pi} and \code{pi_z}
+#' constant or given per row (see \code{.mcglm_joint_rows}).
 #' @keywords internal
 .mcglm_compute_m_multi <- function(psi, x, K, mu_fun, Pi, pi_z) {
   n  <- nrow(x)
   s  <- K - 1
   r  <- ncol(x)
   p  <- s + r
+  B  <- .mcglm_joint_rows(Pi, pi_z, n, K)
+  if (!is.null(B)) {
+    gamma <- c(0, psi[seq_len(s)])
+    eta_base <- as.numeric(x %*% psi[(s + 1):p])
+    mu_mat <- vapply(seq_len(K), function(l) mu_fun(eta_base + gamma[l]),
+                     numeric(n))
+    w  <- rowSums(B, dims = 2L)                          # P(Z_hat = j | x_i)
+    pr <- rowSums(aperm(B, c(1L, 3L, 2L)), dims = 2L)    # P(Z = l | x_i)
+    m <- matrix(0, n, p)
+    for (k in seq_len(s))
+      m[, k] <- rowSums(matrix(B[, k + 1L, ], n, K) * mu_mat) -
+        w[, k + 1L] * mu_mat[, k + 1L]
+    m[, (s + 1):p] <- rowSums((pr - w) * mu_mat) * x
+    return(m)
+  }
 
   gamma <- c(0, psi[seq_len(s)])
   alpha <- psi[(s + 1):p]
@@ -227,6 +265,30 @@
   dmu_mat <- vapply(seq_len(K),
                     function(ell) mu_dot_fun(eta_base + gamma[ell]),
                     numeric(n))  # n x K
+
+  Bi <- .mcglm_joint_rows(Pi, pi_z, n, K)
+  if (!is.null(Bi)) {
+    # per-row probabilities: averages of row-wise terms
+    wv <- if (is.null(wt)) rep(1, n) else wt
+    avg <- function(v) sum(wv * v) / N
+    wi <- rowSums(Bi, dims = 2L)
+    coeff_i <- rowSums(aperm(Bi, c(1L, 3L, 2L)), dims = 2L) - wi
+    M <- matrix(0, p, p)
+    for (k in seq_len(s)) {
+      for (t in seq_len(s))
+        M[k, t] <- avg(Bi[, k + 1L, t + 1L] * dmu_mat[, t + 1L]) -
+          (t == k) * avg(wi[, k + 1L] * dmu_mat[, k + 1L])
+      g <- rowSums(matrix(Bi[, k + 1L, ], n, K) * dmu_mat) -
+        wi[, k + 1L] * dmu_mat[, k + 1L]
+      M[k, (s + 1L):p] <- colSums(wv * g * x) / N
+    }
+    for (t in seq_len(s))
+      M[(s + 1L):p, t] <- colSums(wv * coeff_i[, t + 1L] *
+                                    dmu_mat[, t + 1L] * x) / N
+    M[(s + 1L):p, (s + 1L):p] <- crossprod(x, x * (wv *
+      rowSums(coeff_i * dmu_mat))) / N
+    return(M)
+  }
 
   B <- sweep(Pi, 2, pi_z, "*")     # B[j, l] = Pi[j, l] * pi_z[l]
   w <- rowSums(B)                   # marginal P(Z_hat = j)

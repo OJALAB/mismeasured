@@ -67,17 +67,84 @@
   .akn_flag(msg, control)
 }
 
-#' Guard against near-singular per-observation AKN transforms (K = 2)
+#' Guard against near-singular AKN transforms with binary rates (K = 2)
 #'
-#' With per-observation \code{p01} and \code{p10} the surrogate divides by
-#' \eqn{1 - p_{01}(x_i) - p_{10}(x_i)}; flags its smallest absolute value
-#' below \code{control$sigma_min}.
+#' The surrogate divides by \eqn{1 - p_{01}(x_i) - p_{10}(x_i)}. When its
+#' smallest absolute value is below \code{control$sigma_min}, constant
+#' rates are flagged per \code{control$on_ill}; rates that vary by row
+#' (supplied per observation or estimated with \code{misclass_formula})
+#' stop the fit unless \code{on_ill = "none"}: a few rows near zero
+#' dominate the corrected score and its variance.
+#' @param source \code{"supplied"} or \code{"estimated"} rates, for the
+#'   message.
 #' @keywords internal
-.akn_check_rates <- function(p01, p10, control = control_mc()) {
-  v <- min(abs(1 - p01 - p10))
+.akn_check_rates <- function(p01, p10, control = control_mc(),
+                             source = c("supplied", "estimated")) {
+  source <- match.arg(source)
+  den <- abs(1 - p01 - p10)
+  v <- min(den)
   if (v >= control$sigma_min) return(invisible(TRUE))
-  .akn_flag(sprintf("min |1 - p01 - p10| over the observations = %.3g is below %g",
-                    v, control$sigma_min), control)
+  if (length(unique(den)) == 1L)
+    return(.akn_flag(sprintf("|1 - p01 - p10| = %.3g is below %g", v,
+                             control$sigma_min), control))
+  if (control$on_ill == "none") return(invisible(FALSE))
+  stop(sprintf(paste0(
+    "cs_akn: |1 - p01(x) - p10(x)| is %.3g at its smallest and below ",
+    "control_mc(sigma_min = %g) in %d of %d rows. The corrected score ",
+    "divides by it, so its estimates and standard errors are unreliable. ",
+    "Use method = 'sub', 'ec' or 'cs'%s, or control_mc(on_ill = \"none\") ",
+    "to fit anyway."), v, control$sigma_min, sum(den < control$sigma_min),
+    length(den), if (source == "estimated") ", or a simpler misclass_formula"
+    else ""), call. = FALSE)
+}
+
+#' Guard against near-singular per-row AKN transforms (K > 2)
+#'
+#' With a misclassification model each row has its own
+#' \eqn{Q_i = [p_{1}(x_i) - p_{0}(x_i), \dots]}. A smallest singular value
+#' below \code{control$sigma_min} (for K = 2 this is
+#' \eqn{|1 - p_{01}(x_i) - p_{10}(x_i)|}) or a condition number above
+#' \code{control$kappa_max} in any row stops the fit unless
+#' \code{on_ill = "none"}, as for \code{.akn_check_rates}.
+#' @param Pi_i n x K x K array of per-row misclassification matrices.
+#' @keywords internal
+.akn_check_Q_rows <- function(Pi_i, K, control = control_mc()) {
+  sv <- vapply(seq_len(dim(Pi_i)[1L]), function(i) {
+    d <- svd(.akn_Q_row(Pi_i, i))$d
+    c(d[length(d)], if (d[length(d)] <= 0) Inf else d[1L] / d[length(d)])
+  }, numeric(2))
+  bad <- sv[1L, ] < control$sigma_min | sv[2L, ] > control$kappa_max
+  if (!any(bad) || control$on_ill == "none") return(invisible(TRUE))
+  stop(sprintf(paste0(
+    "cs_akn: Q(x) is near singular in %d of %d rows (smallest singular ",
+    "value %.3g, control_mc(sigma_min = %g); largest condition number ",
+    "%.3g, control_mc(kappa_max = %g)). The corrected score inverts it, ",
+    "so its estimates and standard errors are unreliable. Use method = ",
+    "'sub', 'ec' or 'cs', or a simpler misclass_formula, or ",
+    "control_mc(on_ill = \"none\") to fit anyway."), sum(bad), length(bad),
+    min(sv[1L, ]), control$sigma_min, max(sv[2L, ]), control$kappa_max),
+    call. = FALSE)
+}
+
+#' Q of one row of a per-row misclassification array
+#' @keywords internal
+.akn_Q_row <- function(Pi_i, i) {
+  P <- matrix(Pi_i[i, -1L, , drop = FALSE], dim(Pi_i)[2L] - 1L)
+  P[, -1L, drop = FALSE] - P[, 1L]
+}
+
+#' AKN98 surrogate with per-row misclassification matrices (K > 2)
+#'
+#' Row \eqn{i}: \eqn{Q_i^{-1}(u_i - p_{0i})}, with \eqn{u_i} the dummy
+#' coding of \eqn{\hat z_i} and \eqn{p_{0i}} the proxy distribution of
+#' true class 0 at \eqn{x_i}.
+#' @keywords internal
+.akn_surrogate_rows <- function(z_hat, Pi_i, K) {
+  s <- K - 1L
+  P0 <- matrix(Pi_i[, -1L, 1L], ncol = s)
+  u <- outer(z_hat, seq_len(s), "==") * 1
+  t(vapply(seq_along(z_hat), function(i)
+    solve(.akn_Q_row(Pi_i, i), u[i, ] - P0[i, ]), numeric(s)))
 }
 
 #' Warn or stop for an ill-conditioned AKN transform, per control$on_ill
@@ -262,8 +329,9 @@
 #' AKN98 corrected score with a validation sample
 #'
 #' Rebuilds the unbiased surrogate from the misclassification matrix of an
-#' \code{\link{estimate_mc}} object (from the per-row rates of its
-#' misclassification model, K = 2) and solves the corrected score with
+#' \code{\link{estimate_mc}} object (from the per-row probabilities of its
+#' misclassification model: rates for K = 2, \eqn{Q(x_i)} for K > 2) and
+#' solves the corrected score with
 #' \code{.mcglm_fit_validated} (score at the true category on internal
 #' validation rows; stacked sandwich). Only \eqn{\Pi} enters the
 #' estimating function, so the prevalence part of the estimate does not
@@ -276,18 +344,31 @@
   by_row <- !is.null(est$misclass$model)
   if (by_row) {
     par0 <- .mc_with_rows(est$map(est$eta), z_hat, est)
-    .akn_check_rates(par0$p01_i, par0$p10_i, control)
+    if (K == 2L)
+      .akn_check_rates(par0$p01_i, par0$p10_i, control, source = "estimated")
+    else
+      .akn_check_Q_rows(par0$Pi_i, K, control)
   } else {
     .akn_check_Q(unname(est$Pi), K, control)
   }
-  # With a misclassification model (K = 2) the surrogate uses the per-row
-  # rates, (z_hat_i - p01_i) / (1 - p01_i - p10_i).
+  # With a misclassification model the surrogate uses the per-row
+  # probabilities: (z_hat_i - p01_i) / (1 - p01_i - p10_i) for K = 2,
+  # Q_i^{-1}(u_i - p0_i) for K > 2. The last one is cached, since the
+  # solver calls it repeatedly at the same probabilities.
+  cache <- new.env()
   surrogate <- function(par) {
-    if (by_row)
+    if (!by_row) {
+      Q_pack <- .akn_build_Q(par$Pi, K)
+      return(.akn_unbiased_surrogate(z_hat, Q_pack$Q_inv, Q_pack$p0, K))
+    }
+    if (K == 2L)
       return(matrix((z_hat - par$p01_i) / (1 - par$p01_i - par$p10_i),
                     ncol = 1L))
-    Q_pack <- .akn_build_Q(par$Pi, K)
-    .akn_unbiased_surrogate(z_hat, Q_pack$Q_inv, Q_pack$p0, K)
+    if (!identical(cache$key, par$beta)) {
+      cache$key <- par$beta
+      cache$value <- .akn_surrogate_rows(z_hat, par$Pi_i, K)
+    }
+    cache$value
   }
   U_fun <- function(psi, par) .akn_phi(psi, y, surrogate(par), x, K, fam)
   J_fun <- function(psi, par, w)

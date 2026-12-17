@@ -73,7 +73,21 @@ al. (2019, eq. 17) and, unlike \code{"cs"}, \code{"sub"},
 independent of \eqn{x}; the price is a larger variance. A nearly
 singular \eqn{Q} is flagged according to \code{mc_control}
 (\code{kappa_max} for \eqn{K > 2}, \code{sigma_min} for
-\eqn{|1 - p_{01} - p_{10}|} when \eqn{K = 2}).}
+\eqn{|1 - p_{01} - p_{10}|} when \eqn{K = 2}). With rates that vary
+by observation (supplied per observation or estimated with
+\code{misclass_formula}), \eqn{|1 - p_{01}(x_i) - p_{10}(x_i)|} below
+\code{sigma_min} in any row (for \eqn{K > 2}: the smallest singular
+value of \eqn{Q(x_i)} below \code{sigma_min} or its condition number
+above \code{kappa_max}) stops the fit unless \code{on_ill = "none"}.
+With \code{misclass_formula}, use \code{"cs_akn"} only for accurate
+classifiers, whose estimated error rates stay far from chance at every
+observed covariate value: it inverts \eqn{Q(x_i)} row by row, so a
+few rows where the classifier is close to guessing dominate the
+corrected score. In a simulation with \eqn{K = 3} and error rates
+reaching about 0.5 at extreme covariate values the stop fired in about
+a third of the samples, and the fits it let through still had
+heavy-tailed standard errors. Otherwise use \code{"sub"}, \code{"ec"}
+or \code{"il"} with a prevalence model.}
 
 \item{p01}{False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
 (\code{K = 2} only): one value, or one per observation (see
@@ -220,9 +234,12 @@ frequencies.}
 
 \item{misclass_formula}{Optional one-sided formula, e.g. \code{~ x1 +
 region}, for misclassification probabilities that depend on
-covariates, estimated from \code{validation} (K = 2; see
-\emph{Covariate-dependent misclassification}). \code{NULL} (default)
-estimates one misclassification matrix.}
+covariates, estimated from \code{validation} (see
+\emph{Covariate-dependent misclassification} and
+\code{control_mc(misclass_slopes = )} for K > 2). Errors that no
+validation unit shows are fixed at probability 0, with a warning (see
+\code{\link{estimate_mc}}). \code{NULL} (default) estimates one
+misclassification matrix.}
 
 \item{prevalence_formula}{Optional one-sided formula for a prevalence
 \eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
@@ -454,20 +471,25 @@ combined with \code{Pi}, and with \code{validation} they are estimated
 instead (below).
 
 \emph{Estimated probabilities.} With \code{validation},
-\code{misclass_formula = ~ v} fits logits of \eqn{p_{01}(v)} and
-\eqn{p_{10}(v)} on the validation rows with \eqn{Z = 0} and \eqn{Z = 1}
-(K = 2), and \code{prevalence_formula = ~ v} a multinomial logit of
-\eqn{\Pr(Z = \ell \mid v)} (any K). Both use the audit's design weights,
+\code{misclass_formula = ~ v} fits, for each true category \eqn{\ell},
+a multinomial logit of \eqn{\hat Z} on \eqn{v} with the correct
+classification as baseline, on the validation rows with
+\eqn{Z = \ell}: for K = 2 the logits of \eqn{p_{01}(v)} and
+\eqn{p_{10}(v)}; for K > 2 the slopes are shared by the errors of a
+category unless \code{control_mc(misclass_slopes = "separate")}.
+\code{prevalence_formula = ~ v} fits a multinomial logit of
+\eqn{\Pr(Z = \ell \mid v)}. Both use the audit's design weights,
 which matter when the audit is stratified on \eqn{\hat Z}. The methods
-then use the per-row probabilities as above, and the coefficients of
-both models enter the stacked sandwich (\code{variance = "bootstrap"}
-refits them). The covariates \eqn{v} may include variables outside the
-outcome model; this assumes \eqn{Y \perp v \mid (Z, x)} and
-misclassification that is nondifferential given \eqn{(Z, x, v)}.
-Supported: \code{"bca"}, \code{"bcm"}, \code{"cs"} (K = 2),
-\code{"sub"}, \code{"ec"} and \code{"cs_akn"} (the prevalence model is
-not used by \code{"cs_akn"}), and \code{"il"} with
-\code{prevalence_formula} only. Not available for \code{"onestep"}.
+then use the per-row probabilities (for K > 2, per-row matrices
+\eqn{\Pi(v_i)} and prevalences), and the coefficients of both models
+enter the stacked sandwich (\code{variance = "bootstrap"} refits them);
+\code{"il"} estimates them jointly with the regression. The covariates
+\eqn{v} may include variables outside the outcome model; this assumes
+\eqn{Y \perp v \mid (Z, x)} and misclassification that is
+nondifferential given \eqn{(Z, x, v)}. Every corrected method except
+\code{"onestep"} accepts both formulas (the prevalence model is not used
+by \code{"cs_akn"}, which suits accurate classifiers only; see
+\code{method}).
 }
 
 \examples{

@@ -610,9 +610,14 @@ smaller standard errors than `"cs_akn"`. For an external audit, give its
 covariates with `validation_sample(z, z_hat, data = audit_df)`, or estimate
 the model from the regression data's proxies with
 `prevalence_formula = ~ x1` and `control_mc(prevalence = "em")`.
-When the error rates themselves depend on covariates ($K = 2$),
-`misclass_formula = ~ x1` fits logits of $p_{01}(x)$ and $p_{10}(x)$ on
-the audit in the same way (see the mcglm vignette).
+When the error rates themselves depend on covariates,
+`misclass_formula = ~ x1` fits logits of $p_{01}(x)$ and $p_{10}(x)$
+($K = 2$), or one multinomial logit of the proxy per true category
+($K > 2$, slopes shared by the errors of a category unless
+`control_mc(misclass_slopes = "separate")`), on the audit in the same way
+(see the mcglm vignette). `"cs_akn"` then inverts the misclassification
+matrix of every row and suits accurate classifiers only; `mcglm()` stops
+when a row comes near singular.
 
 ## Summary
 
@@ -625,7 +630,7 @@ the audit in the same way (see the mcglm vignette).
 | Internal, unequal known probabilities | `(z, index = rows, weights = 1/p)` | design-weighted equation; Hajek or `estimator = "ht"` |
 | External, stratified | `(z, z_hat, strata = ..., N_strata = ...)` | stratum-centred variance |
 | True category depends on covariates | any of the above + `prevalence_formula = ~ x1 + ...`, or `method = "cs_akn"` | external audits with `prevalence = "validation"` need `validation_sample(data = )` |
-| Error rates depend on covariates ($K = 2$) | any of the above + `misclass_formula = ~ x1 + ...` | external audits need `validation_sample(data = )` |
+| Error rates depend on covariates | any of the above + `misclass_formula = ~ x1 + ...` | external audits need `validation_sample(data = )`; $K > 2$: `control_mc(misclass_slopes = )` |
 
 ## References
 

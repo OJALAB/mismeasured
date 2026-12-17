@@ -173,20 +173,25 @@
 #' instead (below).
 #'
 #' \emph{Estimated probabilities.} With \code{validation},
-#' \code{misclass_formula = ~ v} fits logits of \eqn{p_{01}(v)} and
-#' \eqn{p_{10}(v)} on the validation rows with \eqn{Z = 0} and \eqn{Z = 1}
-#' (K = 2), and \code{prevalence_formula = ~ v} a multinomial logit of
-#' \eqn{\Pr(Z = \ell \mid v)} (any K). Both use the audit's design weights,
+#' \code{misclass_formula = ~ v} fits, for each true category \eqn{\ell},
+#' a multinomial logit of \eqn{\hat Z} on \eqn{v} with the correct
+#' classification as baseline, on the validation rows with
+#' \eqn{Z = \ell}: for K = 2 the logits of \eqn{p_{01}(v)} and
+#' \eqn{p_{10}(v)}; for K > 2 the slopes are shared by the errors of a
+#' category unless \code{control_mc(misclass_slopes = "separate")}.
+#' \code{prevalence_formula = ~ v} fits a multinomial logit of
+#' \eqn{\Pr(Z = \ell \mid v)}. Both use the audit's design weights,
 #' which matter when the audit is stratified on \eqn{\hat Z}. The methods
-#' then use the per-row probabilities as above, and the coefficients of
-#' both models enter the stacked sandwich (\code{variance = "bootstrap"}
-#' refits them). The covariates \eqn{v} may include variables outside the
-#' outcome model; this assumes \eqn{Y \perp v \mid (Z, x)} and
-#' misclassification that is nondifferential given \eqn{(Z, x, v)}.
-#' Supported: \code{"bca"}, \code{"bcm"}, \code{"cs"} (K = 2),
-#' \code{"sub"}, \code{"ec"} and \code{"cs_akn"} (the prevalence model is
-#' not used by \code{"cs_akn"}), and \code{"il"} with
-#' \code{prevalence_formula} only. Not available for \code{"onestep"}.
+#' then use the per-row probabilities (for K > 2, per-row matrices
+#' \eqn{\Pi(v_i)} and prevalences), and the coefficients of both models
+#' enter the stacked sandwich (\code{variance = "bootstrap"} refits them);
+#' \code{"il"} estimates them jointly with the regression. The covariates
+#' \eqn{v} may include variables outside the outcome model; this assumes
+#' \eqn{Y \perp v \mid (Z, x)} and misclassification that is
+#' nondifferential given \eqn{(Z, x, v)}. Every corrected method except
+#' \code{"onestep"} accepts both formulas (the prevalence model is not used
+#' by \code{"cs_akn"}, which suits accurate classifiers only; see
+#' \code{method}).
 #'
 #' @param formula Either a formula of the form
 #'   \code{y ~ mc(z, Pi) + x1 + x2}, where \code{\link{mc}()} marks the
@@ -227,7 +232,21 @@
 #'   independent of \eqn{x}; the price is a larger variance. A nearly
 #'   singular \eqn{Q} is flagged according to \code{mc_control}
 #'   (\code{kappa_max} for \eqn{K > 2}, \code{sigma_min} for
-#'   \eqn{|1 - p_{01} - p_{10}|} when \eqn{K = 2}).
+#'   \eqn{|1 - p_{01} - p_{10}|} when \eqn{K = 2}). With rates that vary
+#'   by observation (supplied per observation or estimated with
+#'   \code{misclass_formula}), \eqn{|1 - p_{01}(x_i) - p_{10}(x_i)|} below
+#'   \code{sigma_min} in any row (for \eqn{K > 2}: the smallest singular
+#'   value of \eqn{Q(x_i)} below \code{sigma_min} or its condition number
+#'   above \code{kappa_max}) stops the fit unless \code{on_ill = "none"}.
+#'   With \code{misclass_formula}, use \code{"cs_akn"} only for accurate
+#'   classifiers, whose estimated error rates stay far from chance at every
+#'   observed covariate value: it inverts \eqn{Q(x_i)} row by row, so a
+#'   few rows where the classifier is close to guessing dominate the
+#'   corrected score. In a simulation with \eqn{K = 3} and error rates
+#'   reaching about 0.5 at extreme covariate values the stop fired in about
+#'   a third of the samples, and the fits it let through still had
+#'   heavy-tailed standard errors. Otherwise use \code{"sub"}, \code{"ec"}
+#'   or \code{"il"} with a prevalence model.
 #' @param p01 False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
 #'   (\code{K = 2} only): one value, or one per observation (see
 #'   \emph{Covariate-dependent misclassification}). Auto-extracted from
@@ -350,9 +369,12 @@
 #'   \code{covariate_check} are taken from here.
 #' @param misclass_formula Optional one-sided formula, e.g. \code{~ x1 +
 #'   region}, for misclassification probabilities that depend on
-#'   covariates, estimated from \code{validation} (K = 2; see
-#'   \emph{Covariate-dependent misclassification}). \code{NULL} (default)
-#'   estimates one misclassification matrix.
+#'   covariates, estimated from \code{validation} (see
+#'   \emph{Covariate-dependent misclassification} and
+#'   \code{control_mc(misclass_slopes = )} for K > 2). Errors that no
+#'   validation unit shows are fixed at probability 0, with a warning (see
+#'   \code{\link{estimate_mc}}). \code{NULL} (default) estimates one
+#'   misclassification matrix.
 #' @param prevalence_formula Optional one-sided formula for a prevalence
 #'   \eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
 #'   \code{validation} (with \code{control_mc(prevalence = "validation")},
@@ -652,14 +674,6 @@ mcglm <- function(formula, data = NULL, family = "poisson",
              "probabilities and prevalence; with misclass_formula or ",
              "prevalence_formula use 'sub', 'ec', 'cs', 'bca', 'bcm' or ",
              "'cs_akn'.", call. = FALSE)
-      if (!is.null(validation$misclass$model) && "il" %in% method)
-        stop("method = 'il' is not yet available with misclass_formula; use ",
-             "'ec', 'sub', 'cs' or 'cs_akn'.", call. = FALSE)
-      constant <- intersect(method, c("bca", "bcm", "cs"))
-      if (validation$K > 2L && length(constant))
-        stop("A prevalence model with K > 2 cannot be used with method(s) ",
-             paste(constant, collapse = ", "), "; use 'sub', 'ec', 'il' or ",
-             "'cs_akn'.", call. = FALSE)
       validation <- .mc_complete_designs(validation, data, length(z_hat))
       .mcglm_check_estimate(validation, as.integer(z_hat), validation$K,
                             weights)
@@ -672,6 +686,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
         pi_z <- par_i$rho_i
         Pi   <- NULL
       } else {
+        # averages; .mcglm_fit() gives bca/bcm/cs the per-row probabilities
         Pi   <- unname(validation$Pi)
         pi_z <- unname(validation$pi)
       }
@@ -1077,6 +1092,9 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   # probabilities as plug-ins.
   vd  <- NULL
   est <- NULL
+  # probabilities of the K > 2 drift (per row with a validation model)
+  Pi_fit <- Pi
+  pi_fit <- pi_z
   if (!is.null(validation)) {
     # mcglm() has turned the validation sample into an estimate_mc() object
     model_levels <- .mcglm_model_levels(z_levels, K)
@@ -1088,6 +1106,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
            "levels = levels(<the mc() variable>).", call. = FALSE)
     est <- validation
     vd  <- est$validation
+    if (isTRUE(est$rowwise) && !is_binary) {
+      par_i <- .mc_with_rows(est$map(est$eta), z_hat, est)
+      Pi_fit <- par_i$Pi_i
+      pi_fit <- par_i$P
+    }
     covariate_tests <- .mcglm_covariate_checks(
       vd, est, x, K, method, labels = model_levels,
       z_name = check_labels$z,
@@ -1223,14 +1246,15 @@ mcglm <- function(formula, data = NULL, family = "poisson",
 
     if ("bca" %in% method)
       results$bca <- .mcglm_fit_bca_multi(psi, y, xi_hat, z_hat, x, K, family,
-                                           Pi, pi_z, iterate = iterate, wt = wt)
+                                           Pi_fit, pi_fit, iterate = iterate,
+                                           wt = wt)
     if ("bcm" %in% method)
       results$bcm <- .mcglm_fit_bcm_multi(psi, y, xi_hat, z_hat, x, K, family,
-                                           Pi, pi_z, iterate = iterate, wt = wt,
-                                           jacobian = jacobian)
+                                           Pi_fit, pi_fit, iterate = iterate,
+                                           wt = wt, jacobian = jacobian)
     if ("cs"  %in% method)
       record_fit("cs", .mcglm_fit_cs_multi(psi, y, xi_hat, z_hat, x, K,
-                                           family, Pi, pi_z, wt = wt,
+                                           family, Pi_fit, pi_fit, wt = wt,
                                            jacobian = jacobian))
     if ("cs_akn" %in% method && is.null(vd))
       record_fit("cs_akn", .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family,
@@ -1387,7 +1411,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
           } else {
             have_multi <- !is.null(Pi) && !is.null(pi_z)
             .mcglm_vcov_bc_multi(psi_nm, y, xi_hat, z_hat, x, K, family,
-                                 Pi = Pi, pi_z = pi_z,
+                                 Pi = Pi_fit, pi_z = pi_fit,
                                  psi_naive = unname(results$naive),
                                  type = nm,
                                  corrected = vcov_corrected && have_multi,
@@ -1401,7 +1425,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                                wt = wt)
           else
             .mcglm_vcov_cs_multi(psi_nm, y, xi_hat, z_hat, x, K, family,
-                                 Pi, pi_z, wt = wt,
+                                 Pi_fit, pi_fit, wt = wt,
                                  jacobian = jacobian)
         } else if (nm == "cs_akn") {
           .mcglm_vcov_cs_akn(psi_nm, y, x_akn, x, K, family, wt = wt)

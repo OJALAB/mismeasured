@@ -21,6 +21,8 @@ row of the predictive matrix for constant probabilities, otherwise
 \eqn{L_{i\ell} = \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)}. With a
 prevalence or misclassification model it also adds \code{P} (n x K
 prevalences) and, for K = 2, the per-row \code{p01_i}, \code{p10_i} and
-\code{rho_i}.
+\code{rho_i}; for K > 2, \code{Pi_i}: the n x K x K array of per-row
+misclassification matrices, or the constant \eqn{\Pi} without a
+misclassification model.
 }
 \keyword{internal}

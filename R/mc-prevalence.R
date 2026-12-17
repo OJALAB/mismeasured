@@ -58,8 +58,10 @@
 # coefficients alpha, a (K - 1) x q matrix (row l: class l against the
 # baseline class 0). The misclassification model has one such logit per
 # true class l, with the correct classification Z_hat = l as its baseline:
-# for K = 2, logit p01(x) and logit p10(x). Both use design matrices built
-# from one-sided formulas; fits use nnet::multinom.
+# for K = 2, logit p01(x) and logit p10(x). For K > 2 its slopes are shared
+# by the K - 1 logits of a class by default (.mc_mis_constraint). Both use
+# design matrices built from one-sided formulas; fits use nnet::multinom
+# (stats::glm.fit for shared slopes).
 # ---------------------------------------------------------------------------
 
 #' Check a prevalence or misclassification formula
@@ -133,6 +135,166 @@
   P[, ((seq_len(K) - 1L) - l) %% K + 1L, drop = FALSE]
 }
 
+#' Coefficient map of a misclassification model
+#'
+#' The coefficients of true class \eqn{\ell}, a (K - 1) x q matrix
+#' \eqn{\beta_\ell} stored column-major, are \eqn{C_\ell\theta_\ell} for
+#' free parameters \eqn{\theta_\ell}. With separate slopes \eqn{C_\ell} is
+#' the identity. With shared slopes \eqn{\theta_\ell} holds the K - 1
+#' intercepts (one per error type) and then one slope per non-intercept
+#' column, common to the K - 1 logits. An error type never seen in the
+#' audit is a structural zero: its row of \eqn{\beta_\ell} is dropped from
+#' \eqn{C_\ell} and its probability is fixed at 0 (attribute \code{"zero"}
+#' of \eqn{\beta_\ell}, used by \code{.mc_prev_probs}).
+#' @param cols Column names of the design matrix.
+#' @param K Number of categories.
+#' @param slopes \code{"separate"} or \code{"shared"}.
+#' @param zero Optional list of K logical vectors (length K - 1): the
+#'   error types (codes \eqn{1, \dots, K - 1}) fixed at probability 0.
+#' @return List with \code{C} (list of K matrices, (K - 1)q x free
+#'   parameters of the class), \code{m} (their numbers of columns),
+#'   \code{zero}, \code{shared} and \code{icol} (the intercept column).
+#' @keywords internal
+.mc_mis_constraint <- function(cols, K, slopes = "separate", zero = NULL) {
+  s <- K - 1L
+  q <- length(cols)
+  shared <- slopes == "shared" && s > 1L && !identical(cols, "(Intercept)")
+  icol <- NA_integer_
+  if (!shared) {
+    C0 <- diag(s * q)
+  } else {
+    icol <- match("(Intercept)", cols)
+    if (is.na(icol))
+      stop("misclass_slopes = 'shared' needs an intercept in ",
+           "misclass_formula; add one or use ",
+           "control_mc(misclass_slopes = 'separate').", call. = FALSE)
+    C0 <- matrix(0, s * q, s + q - 1L)
+    other <- setdiff(seq_len(q), icol)
+    for (c in seq_len(s)) {
+      C0[(icol - 1L) * s + c, c] <- 1
+      for (k in seq_along(other)) C0[(other[k] - 1L) * s + c, s + k] <- 1
+    }
+  }
+  if (is.null(zero)) zero <- rep(list(rep(FALSE, s)), K)
+  C <- lapply(zero, function(z) {
+    if (!any(z)) return(C0)
+    Cz <- C0
+    Cz[as.vector(outer(which(z), (seq_len(q) - 1L) * s, "+")), ] <- 0
+    Cz[, colSums(Cz != 0) > 0, drop = FALSE]
+  })
+  list(C = C, m = vapply(C, ncol, integer(1)), zero = zero, shared = shared,
+       icol = icol)
+}
+
+#' Fit the misclassification model of one true class
+#'
+#' Separate slopes: a weighted multinomial logit of the proxy code. Shared
+#' slopes: the likelihood factorises into a binary logit of being
+#' misclassified on the covariates and the constant split of the errors
+#' among the other categories, so the fit is a weighted logistic
+#' regression plus proportions (intercept of error type \eqn{c}: the
+#' logit intercept plus \eqn{\log} of its share). Error types fixed at
+#' zero are left out.
+#' @param code Proxy codes \eqn{(\hat z - \ell) \bmod K} (0: correct).
+#' @param V Design matrix.
+#' @param weights Non-negative weights.
+#' @param K Number of categories.
+#' @param con Output of \code{.mc_mis_constraint}.
+#' @param l True class (0-based).
+#' @return Free parameters \eqn{\theta_\ell}.
+#' @keywords internal
+.mc_mis_fit <- function(code, V, weights, K, con, l) {
+  obs <- which(!con$zero[[l + 1L]])     # error types that are modelled
+  if (!length(obs)) return(numeric(0))
+  keep <- weights > 0 & code %in% c(0L, obs)
+  if (!con$shared) {
+    lev <- c(0L, obs)
+    return(as.numeric(.mc_multinom(match(code[keep], lev) - 1L,
+                                   V[keep, , drop = FALSE], weights[keep],
+                                   length(lev))))
+  }
+  fit <- suppressWarnings(stats::glm.fit(
+    V[keep, , drop = FALSE], as.numeric(code[keep] != 0L),
+    weights = weights[keep], family = stats::quasibinomial(),
+    control = stats::glm.control(epsilon = 1e-12, maxit = 100)))
+  b <- fit$coefficients
+  b[is.na(b)] <- 0
+  share <- vapply(obs, function(c) sum(weights[keep & code == c]),
+                  numeric(1))
+  c(b[con$icol] + log(share / sum(share)), b[-con$icol])
+}
+
+#' Expand free parameters of a misclassification model
+#'
+#' @param theta Free parameters of all K true classes, stacked.
+#' @param con Output of \code{.mc_mis_constraint}.
+#' @param K Number of categories.
+#' @param q Number of design columns.
+#' @return List of K (K - 1) x q coefficient matrices, with attribute
+#'   \code{"zero"} when some error types are fixed at zero.
+#' @keywords internal
+.mc_mis_beta <- function(theta, con, K, q) {
+  off <- c(0L, cumsum(con$m))
+  lapply(seq_len(K), function(l) {
+    C <- con$C[[l]]
+    b <- matrix(if (ncol(C)) C %*% theta[off[l] + seq_len(ncol(C))] else 0,
+                K - 1L, q)
+    if (any(con$zero[[l]])) attr(b, "zero") <- con$zero[[l]]
+    b
+  })
+}
+
+#' Score rows of a misclassification model
+#'
+#' \eqn{\sum_\ell \omega_{i\ell} C_\ell^\top \{(1(c_{i\ell} = c) -
+#' \Pr(c \mid \ell, v_i))_{c \ge 1} \otimes v_i\}}, with
+#' \eqn{c_{i\ell} = (\hat z_i - \ell) \bmod K}: the score of
+#' \eqn{\sum_\ell \omega_{i\ell}\log\Pr(\hat Z = \hat z_i \mid Z = \ell,
+#' v_i)} in the free parameters. \code{omega} is the indicator of the true
+#' class times the design weight for validation units and the posterior
+#' class weights for main-study rows of the induced likelihood.
+#' @param beta List from \code{.mc_mis_beta}.
+#' @param V n x q design matrix.
+#' @param z_hat Proxy codes (0-based).
+#' @param omega n x K weights.
+#' @param con Output of \code{.mc_mis_constraint}.
+#' @param K Number of categories.
+#' @return n x \code{sum(con$m)} matrix.
+#' @keywords internal
+.mc_mis_scores <- function(beta, V, z_hat, omega, con, K) {
+  s <- K - 1L
+  q <- ncol(V)
+  off <- c(0L, cumsum(con$m))
+  out <- matrix(0, nrow(V), off[K + 1L])
+  for (l in seq_len(K)) {
+    i <- which(omega[, l] != 0)
+    C <- con$C[[l]]
+    if (!length(i) || !ncol(C)) next
+    code <- (z_hat[i] - (l - 1L)) %% K
+    Pc <- .mc_prev_probs(beta[[l]], V[i, , drop = FALSE])
+    R <- omega[i, l] * (outer(code, seq_len(s), "==") -
+                          Pc[, -1L, drop = FALSE])
+    full <- matrix(0, length(i), s * q)
+    for (k in seq_len(q)) full[, (k - 1L) * s + seq_len(s)] <- R * V[i, k]
+    out[i, off[l] + seq_len(ncol(C))] <- full %*% C
+  }
+  out
+}
+
+#' Misclassification matrices of every row
+#'
+#' @param beta List of K coefficient matrices.
+#' @param V n x q design matrix.
+#' @param K Number of categories.
+#' @return n x K x K array of \eqn{\Pr(\hat Z = j \mid Z = \ell, v_i)}
+#'   (indices i, j, l).
+#' @keywords internal
+.mc_mis_array <- function(beta, V, K) {
+  out <- array(0, c(nrow(V), K, K))
+  for (l in seq_len(K)) out[, , l] <- .mc_mis_probs(beta[[l]], V, l - 1L, K)
+  out
+}
+
 #' Probability of each row's proxy under every true class
 #'
 #' @param beta List of K coefficient matrices (see \code{.mc_mis_probs}).
@@ -152,12 +314,15 @@
 
 #' Class probabilities of a prevalence model
 #'
-#' @param alpha (K - 1) x q coefficient matrix.
+#' @param alpha (K - 1) x q coefficient matrix; an attribute \code{"zero"}
+#'   (logical, length K - 1) fixes those classes at probability 0.
 #' @param w n x q design matrix.
 #' @return n x K matrix of \eqn{\Pr(Z = \ell \mid x_i)}.
 #' @keywords internal
 .mc_prev_probs <- function(alpha, w) {
   eta <- cbind(0, w %*% t(alpha))
+  zero <- attr(alpha, "zero")     # structural zeros of a misclassification model
+  if (!is.null(zero)) eta[, 1L + which(zero)] <- -Inf
   eta <- eta - eta[cbind(seq_len(nrow(eta)), max.col(eta, ties.method = "first"))]
   ex <- exp(eta)
   ex / rowSums(ex)
@@ -388,8 +553,7 @@
                                                          digits = 2)),
                                      collapse = ", "))
     }
-    hint <- if (K == 2L) paste0("consider misclass_formula = ", rhs, ".") else
-      "misclass_formula is available for K = 2 only."
+    hint <- paste0("consider misclass_formula = ", rhs, ".")
     messages <- c(messages, paste0(
       "In the validation sample the misclassification of ", z_name,
       " depends on the covariates (", fmt(mis_all), detail, "). All ",

@@ -136,19 +136,48 @@
   audits supply covariates through `validation_sample(data = )`), by
   maximum likelihood from the main study's proxies given `Pi`
   (`prevalence = "em"`), or jointly in `"il"`. Its coefficients enter the
-  stacked sandwich. For K = 2 every corrected method except `"onestep"`
-  accepts it; for K > 2, `"sub"`, `"ec"`, `"il"` and `"cs_akn"`.
-  `estimate_mc()` gains a `data` argument for the model's variables.
-* **Covariate-dependent misclassification estimated from an audit
-  (K = 2).** `misclass_formula = ~ x1` fits logits of `p01(v)` and
-  `p10(v)` on the audited units of each true category (design-weighted),
-  and the methods use the per-observation rates as with known `p01`/`p10`.
-  Without `prevalence_formula`, the prevalence is the audit's
-  (intercept-only model). The coefficients enter the stacked sandwich
-  (internal and external audits, strata, design and frequency weights,
-  `prevalence = "em"`, bootstrap). Not yet available for `"il"`,
-  `"onestep"`, shrinkage estimators, `variance = "posterior"` or
-  `simex()`.
+  stacked sandwich. Every corrected method except `"onestep"` accepts it,
+  for any K; for K > 2, `"bca"`, `"bcm"` and `"cs"` use the per-row
+  prevalence in their drift. `estimate_mc()` gains a `data` argument for
+  the model's variables.
+* **Covariate-dependent misclassification estimated from an audit.**
+  `misclass_formula = ~ x1` fits, for each true category, a logit of the
+  proxy with the correct classification as baseline on the audited units
+  of that category (design-weighted): for K = 2 the logits of `p01(v)` and
+  `p10(v)`. The methods use the per-row probabilities: per-observation
+  rates for K = 2, per-row misclassification matrices for K > 2 (the
+  predictive weights of `"sub"` and `"ec"`, the drift of `"bca"`,
+  `"bcm"` and `"cs"`, a per-row `Q` in `"cs_akn"`). `"il"` maximises the
+  joint likelihood over the regression and model coefficients. Without
+  `prevalence_formula`, the prevalence is the audit's (intercept-only
+  model). The coefficients enter the stacked sandwich (internal and
+  external audits, strata, design and frequency weights,
+  `prevalence = "em"`, bootstrap). Not available for `"onestep"`,
+  shrinkage estimators, `variance = "posterior"` or `simex()`.
+* **Shared slopes for K > 2.** By default the covariates of
+  `misclass_formula` have one slope per true category, shared by its
+  errors, and each error type has its own intercept: K(K - 1) + K(q - 1)
+  coefficients for q design columns instead of K(K - 1)q, so covariates
+  change how often a category is misclassified but not where its errors
+  go. `control_mc(misclass_slopes = "separate")` fits slopes per error
+  type. The shared model needs an intercept in the formula.
+* **Errors missing from the audit are structural zeros.** With
+  `misclass_formula`, an error type that no validation unit shows (true
+  category l, proxy j) is fixed at probability 0 with a warning, instead
+  of stopping `estimate_mc()`; `print()` lists the fixed errors. Every
+  true category still needs correctly classified validation units.
+* **`"cs_akn"` stops on a near-singular per-row transform.** With rates
+  that vary by row (estimated, or supplied per observation),
+  `"cs_akn"` stops when `|1 - p01(x) - p10(x)|` (K = 2), or the smallest
+  singular value of `Q(x)` (K > 2), falls below `control_mc(sigma_min = )`
+  in any row, or the condition number of `Q(x)` exceeds `kappa_max`
+  (`on_ill = "none"` fits anyway): a few such rows dominate its corrected
+  score and inflate its standard errors. With `misclass_formula`,
+  `"cs_akn"` is documented as suitable only for accurate classifiers: in a
+  simulation with K = 3 and error rates reaching about 0.5 at extreme
+  covariate values the stop fired in about a third of the samples, and the
+  fits it let through still had heavy-tailed standard errors; `"sub"`,
+  `"ec"` and `"il"` with a prevalence model were unaffected.
 * **Checks of the constant-probability assumptions.** With an internal
   audit without design weights, `mcglm()` runs likelihood-ratio tests of
   `Z ~ x` (when a method needs the prevalence and there is no prevalence

@@ -51,7 +51,9 @@
 #' \eqn{L_{i\ell} = \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)}. With a
 #' prevalence or misclassification model it also adds \code{P} (n x K
 #' prevalences) and, for K = 2, the per-row \code{p01_i}, \code{p10_i} and
-#' \code{rho_i}.
+#' \code{rho_i}; for K > 2, \code{Pi_i}: the n x K x K array of per-row
+#' misclassification matrices, or the constant \eqn{\Pi} without a
+#' misclassification model.
 #' @param par Output of \code{est$map(eta)}.
 #' @param z_hat Main-study proxy codes.
 #' @param est The \code{"mc_estimate"} object (its main-study designs).
@@ -78,6 +80,9 @@
       par$p10_i <- .mc_mis_probs(par$beta[[2L]], V, 1L, K)[, 1L]
     }
     par$rho_i <- par$P[, 2L]
+  } else {
+    par$Pi_i <- if (is.null(par$beta)) par$Pi else
+      .mc_mis_array(par$beta, est$designs$mis$main, K)
   }
   par
 }
@@ -105,14 +110,17 @@
 #'
 #' The binary drift with per-row \eqn{c_{1i} = p_{01i}(1 - \rho_i)} and
 #' \eqn{c_{2i} = c_{1i} - p_{10i}\rho_i} when the estimate has a prevalence
-#' or misclassification model (K = 2), the multicategory drift with the
-#' constant \eqn{(\Pi, \pi)} otherwise.
+#' or misclassification model (K = 2), the multicategory drift with per-row
+#' \eqn{(\Pi_i, \pi_i)} for K > 2, and with the constant \eqn{(\Pi, \pi)}
+#' otherwise.
 #' @keywords internal
 .mcglm_drift_par <- function(b, x, K, linkinv, par) {
   if (!is.null(par$rho_i)) {
     c1 <- par$p01_i * (1 - par$rho_i)
     return(.mcglm_compute_m_bin(b, x, linkinv, c1, c1 - par$p10_i * par$rho_i))
   }
+  if (!is.null(par$Pi_i))
+    return(.mcglm_compute_m_multi(b, x, K, linkinv, par$Pi_i, par$P))
   .mcglm_compute_m_multi(b, x, K, linkinv, par$Pi, par$pi)
 }
 

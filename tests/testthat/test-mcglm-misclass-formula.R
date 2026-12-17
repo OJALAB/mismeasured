@@ -392,8 +392,6 @@ test_that("misclass_formula and prevalence_formula input errors", {
                "already fixes")
   expect_error(fit(method = c("cs", "onestep"), validation = d$val,
                    misclass_formula = ~ x1, fix_omega = TRUE), "onestep")
-  expect_error(fit(method = "il", validation = d$val, misclass_formula = ~ x1),
-               "not yet available")
   expect_error(fit(method = "cs", validation = d$val, misclass_formula = ~ x9),
                "x9")
   expect_error(estimate_mc(d$val, z_hat = d$df$zh, data = d$df,
@@ -404,10 +402,14 @@ test_that("misclass_formula and prevalence_formula input errors", {
                    mc_control = control_mc(variance = "posterior",
                                            covariate_check = "none")),
                "posterior")
-  # no misclassified validation unit in a class
+  # an audit without misclassification: both error rates are fixed at 0
   v0 <- validation_sample(d$df$zh[1:100], index = 1:100)
-  expect_error(fit(method = "cs", validation = v0, misclass_formula = ~ x1),
-               "no validation unit with true category")
+  expect_warning(
+    f0 <- fit(method = c("naive", "cs"), validation = v0,
+              misclass_formula = ~ x1, mc_control = .mf_quiet),
+    "'0' -> '1', '1' -> '0' \\(true -> proxy\\)")
+  expect_equal(coef(f0, method = "cs"), coef(f0, method = "naive"),
+               tolerance = 1e-8)
   # external audit without the covariates
   e <- .mf_data(n = 400L, nv = 150L, seed = 92L, type = "external")
   bare <- validation_sample(e$audit$z, e$audit$zh)
@@ -419,17 +421,17 @@ test_that("misclass_formula and prevalence_formula input errors", {
   expect_error(mcglm(y ~ mc(zh) + x1, data = e$df, method = "cs",
                      validation = wrong, misclass_formula = ~ x1),
                "not found")
-  # K = 3
+  # K = 3: shared slopes need an intercept
   set.seed(93)
   k3 <- data.frame(x1 = rnorm(300))
-  k3$zh <- factor(sample(c("a", "b", "c"), 300, TRUE))
+  z3 <- sample(c("a", "b", "c"), 300, TRUE)
+  k3$zh <- factor(ifelse(runif(300) < 0.2, sample(c("a", "b", "c"), 300, TRUE),
+                         z3))
   k3$y <- rpois(300, 1)
-  v3 <- validation_sample(as.character(k3$zh[1:120]), index = 1:120)
+  v3 <- validation_sample(z3[1:200], index = 1:200)
   expect_error(mcglm(y ~ mc(zh) + x1, data = k3, method = "sub",
-                     validation = v3, misclass_formula = ~ x1), "K = 2 only")
-  expect_error(suppressWarnings(
-    mcglm(y ~ mc(zh) + x1, data = k3, method = c("sub", "cs"),
-          validation = v3, prevalence_formula = ~ x1)), "K > 2")
+                     validation = v3, misclass_formula = ~ x1 - 1,
+                     mc_control = .mf_quiet), "needs an intercept")
 })
 
 test_that("simex() refuses an estimate with a misclassification model", {
@@ -544,4 +546,28 @@ test_that("Hajek and Horvitz-Thompson audits give the same model fit", {
   for (m in c("cs", "sub"))
     expect_equal(vcov(fits[[1]], method = m), vcov(fits[[2]], method = m),
                  label = m)
+})
+
+test_that("cs_akn stops when estimated 1 - p01(x) - p10(x) nears zero", {
+  # error rates that reach 0.5 + 0.5 at large x
+  set.seed(141)
+  n <- 3000
+  x1 <- rnorm(n)
+  z <- rbinom(n, 1, 0.5)
+  p01 <- plogis(-2 + 1.6 * x1)
+  p10 <- plogis(-2 + 1.6 * x1)
+  zh <- ifelse(z == 1, 1 - rbinom(n, 1, p10), rbinom(n, 1, p01))
+  df <- data.frame(y = rpois(n, exp(0.5 * z + 0.2 * x1)), zh = zh, x1 = x1)
+  val <- validation_sample(z[1:1000], index = 1:1000)
+  fit <- function(...) mcglm(y ~ mc(zh) + x1, data = df, validation = val,
+                             misclass_formula = ~ x1, ...)
+  expect_error(fit(method = "cs_akn",
+                   mc_control = control_mc(covariate_check = "none")),
+               "or a simpler misclass_formula")
+  f <- fit(method = c("naive", "cs_akn"),
+           mc_control = control_mc(on_ill = "none", covariate_check = "none"))
+  expect_true(is.finite(coef(f, method = "cs_akn")[1]))
+  # the other methods are unaffected
+  expect_silent(fit(method = c("naive", "sub"),
+                    mc_control = control_mc(covariate_check = "none")))
 })

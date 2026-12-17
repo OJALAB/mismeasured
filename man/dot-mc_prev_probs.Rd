@@ -7,7 +7,8 @@
 .mc_prev_probs(alpha, w)
 }
 \arguments{
-\item{alpha}{(K - 1) x q coefficient matrix.}
+\item{alpha}{(K - 1) x q coefficient matrix; an attribute \code{"zero"}
+(logical, length K - 1) fixes those classes at probability 0.}
 
 \item{w}{n x q design matrix.}
 }
