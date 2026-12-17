@@ -331,8 +331,9 @@ test_that("frequency weights equal the expanded data with the formulas", {
   for (mm in meths) {
     expect_equal(coef(fw, method = mm), coef(fe, method = mm),
                  tolerance = 1e-6, label = mm)
+    # bcm's delta-method variance differentiates a finite difference
     expect_equal(vcov(fw, method = mm), vcov(fe, method = mm),
-                 tolerance = 1e-5, label = mm)
+                 tolerance = if (mm == "bcm") 1e-3 else 1e-5, label = mm)
   }
 })
 

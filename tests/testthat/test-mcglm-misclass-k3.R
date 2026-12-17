@@ -117,8 +117,9 @@ test_that("~ 1 for K = 3 reproduces the constant-probability fits", {
   for (mm in m) {
     expect_equal(coef(f1, method = mm), coef(f0, method = mm),
                  tolerance = 1e-6, label = mm)
+    # bcm's delta-method variance differentiates a finite difference
     expect_equal(vcov(f1, method = mm), vcov(f0, method = mm),
-                 tolerance = 1e-5, label = mm)
+                 tolerance = if (mm == "bcm") 1e-3 else 1e-5, label = mm)
   }
 })
 
