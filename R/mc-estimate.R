@@ -554,12 +554,11 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
 #' @param levels Category labels for messages.
 #' @keywords internal
 .mc_nuisance_model <- function(vb, z_hat, K, control, wt, prev, mis = NULL,
-                               levels = NULL) {
+                               levels) {
   s <- K - 1L
   src <- control$prevalence
   n_m <- if (is.null(z_hat)) 0L else length(z_hat)
   wt_m <- if (is.null(wt)) rep(1, n_m) else wt
-  if (is.null(levels)) levels <- as.character(seq_len(K) - 1L)
   d <- vb$d
   dw <- d * vb$w_v
   Zv <- outer(vb$z, 0:s, "==") * 1
@@ -654,8 +653,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     v <- matrix(0, vb$n, n_pi + n_alpha)
     if (has_mis) {
       for (l in seq_len(K)) {
-        i <- vb$z == l - 1L
-        if (!any(i)) next
+        i <- vb$z == l - 1L   # every true class occurs (checked on binding)
         code <- (vb$proxy[i] - (l - 1L)) %% K
         Pc <- .mc_prev_probs(pr$beta[[l]], mis$v[i, , drop = FALSE])
         R <- d[i] * (outer(code, seq_len(s), "==") - Pc[, -1L, drop = FALSE])
@@ -718,11 +716,9 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   B <- .mc_meat(r$m, r$v, vb, wt_m, n_m)
   V <- .mc_sandwich_or_na(A, B, "estimate_mc()")
 
-  cols_w <- colnames(p_ref)
-  if (is.null(cols_w)) cols_w <- paste0("w", seq_len(q_w))
+  cols_w <- colnames(p_ref)   # model matrices: always named
   nms_pi <- if (has_mis) {
     cols_m <- colnames(mis$v)
-    if (is.null(cols_m)) cols_m <- paste0("v", seq_len(q_m))
     unlist(lapply(seq_len(K) - 1L, function(l)
       as.vector(outer(seq_len(s), cols_m, function(c, k)
         sprintf("Pi[%d,%d]:%s", (c + l) %% K, l, k)))))

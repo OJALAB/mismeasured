@@ -317,7 +317,7 @@
 #'   \code{note}) and \code{messages}
 #'   (warnings to issue).
 #' @keywords internal
-.mcglm_covariate_checks <- function(vd, est, x, K, method, labels = NULL,
+.mcglm_covariate_checks <- function(vd, est, x, K, method, labels,
                                     z_name = "z", covariates = NULL,
                                     min_n = 10) {
   if (vd$type != "internal") return(NULL)
@@ -328,7 +328,6 @@
   if (!run_prev && !run_mis) return(NULL)
   xv <- x[vd$index, , drop = FALSE]
   if (is.null(.mc_test_columns(xv))) return(NULL)
-  if (is.null(labels)) labels <- as.character(seq_len(K) - 1L)
   if (is.null(covariates) || !length(covariates)) {
     cols <- which(vapply(seq_len(ncol(xv)), function(k)
       length(unique(xv[, k])) > 1L, logical(1)))
@@ -371,8 +370,7 @@
       mis_all <- mt[mt$part == "all", ]
     }
   }
-  if (is.null(tab)) return(NULL)
-  rownames(tab) <- NULL
+  rownames(tab) <- NULL   # not NULL: xv has a testable column
 
   fmt <- function(r) sprintf("LR = %.3g, df = %d, p = %s", r$statistic,
                              as.integer(r$df),

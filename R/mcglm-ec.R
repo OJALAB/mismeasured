@@ -332,10 +332,7 @@
     stop("method = 'il' estimates the prevalence by maximum likelihood; ",
          "use control_mc(prevalence = 'validation') or 'em'.", call. = FALSE)
   v_prev <- !internal && prev_mode == "validation"
-  has_model <- !is.null(est$prevalence$model)
-  if (!is.null(est$misclass$model))
-    stop("method = 'il' is not yet available with misclass_formula; use ",
-         "'ec', 'sub', 'cs' or 'cs_akn'.", call. = FALSE)
+  has_model <- !is.null(est$prevalence$model)  # misclass_formula: refused by mcglm()
   w_main <- est$designs$prev$main
   w_v <- if (has_model && v_prev) est$designs$prev$v else NULL
   q_w <- if (has_model) ncol(w_main) else 1L

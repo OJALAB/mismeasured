@@ -25,18 +25,6 @@
 # sample (rather than supplied) when mcglm(validation = ) is used.
 .mcglm_validated_methods <- c("sub", "ec", "il", "cs_akn")
 
-#' Parse and check a validation-sample description
-#'
-#' @param validation \code{list(z, z_hat)} (external),
-#'   \code{list(z, index)} (internal) or a \code{\link{validation_sample}}.
-#' @param z_hat Main-study proxy codes (0-based).
-#' @param K Number of categories.
-#' @return The bound sample from \code{.mc_bind_validation}.
-#' @keywords internal
-.mcglm_parse_validation <- function(validation, z_hat, K) {
-  .mc_bind_validation(as_validation_sample(validation), z_hat, K)
-}
-
 #' Score at the true category for internal validation rows
 #'
 #' @return List with \code{U} (rows \eqn{\xi_i\{Y_i - \mu(\psi^\top\xi_i)\}})
@@ -98,17 +86,17 @@
 #'
 #' An estimate built from an external audit without the main-study data has
 #' no main-study model matrices; they are built here from \code{data}
-#' (or, for an intercept-only design, from the number of rows).
+#' (or, for an intercept-only design, from the number of rows). Called for
+#' estimates with a misclassification or prevalence model.
 #' @keywords internal
 .mc_complete_designs <- function(est, data, n) {
-  if (!isTRUE(est$rowwise)) return(est)
-  for (nm in c("prev", "mis")) {
+  what <- c(prev = "prevalence_formula", mis = "misclass_formula")
+  for (nm in names(what)) {
     d <- est$designs[[nm]]
     if (is.null(d) || !is.null(d$main)) next
     est$designs[[nm]]$main <- .mc_model_design(
-      d$formula, data, paste0(if (nm == "prev") "prevalence" else "misclass",
-                              "_formula"),
-      n = n, terms = d$terms, xlevels = d$xlevels)$x
+      d$formula, data, what[[nm]], n = n, terms = d$terms,
+      xlevels = d$xlevels)$x
   }
   est
 }
@@ -136,10 +124,11 @@
          K, ".", call. = FALSE)
   if (isTRUE(est$rowwise)) {
     for (d in est$designs)
-      if (!is.null(d) && (is.null(d$main) || nrow(d$main) != length(z_hat)))
+      if (!is.null(d) && nrow(d$main) != length(z_hat))
         stop("The estimate_mc() object's misclassification or prevalence ",
-             "model has no covariates for the data being fitted.",
-             call. = FALSE)
+             "model has covariates for ", nrow(d$main), " main-study rows, ",
+             "but the model has ", length(z_hat), "; build it with ",
+             "estimate_mc(data = <the fitted data>).", call. = FALSE)
   }
   if (isTRUE(est$main_dependent)) {
     if (!identical(as.integer(est$z_hat), as.integer(z_hat)))

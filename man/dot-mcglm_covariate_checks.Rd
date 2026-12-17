@@ -10,7 +10,7 @@
   x,
   K,
   method,
-  labels = NULL,
+  labels,
   z_name = "z",
   covariates = NULL,
   min_n = 10

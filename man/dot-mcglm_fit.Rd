@@ -29,7 +29,7 @@
   x_names = NULL,
   validation = NULL,
   mc_control = control_mc(),
-  check_labels = NULL
+  check_labels = list(z = "z_hat", covariates = NULL)
 )
 }
 \description{

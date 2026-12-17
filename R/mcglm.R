@@ -661,6 +661,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
              paste(constant, collapse = ", "), "; use 'sub', 'ec', 'il' or ",
              "'cs_akn'.", call. = FALSE)
       validation <- .mc_complete_designs(validation, data, length(z_hat))
+      .mcglm_check_estimate(validation, as.integer(z_hat), validation$K,
+                            weights)
       if (validation$K == 2L) {
         # per-row probabilities at the main-study rows
         par_i <- .mc_with_rows(validation$map(validation$eta),
@@ -743,11 +745,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   tt <- stats::terms(formula, specials = "mc")
   labels <- attr(tt, "term.labels")
   is_mc <- grepl("^mc\\(", labels)
-  z <- if (any(is_mc)) {
-    call <- str2lang(labels[is_mc][1L])
-    if (length(call) >= 2L) deparse(call[[2L]]) else "z"
-  } else "z"
-  list(z = z, covariates = labels[!is_mc])
+  list(z = deparse(str2lang(labels[is_mc][1L])[[2L]]),
+       covariates = labels[!is_mc])
 }
 
 
@@ -917,7 +916,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                        z_levels = NULL,
                        x_names = NULL, validation = NULL,
                        mc_control = control_mc(),
-                       check_labels = NULL) {
+                       check_labels = list(z = "z_hat",
+                                           covariates = NULL)) {
 
   # --- input validation ---
   y     <- as.numeric(y)
@@ -1078,11 +1078,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   vd  <- NULL
   est <- NULL
   if (!is.null(validation)) {
+    # mcglm() has turned the validation sample into an estimate_mc() object
     model_levels <- .mcglm_model_levels(z_levels, K)
-    if (!inherits(validation, "mc_estimate"))
-      validation <- .estimate_mc_codes(as_validation_sample(validation),
-                                       z_hat, model_levels, main_weights = wt,
-                                       control = mc_control)
     if (!identical(validation$levels, model_levels))
       stop("The estimate_mc() object's categories (",
            paste(validation$levels, collapse = ", "), ") differ from the ",
@@ -1093,7 +1090,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     vd  <- est$validation
     covariate_tests <- .mcglm_covariate_checks(
       vd, est, x, K, method, labels = model_levels,
-      z_name = if (is.null(check_labels$z)) "z" else check_labels$z,
+      z_name = check_labels$z,
       covariates = check_labels$covariates,
       min_n = mc_control$min_class_n)
     if (length(covariate_tests$messages) &&

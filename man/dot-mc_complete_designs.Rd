@@ -9,6 +9,7 @@
 \description{
 An estimate built from an external audit without the main-study data has
 no main-study model matrices; they are built here from \code{data}
-(or, for an intercept-only design, from the number of rows).
+(or, for an intercept-only design, from the number of rows). Called for
+estimates with a misclassification or prevalence model.
 }
 \keyword{internal}

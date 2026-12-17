@@ -4,7 +4,7 @@
 \alias{.mc_nuisance_model}
 \title{Nuisance estimates with covariate-dependent probabilities}
 \usage{
-.mc_nuisance_model(vb, z_hat, K, control, wt, prev, mis = NULL, levels = NULL)
+.mc_nuisance_model(vb, z_hat, K, control, wt, prev, mis = NULL, levels)
 }
 \arguments{
 \item{prev, mis}{Designs from \code{.estimate_mc_codes}: lists with
