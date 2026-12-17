@@ -19,7 +19,7 @@ intercept the mc() term before standard formula machinery
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -138,8 +138,8 @@ remaining covariates (e.g. <code>fit$x_levels</code>), applied via
 <span class="r-in"><span><span class="va">parts</span> <span class="op">&lt;-</span> <span class="fu">mc_parse_formula</span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, <span class="va">df</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">parts</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> List of 7</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  $ y       : num [1:50] 0 2 1 0 0 1 1 0 1 2 ...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  $ z_hat   : int [1:50] 0 0 0 0 0 1 0 1 0 0 ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ y       : num [1:50] 1 1 1 0 0 4 4 0 2 1 ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ z_hat   : int [1:50] 0 0 0 0 0 0 1 0 0 0 ...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ x       : num [1:50, 1:2] 1 1 1 1 1 1 1 1 1 1 ...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..- attr(*, "dimnames")=List of 2</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ : chr [1:50] "1" "2" "3" "4" ...</span>
@@ -157,7 +157,7 @@ remaining covariates (e.g. <code>fit$x_levels</code>), applied via
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">

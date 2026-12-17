@@ -33,6 +33,23 @@ Simulation-extrapolation for measurement error and misclassification.
 - [`diag.block()`](https://ojalab.github.io/mismeasured/reference/diag.block.md)
   : Construct a block diagonal matrix
 
+## Validation samples and estimated misclassification
+
+- [`validation_sample()`](https://ojalab.github.io/mismeasured/reference/validation_sample.md)
+  : Validation sample for misclassification probabilities
+- [`as_validation_sample()`](https://ojalab.github.io/mismeasured/reference/as_validation_sample.md)
+  : Coerce to a validation sample
+- [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  : Estimate misclassification probabilities from a validation sample
+- [`control_mc()`](https://ojalab.github.io/mismeasured/reference/control_mc.md)
+  : Control settings for estimated misclassification probabilities
+- [`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md)
+  : Diagnose an estimated misclassification matrix
+- [`suggest_merge()`](https://ojalab.github.io/mismeasured/reference/suggest_merge.md)
+  : Suggest categories to merge
+- [`merge_levels()`](https://ojalab.github.io/mismeasured/reference/merge_levels.md)
+  : Recode categories according to a merge
+
 ## Methods for mcglm fits
 
 S3 methods for objects returned by mcglm() and mclm().

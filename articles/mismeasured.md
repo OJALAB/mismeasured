@@ -9,7 +9,7 @@ complementary toolsets:
 | Toolset | When to use | Vignette |
 |----|----|----|
 | [`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md) | Continuous measurement error, Berkson error, single or multiple misclassified factors, response misclassification | [`vignette("simex", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/simex.md) |
-| [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md) / [`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md) | Misclassified discrete covariate(s) with known (or auxiliary-estimated) $`\Pi`$, where you want analytical bias-corrected GLM/LM inference | [`vignette("mcglm", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/mcglm.md) |
+| [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md) / [`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md) | A misclassified discrete covariate with known $`\Pi`$ or $`\Pi`$ estimated from an audit, where you want analytical bias-corrected GLM/LM inference | [`vignette("mcglm", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/mcglm.md), [`vignette("cheatsheet", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/cheatsheet.md), [`vignette("validation", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/validation.md), [`vignette("sparse", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/sparse.md) |
 
 Variables subject to error are marked directly in the formula:
 `me(x, sd)` for continuous measurement error, `mc(z, Pi)` for discrete
@@ -64,27 +64,25 @@ y  <- rpois(n, exp(0.8 * z - 0.5 + 0.7 * x1))
 df <- data.frame(y = y, z = factor(z_hat), x1 = x1)
 
 fit_mcglm <- mcglm(y ~ mc(z, Pi) + x1, data = df, family = "poisson",
-                   method = c("naive", "cs", "cs_akn"))
-coef(fit_mcglm, method = "naive")
-#>       gamma (Intercept)          x1 
-#>   0.6201552  -0.4452069   0.7125682
-coef(fit_mcglm, method = "cs")
-#>       gamma (Intercept)          x1 
-#>   0.7792699  -0.5291241   0.7141844
-coef(fit_mcglm, method = "cs_akn")
-#>       gamma (Intercept)          x1 
-#>   0.7789926  -0.5294969   0.7161404
+                   method = c("naive", "sub", "il", "cs_akn"), pi_z = 0.4)
+gamma_hat <- sapply(fit_mcglm$coefficients, `[[`, "gamma")
+round(gamma_hat, 3)
+#>  naive cs_akn    sub     il 
+#>  0.620  0.779  0.779  0.789
 ```
 
-The naive $`\hat\gamma`$ is attenuated below the truth (0.8); both
-corrected scores recover it.
+The naive $`\hat\gamma`$ (0.620) is attenuated below the truth (0.8);
+the corrected estimates are 0.779, 0.779, 0.789. `sub` is the default
+corrected estimator; `il` uses the full response distribution; `cs_akn`
+needs only $`\Pi`$. When $`\Pi`$ is estimated from an audit, pass the
+audit itself (`validation = validation_sample(...)`) instead of a
+matrix.
 [`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md) is a
 Gaussian-fixed wrapper of
-[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md) for
-linear models. See
+[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md).
+See
 [`vignette("mcglm", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/mcglm.md)
-for the full theory, the BCA/BCM/one-step alternatives, and the
-multicategory case.
+for the theory and the other estimators.
 
 ## Utility functions
 
@@ -121,6 +119,13 @@ check.mc.matrix(list(Pi_valid))
   — SIMEX/MC-SIMEX in depth.
 - [`vignette("mcglm", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/mcglm.md)
   — bias-corrected GLM theory and methods.
+- [`vignette("validation", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/validation.md)
+  — specifying audit samples and estimating misclassification matrices
+  ([`validation_sample()`](https://ojalab.github.io/mismeasured/reference/validation_sample.md),
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)).
+- [`vignette("sparse", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/sparse.md)
+  — sparse audits: shrinkage, diagnostics, merging categories, bootstrap
+  and posterior variances.
 - `https://ojalab.github.io/mismeasured/` — pkgdown site with the full
   reference index.
 - Issues: `https://github.com/OJALAB/mismeasured/issues`.

@@ -23,7 +23,7 @@ the asymptotic variance of all three estimators in the drifting regime)."></head
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -82,8 +82,9 @@ the asymptotic variance of all three estimators in the drifting regime).</p>
 
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
-<dd><p>Estimation method; defaults to the last fitted one.
-One of <code>"naive"</code>, <code>"bca"</code>, <code>"bcm"</code>, <code>"cs"</code>, <code>"sub"</code>.</p></dd>
+<dd><p>One of <code>"naive"</code>, <code>"bca"</code>, <code>"bcm"</code>,
+<code>"cs"</code>, <code>"sub"</code>; defaults to the last of these that was
+fitted.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -119,10 +120,12 @@ bread \((\hat I + \hat M)^{-1}\) is not symmetric. To assemble by
 hand: <code>B %*% meat(fit, method = m) %*% t(B) / n</code> with
 <code>B = bread(fit, method = m)</code>, which reproduces
 <code>vcov(fit, method = m)</code> exactly for unweighted fits without
-<code>validation</code>. With estimated probabilities supplied through
-<code>validation</code>, <code>estfun()</code> still returns scores conditional on
-those probabilities; use <code>vcov(fit, method = "cs")</code> to include
-validation uncertainty and the internal-validation cross covariance.</p>
+<code>validation</code>. With probabilities estimated from <code>validation</code>,
+<code>estfun()</code> returns the <code>"naive"</code>, <code>"bca"</code>, <code>"bcm"</code>
+and <code>"cs"</code> scores conditional on the estimates, and is an error for
+<code>"sub"</code>, whose estimating equation then differs on internal
+validation rows; use <code>vcov(fit, method = )</code> for the stacked sandwich
+that includes the uncertainty of the estimated probabilities.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -134,7 +137,7 @@ validation uncertainty and the internal-validation cross covariance.</p>
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">

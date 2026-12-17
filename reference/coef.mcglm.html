@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -60,7 +60,8 @@
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
 <dd><p>Optional character: which estimator to extract
 (<code>"naive"</code>, <code>"bca"</code>, <code>"bcm"</code>, <code>"cs"</code>,
-<code>"cs_akn"</code>, <code>"sub"</code>, <code>"onestep"</code>). If <code>NULL</code>, returns the coefficients of the
+<code>"cs_akn"</code>, <code>"sub"</code>, <code>"ec"</code>, <code>"il"</code>,
+<code>"onestep"</code>). If <code>NULL</code>, returns the coefficients of the
 default method (the last one fit), consistently with
 <code><a href="vcov.mcglm.html">vcov.mcglm</a></code> and <code><a href="predict.mcglm.html">predict.mcglm</a></code> – and as
 required by downstream tools such as <code><a href="https://rdrr.io/pkg/lmtest/man/coeftest.html" class="external-link">lmtest::coeftest</a></code> and
@@ -78,7 +79,7 @@ of all fitted coefficient vectors (the pre-0.6.0 default).</p></dd>
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">

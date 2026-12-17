@@ -21,7 +21,9 @@ simex(
   extrapolation = c("quadratic", "linear", "loglinear"),
   jackknife = TRUE,
   weights = NULL,
-  seed = 42L
+  seed = 42L,
+  mc_variance = c("draws", "conditional"),
+  mc_draws = 50L
 )
 ```
 
@@ -80,6 +82,23 @@ simex(
 
   random seed (default: 42).
 
+- mc_variance:
+
+  For `mc(z, estimate)` terms whose matrix is an
+  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  result: `"draws"` (default) propagates the estimation uncertainty of
+  \\\Pi\\ by drawing the misclassification parameters from their
+  estimated sampling distribution, \\N(\hat\eta, \hat V\_\eta)\\ (draws
+  giving invalid matrices are rejected), rerunning SIMEX for each draw
+  with the same simulation seed, and combining by Rubin's rule, \\\bar
+  V + (1 + 1/M)\widehat{\mathrm{Var}}(\hat\theta^{(m)})\\;
+  `"conditional"` treats the estimate as known. Requires variance
+  estimates (`jackknife = TRUE` or the improved method).
+
+- mc_draws:
+
+  Number of draws \\M\\ for `mc_variance = "draws"`.
+
 ## Value
 
 An object of class `"simex"`.
@@ -107,12 +126,21 @@ The function auto-detects the error type from the formula:
   variable's effect is large \\--\\ for logistic or Poisson models with
   strong effects, consider
   [`mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
-  with `method = "cs"` or `"cs_akn"` as a consistent alternative. Its
-  variance treats the supplied misclassification matrix as fixed/known;
-  if `Pi` was estimated from validation or audit data, reported standard
-  errors are conditional on that plug-in matrix. With
-  `method = "standard"`, the original Kuechenhoff et al. (2006)
-  extrapolation-based approach is used.
+  with `method = "sub"`, `"il"` or `"cs_akn"` as a consistent
+  alternative. With `method = "standard"`, the original Kuechenhoff et
+  al. (2006) extrapolation-based approach is used. A matrix given as a
+  number is treated as known. When the matrix was estimated from an
+  audit, pass the
+  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  result, `mc(z, estimate)`: its categories must be the levels of `z`;
+  an estimate that used the main study's proxies must come from the same
+  rows; a matrix without valid fractional powers
+  ([`check.mc.matrix`](https://ojalab.github.io/mismeasured/reference/check.mc.matrix.md))
+  is replaced by the nearest valid one
+  ([`build.mc.matrix`](https://ojalab.github.io/mismeasured/reference/build.mc.matrix.md))
+  with a warning; the improved method uses the estimate's prevalence;
+  and `mc_variance = "draws"` adds the estimation uncertainty of the
+  matrix to the variance.
 
 ## References
 

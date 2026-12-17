@@ -9,7 +9,7 @@ as subject to misclassification."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -62,7 +62,11 @@ as subject to misclassification.</p>
 <dt id="arg-matrix">matrix<a class="anchor" aria-label="anchor" href="#arg-matrix"></a></dt>
 <dd><p>a K x K misclassification matrix where
 <code>matrix[j, l] = P(observed = j | true = l)</code>. Columns must sum to 1.
-Can be a bare name of an object in the calling environment.</p></dd>
+Can be a bare name of an object in the calling environment. It can also
+be an <code><a href="estimate_mc.html">estimate_mc</a></code> result: <code><a href="mcglm.html">mcglm</a></code> then uses
+the estimated probabilities with their uncertainty, and
+<code><a href="simex.html">simex</a></code> uses the estimated matrix and propagates its
+uncertainty (<code>mc_variance</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -102,7 +106,7 @@ prints the assumed category order for inspection.</p>
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">

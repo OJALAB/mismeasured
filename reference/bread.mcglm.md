@@ -3,9 +3,10 @@
 Returns the inverse of the (negated, averaged) Jacobian of the
 estimating functions in
 [`estfun.mcglm`](https://ojalab.github.io/mismeasured/reference/estfun.mcglm.md):
-\\(\hat I + \hat M)^{-1}\\ for `method = "cs"` and \\\hat I^{-1}\\ for
-`"naive"`, `"bca"`, `"bcm"`, each evaluated at that method's
-coefficients.
+\\(\hat I + \hat M)^{-1}\\ for `method = "cs"`, \\\\N^{-1}\sum_i
+\hat\xi_i\\ \partial\nu_i/\partial\psi^\top\\^{-1}\\ for `"sub"` (known
+probabilities only) and \\\hat I^{-1}\\ for `"naive"`, `"bca"`, `"bcm"`,
+each evaluated at that method's coefficients.
 
 ## Usage
 
@@ -22,7 +23,8 @@ bread(x, method = NULL, ...)
 
 - method:
 
-  Estimation method; defaults to the last fitted one.
+  As in
+  [`estfun.mcglm`](https://ojalab.github.io/mismeasured/reference/estfun.mcglm.md).
 
 - ...:
 

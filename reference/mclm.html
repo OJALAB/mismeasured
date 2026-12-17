@@ -15,7 +15,7 @@ carry the same meaning."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -60,14 +60,12 @@ carry the same meaning.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">mclm</span><span class="op">(</span></span>
 <span>  <span class="va">formula</span>,</span>
 <span>  data <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"bca"</span>, <span class="st">"bcm"</span>, <span class="st">"cs"</span><span class="op">)</span>,</span>
+<span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"bca"</span>, <span class="st">"bcm"</span>, <span class="st">"sub"</span><span class="op">)</span>,</span>
 <span>  p01 <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  p10 <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  pi_z <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  Pi <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  K <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  eta <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  w <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  iterate <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  jacobian <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"analytical"</span>, <span class="st">"numerical"</span><span class="op">)</span>,</span>
 <span>  fix_omega <span class="op">=</span> <span class="cn">FALSE</span>,</span>
@@ -76,9 +74,12 @@ carry the same meaning.</p>
 <span>  J <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  homoskedastic <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  optim_control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
-<span>  validation <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  z_hat <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  x <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  x <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  validation <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  misclass_formula <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  prevalence_formula <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  mc_control <span class="op">=</span> <span class="fu"><a href="control_mc.html">control_mc</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -102,38 +103,57 @@ integer-valued vector with levels coded as \(0, 1, \dots, K-1\).</p></dd>
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
 <dd><p>Character vector of estimators to fit. Any subset of
-<code>c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "onestep")</code>; the
-default is the four analytical estimators
-<code>c("naive", "bca", "bcm", "cs")</code>. The <code>"cs_akn"</code> entry
-selects the Akazawa–Kinukawa–Nakamura (1998) corrected-score
-construction (an alternative formulation of <code>"cs"</code> based on
-the unbiased-surrogate transform \(x = Q^{-1}(u - p_0)\)); it
-needs only \(\Pi\) (not \(\pi_z\)). The <code>"sub"</code> entry
-selects the subtraction-correction estimator of Yi et al. (2019),
-which subtracts \(E[S_i \mid \hat Z_i, x_i]\) rather than
-\(E[S_i \mid x_i]\), generally achieving lower variance than
-<code>"cs"</code> at the expense of requiring the prevalence model
-\(\Pr(Z \mid x)\). Both <code>"cs_akn"</code> and <code>"sub"</code> are
-unsupported for <code>family = "multinomial"</code>.</p></dd>
+<code>c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "ec", "il",
+"onestep")</code>; the
+default is <code>c("naive", "bca", "bcm", "sub")</code> (version 0.7.1 and
+earlier used <code>c("naive", "bca", "bcm", "cs")</code>). The <code>"sub"</code>
+entry selects
+the subtraction correction of Yi et al. (2019), which solves
+\(\sum_i \hat\xi_i\{Y_i - \nu(\hat Z_i, x_i; \psi)\} = 0\) with
+\(\nu(j, x; \psi) = \sum_\ell \Pr(Z = \ell \mid \hat Z = j)\,
+\mu(\gamma_\ell + \alpha^\top x)\); it needs \(\Pi\) and
+\(\pi_z\) (or \(p_{01}, p_{10}, \pi_z\)). <code>"ec"</code> and
+<code>"il"</code> select the expectation correction and the induced
+likelihood of Yi et al. (2019), which use the full response
+distribution (count response for poisson, 0/1 for binomial) and need
+the same inputs as <code>"sub"</code>. The <code>"cs_akn"</code> entry
+selects the corrected score of Akazawa, Kinukawa and Nakamura (1998),
+built on the unbiased surrogate \(x = Q^{-1}(u - p_0)\); it is a
+different estimator from <code>"cs"</code> (a corrected score in the sense
+of Nakamura, 1990, whereas <code>"cs"</code> subtracts the conditional
+expectation of the naive score given \(x\)). It needs only
+\(\Pi\) (not \(\pi_z\)) and is unsupported for
+<code>family = "multinomial"</code>. It is the corrected score of Yi et
+al. (2019, eq. 17) and, unlike <code>"cs"</code>, <code>"sub"</code>,
+<code>"ec"</code> and <code>"il"</code>, does not assume that \(Z\) is
+independent of \(x\); the price is a larger variance. A nearly
+singular \(Q\) is flagged according to <code>mc_control</code>
+(<code>kappa_max</code> for \(K &gt; 2\), <code>sigma_min</code> for
+\(|1 - p_{01} - p_{10}|\) when \(K = 2\)).</p></dd>
 
 
 <dt id="arg-p-">p01<a class="anchor" aria-label="anchor" href="#arg-p-"></a></dt>
 <dd><p>False-positive rate \(p_{01} = \Pr(\hat Z = 1 \mid Z = 0)\)
-(<code>K = 2</code> only). Auto-extracted from <code>Pi</code> when supplied.</p></dd>
+(<code>K = 2</code> only): one value, or one per observation (see
+<em>Covariate-dependent misclassification</em>). Auto-extracted from
+<code>Pi</code> when supplied.</p></dd>
 
 
 <dt id="arg-p-">p10<a class="anchor" aria-label="anchor" href="#arg-p-"></a></dt>
 <dd><p>False-negative rate \(p_{10} = \Pr(\hat Z = 0 \mid Z = 1)\)
-(<code>K = 2</code> only). Auto-extracted from <code>Pi</code> when supplied.</p></dd>
+(<code>K = 2</code> only): one value, or one per observation.
+Auto-extracted from <code>Pi</code> when supplied.</p></dd>
 
 
 <dt id="arg-pi-z">pi_z<a class="anchor" aria-label="anchor" href="#arg-pi-z"></a></dt>
 <dd><p>Latent prevalence: a scalar
-\(\pi = \Pr(Z = 1)\) (<code>K = 2</code>) or a \(K\)-vector
+\(\pi = \Pr(Z = 1)\) or one value \(\Pr(Z_i = 1 \mid x_i)\) per
+observation (<code>K = 2</code>), or a \(K\)-vector
 \((\pi_0, \dots, \pi_{K-1})\) of class probabilities. If
 <code>NULL</code>, <code>pi_z</code> is estimated from <code>z_hat</code> and
-<code>Pi</code> via \(\hat\pi = \Pi^{-1} \hat\pi_{\text{obs}}\)
-(clamped to \([0.01, 0.99]\)).</p></dd>
+<code>Pi</code> by maximum likelihood (EM; equal to
+\(\Pi^{-1} \hat\pi_{\text{obs}}\) when that is a valid probability
+vector, the boundary estimate with a warning otherwise).</p></dd>
 
 
 <dt id="arg-pi">Pi<a class="anchor" aria-label="anchor" href="#arg-pi"></a></dt>
@@ -146,20 +166,6 @@ when using the formula interface.</p></dd>
 <dt id="arg-k">K<a class="anchor" aria-label="anchor" href="#arg-k"></a></dt>
 <dd><p>Number of latent categories. Auto-detected from <code>Pi</code>
 or, failing that, from the levels of <code>z_hat</code>.</p></dd>
-
-
-<dt id="arg-eta">eta<a class="anchor" aria-label="anchor" href="#arg-eta"></a></dt>
-<dd><p>Optional regressed misclassification/prevalence parameters
-\(\hat\eta = (\hat\eta_\rho^\top, \hat\eta_{01}^\top, \hat\eta_{10}^\top)^\top\)
-for binary misclassification. Either a named list with components
-<code>rho</code>, <code>p01</code>, <code>p10</code> (each a coefficient vector or fitted
-<code>glm</code> object), or a numeric vector of length \(3 \times \text{ncol}(w)\).</p></dd>
-
-
-<dt id="arg-w">w<a class="anchor" aria-label="anchor" href="#arg-w"></a></dt>
-<dd><p>Optional covariate matrix (or one-sided formula) for the
-misclassification and prevalence models \(\expit(w^\top \eta)\).
-Defaults to the regression covariates \(x\).</p></dd>
 
 
 <dt id="arg-iterate">iterate<a class="anchor" aria-label="anchor" href="#arg-iterate"></a></dt>
@@ -216,34 +222,6 @@ pooled nonbaseline variance.</p></dd>
 <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb</a></code> for the one-step estimator.</p></dd>
 
 
-<dt id="arg-validation">validation<a class="anchor" aria-label="anchor" href="#arg-validation"></a></dt>
-<dd><p>Optional list describing the sample used to estimate the
-probabilities (or regressed parameters \(\eta\)) for
-<code>method = "cs"</code>, <code>"cs_akn"</code>, or <code>"sub"</code>. For independent external
-validation use <code>list(z = true_codes, z_hat = proxy_codes)</code>. For an
-internal simple random subsample use
-<code>list(z = true_codes, index = regression_row_numbers)</code>; proxy codes
-are taken from those rows, which remain in the regression. Codes must be
-numeric integers in <code>0, ..., K-1</code>, in the model's category order.
-When supplying constant <code>pi_z</code> and <code>Pi</code> (or binary
-<code>p01/p10/pi_z</code>) alongside <code>validation</code>, they must match the
-empirical proportions in the validation sample; in this mode
-<code>validation</code> adjusts only the covariance, adding validation
-uncertainty and, for internal validation, the overlap covariance. When
-probabilities are omitted (or <code>w</code> is given), logistic models for
-\(\eta\) are estimated on the validation sample. If any block of the
-validation Hessian \(H_\eta\) (<code>rho</code>, <code>p01</code>, or <code>p10</code>)
-is singular or near-singular—for example under exact classification
-(\(p_{01} = 0\) or \(p_{10} = 0\)), separation, or a rank-deficient
-validation design—that block automatically falls back with a warning to
-the standard sample proportion estimator with its exact scalar influence
-function (recorded in <code>object$validation$block_type</code>). Requires unweighted
-observations (or all weights equal to one) and every true category
-present in validation. With <code>NULL</code>, the variance conditional on the
-supplied probabilities is used, including when <code>pi_z</code> is inferred
-from proxy frequencies.</p></dd>
-
-
 <dt id="arg-z-hat">z_hat<a class="anchor" aria-label="anchor" href="#arg-z-hat"></a></dt>
 <dd><p>Integer vector of observed proxy values
 \(\hat Z_i \in \{0, \dots, K-1\}\) (matrix interface only).</p></dd>
@@ -253,6 +231,117 @@ from proxy frequencies.</p></dd>
 <dd><p>Covariate matrix \([x_1, \dots, x_n]^\top\) of dimension
 \(n \times r\); should include an intercept column when one is
 desired (matrix interface only).</p></dd>
+
+
+<dt id="arg-validation">validation<a class="anchor" aria-label="anchor" href="#arg-validation"></a></dt>
+<dd><p>Optional validation (audit) sample in which the true
+category is observed next to the proxy: a
+<code><a href="validation_sample.html">validation_sample</a></code> (with optional design weights, strata
+and Hajek/Horvitz–Thompson estimator), an <code><a href="estimate_mc.html">estimate_mc</a></code>
+result, or the list forms <code>list(z = true_codes, z_hat =
+proxy_codes)</code> (external) and <code>list(z = true_codes, index =
+regression_row_numbers)</code> (internal; proxies taken from those rows).
+Equivalently, pass an <code><a href="estimate_mc.html">estimate_mc()</a></code> result inside the formula
+as <code>mc(z, estimate)</code>. Categories are matched to the levels of the
+<code><a href="mc.html">mc()</a></code> variable <em>by label</em> (factor, character, or numbers
+compared as labels; integer codes <code>0, ..., K-1</code> for an
+integer-coded proxy), and every true category must occur. Its effect
+depends on the method:</p><dl><dt><code>"sub"</code></dt>
+<dd><p>\(\Pi\) and \(\pi_z\) are <em>estimated</em>
+    (see <code><a href="estimate_mc.html">estimate_mc</a></code> and <code>mc_control</code>); supplying
+    <code>Pi</code> (also inside <code><a href="mc.html">mc()</a></code>), <code>p01</code>, <code>p10</code>,
+    or <code>pi_z</code> is then an error. With
+    internal validation the validated rows enter the estimating
+    equation through their true category (see
+    <code><a href="control_mc.html">control_mc</a>(beta_equation = )</code>). The reported
+    covariance is the stacked sandwich for the regression and
+    misclassification parameters (or conditional on the latter with
+    <code>control_mc(variance = "conditional")</code>); the estimates are in
+    <code>$nuisance</code> and <code>$mc_estimate</code>.</p></dd>
+
+  <dt><code>"ec"</code></dt>
+<dd><p>as <code>"sub"</code>: the estimated probabilities are
+    plugged into the expectation-corrected score and the stacked
+    sandwich propagates their uncertainty.</p></dd>
+
+  <dt><code>"il"</code></dt>
+<dd><p>the misclassification probabilities are
+    estimated <em>jointly</em> with \(\psi\) by maximising the
+    likelihood of the main study and the validation sample, so the
+    main study also informs \(\Pi\) and \(\pi\); the
+    <code><a href="estimate_mc.html">estimate_mc()</a></code> result only provides starting values.
+    Internal validation rows contribute their complete-data
+    likelihood; selection into an internal audit may depend on the
+    observed \((Y, \hat Z, x)\) and design weights are not needed.
+    External validation units contribute
+    \(\log \Pi_{\hat z z}\) and, with
+    <code>prevalence = "validation"</code>, \(\log \pi_z\) (design
+    weights, normalised to sum to \(n_V\), give a
+    pseudo-likelihood). The estimates are in <code>$nuisance$il</code>.</p></dd>
+
+  <dt>misclassification and prevalence models</dt>
+<dd><p>with
+    <code>misclass_formula</code> or <code>prevalence_formula</code>, the methods
+    use the per-row probabilities of the fitted models (see
+    <em>Covariate-dependent misclassification</em>), e.g. <code>"sub"</code>,
+    <code>"ec"</code> and <code>"il"</code> use
+    \(\Pr(Z = \ell \mid \hat Z_i, x_i) \propto
+    \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)\, \pi_\ell(x_i)\). The
+    coefficients are part of the stacked sandwich (<code>"il"</code>: of
+    the joint likelihood). The models' variables come from
+    <code>data</code> (formula interface) and, for an external audit, from
+    <code>validation_sample(data = )</code>.</p></dd>
+
+  <dt><code>"cs_akn"</code></dt>
+<dd><p>\(\Pi\) is estimated from the validation
+    sample and plugged into the unbiased surrogate; the stacked
+    sandwich propagates its uncertainty. The prevalence is not used,
+    so neither its source nor a dependence of \(Z\) on \(x\)
+    matters; the design of the audit does (a \(\hat Z\)-stratified
+    audit must be declared, otherwise \(\hat\Pi\) is biased).</p></dd>
+
+  <dt><code>"cs"</code>, <code>"bca"</code>, <code>"bcm"</code>, <code>"onestep"</code></dt>
+<dd><p>use
+    the estimated probabilities as plug-ins (their point estimates do
+    not use the audit's true categories; <code>"onestep"</code> needs
+    <code>fix_omega = TRUE</code>). Their covariance adds the uncertainty of
+    the estimated probabilities through the stacked estimating
+    functions, for any audit design: <code>"cs"</code> and <code>"onestep"</code>
+    as Z-estimators, <code>"bca"</code> and <code>"bcm"</code> through their
+    estimating equations stacked with the naive score. Probabilities
+    supplied together with the audit must equal its estimates.</p></dd>
+
+
+</dl><p>With <code>NULL</code>, all methods condition on the supplied
+probabilities, including when <code>pi_z</code> is inferred from proxy
+frequencies.</p></dd>
+
+
+<dt id="arg-misclass-formula">misclass_formula<a class="anchor" aria-label="anchor" href="#arg-misclass-formula"></a></dt>
+<dd><p>Optional one-sided formula, e.g. <code>~ x1 +
+region</code>, for misclassification probabilities that depend on
+covariates, estimated from <code>validation</code> (K = 2; see
+<em>Covariate-dependent misclassification</em>). <code>NULL</code> (default)
+estimates one misclassification matrix.</p></dd>
+
+
+<dt id="arg-prevalence-formula">prevalence_formula<a class="anchor" aria-label="anchor" href="#arg-prevalence-formula"></a></dt>
+<dd><p>Optional one-sided formula for a prevalence
+\(\Pr(Z = \ell \mid x)\) that depends on covariates, estimated from
+<code>validation</code> (with <code>control_mc(prevalence = "validation")</code>,
+design-weighted) or from the main study's proxies
+(<code>prevalence = "em"</code>); <code>"il"</code> estimates it jointly.
+<code>NULL</code> (default) estimates one prevalence vector.</p></dd>
+
+
+<dt id="arg-mc-control">mc_control<a class="anchor" aria-label="anchor" href="#arg-mc-control"></a></dt>
+<dd><p>A <code><a href="control_mc.html">control_mc</a></code> object: how the
+misclassification probabilities are estimated from <code>validation</code>
+(prevalence source, diagnostics) and how their estimation enters the
+fit (<code>variance</code>, <code>beta_equation</code>). When <code>validation</code>
+is already an <code><a href="estimate_mc.html">estimate_mc()</a></code> result, its own estimation settings
+are kept and only <code>variance</code>, <code>beta_equation</code> and
+<code>covariate_check</code> are taken from here.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -289,6 +378,20 @@ desired (matrix interface only).</p></dd>
 <dd><p>The matched call and the formula
       (<code>NULL</code> if the matrix interface was used).</p></dd>
 
+    <dt>covariate_tests</dt>
+<dd><p>With an internal validation sample, the
+      covariate checks: a data frame with one row per check
+      (<code>check</code> <code>"prevalence"</code>: true category on \(x\);
+      <code>"misclassification"</code>: proxy on \(x\) within each true
+      class, <code>part</code> <code>"p01"</code>, <code>"p10"</code> or
+      <code>"z = &lt;level&gt;"</code>, and <code>"all"</code> for the combined test),
+      with <code>statistic</code>, <code>df</code>, <code>p.value</code>, <code>n</code>
+      (validation units, frequency weights counted) and a
+      <code>note</code> when a check could not be run. Checks run without
+      design weights (an audit stratified on \(\hat Z\) keeps the
+      misclassification test valid) and are skipped when the audit has
+      user-supplied design weights.</p></dd>
+
 
 </dl><p>See <code><a href="summary.mcglm.html">summary.mcglm</a></code>, <code><a href="vcov.mcglm.html">vcov.mcglm</a></code>,
   <code><a href="confint.mcglm.html">confint.mcglm</a></code>, <code><a href="predict.mcglm.html">predict.mcglm</a></code>, and
@@ -321,7 +424,7 @@ desired (matrix interface only).</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span> mclm(formula = y ~ mc(z, Pi) + x1, data = df)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Family: gaussian  |  n = 1000, K = 2, p = 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Methods: naive, bca, bcm, cs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Methods: naive, bca, bcm, sub</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> z categories (Pi assumed in this order): 0 (baseline), 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> --- NAIVE ---</span>
@@ -348,11 +451,11 @@ desired (matrix interface only).</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> --- CS ---</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> --- SUB ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             Estimate Std. Error z value Pr(&gt;|z|)    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.78706    0.04516   17.43   &lt;2e-16 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.49436    0.02407  -20.54   &lt;2e-16 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.69897    0.01786   39.13   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.78699    0.04501   17.48   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.49432    0.02403  -20.57   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.69747    0.01758   39.66   &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -360,10 +463,10 @@ desired (matrix interface only).</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span> AIC (naive): 1639</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Bias correction (difference from naive):</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>              bca        bcm        cs       </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> gamma         0.131998   0.167752   0.167752</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept)  -0.041921  -0.053276  -0.053276</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x1            0.001178   0.001498   0.001498</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>              bca        bcm        sub      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> gamma         0.131998   0.167752   0.167683</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept)  -0.041921  -0.053276  -0.053230</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x1            0.001178   0.001498   0.000000</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>
@@ -372,7 +475,7 @@ desired (matrix interface only).</p></dd>
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">

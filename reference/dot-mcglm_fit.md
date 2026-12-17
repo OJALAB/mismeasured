@@ -10,7 +10,7 @@ Core mcglm fitting (internal, called by mcglm after dispatch)
   z_hat,
   x,
   family = "poisson",
-  method = c("naive", "bca", "bcm", "cs"),
+  method = c("naive", "bca", "bcm", "sub"),
   p01 = NULL,
   p10 = NULL,
   pi_z = NULL,
@@ -18,8 +18,6 @@ Core mcglm fitting (internal, called by mcglm after dispatch)
   K = NULL,
   c1 = NULL,
   c2 = NULL,
-  eta = NULL,
-  w = NULL,
   iterate = FALSE,
   jacobian = c("analytical", "numerical"),
   fix_omega = FALSE,
@@ -30,6 +28,8 @@ Core mcglm fitting (internal, called by mcglm after dispatch)
   optim_control = list(),
   z_levels = NULL,
   x_names = NULL,
-  validation = NULL
+  validation = NULL,
+  mc_control = control_mc(),
+  check_labels = list(z = "z_hat", covariates = NULL)
 )
 ```

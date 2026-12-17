@@ -13,14 +13,12 @@ misclassification-corrected linear-regression interface analogous to
 mclm(
   formula,
   data = NULL,
-  method = c("naive", "bca", "bcm", "cs"),
+  method = c("naive", "bca", "bcm", "sub"),
   p01 = NULL,
   p10 = NULL,
   pi_z = NULL,
   Pi = NULL,
   K = NULL,
-  eta = NULL,
-  w = NULL,
   iterate = FALSE,
   jacobian = c("analytical", "numerical"),
   fix_omega = FALSE,
@@ -29,9 +27,12 @@ mclm(
   J = NULL,
   homoskedastic = TRUE,
   optim_control = list(),
-  validation = NULL,
   z_hat = NULL,
-  x = NULL
+  x = NULL,
+  validation = NULL,
+  misclass_formula = NULL,
+  prevalence_formula = NULL,
+  mc_control = control_mc()
 )
 ```
 
@@ -55,35 +56,49 @@ mclm(
 - method:
 
   Character vector of estimators to fit. Any subset of
-  `c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "onestep")`; the
-  default is the four analytical estimators
-  `c("naive", "bca", "bcm", "cs")`. The `"cs_akn"` entry selects the
-  Akazawa–Kinukawa–Nakamura (1998) corrected-score construction (an
-  alternative formulation of `"cs"` based on the unbiased-surrogate
-  transform \\x = Q^{-1}(u - p_0)\\); it needs only \\\Pi\\ (not
-  \\\pi_z\\). The `"sub"` entry selects the subtraction-correction
-  estimator of Yi et al. (2019), which subtracts \\E\[S_i \mid \hat Z_i,
-  x_i\]\\ rather than \\E\[S_i \mid x_i\]\\, generally achieving lower
-  variance than `"cs"` at the expense of requiring the prevalence model
-  \\\Pr(Z \mid x)\\. Both `"cs_akn"` and `"sub"` are unsupported for
-  `family = "multinomial"`.
+  `c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "ec", "il", "onestep")`;
+  the default is `c("naive", "bca", "bcm", "sub")` (version 0.7.1 and
+  earlier used `c("naive", "bca", "bcm", "cs")`). The `"sub"` entry
+  selects the subtraction correction of Yi et al. (2019), which solves
+  \\\sum_i \hat\xi_i\\Y_i - \nu(\hat Z_i, x_i; \psi)\\ = 0\\ with
+  \\\nu(j, x; \psi) = \sum\_\ell \Pr(Z = \ell \mid \hat Z = j)\\
+  \mu(\gamma\_\ell + \alpha^\top x)\\; it needs \\\Pi\\ and \\\pi_z\\
+  (or \\p\_{01}, p\_{10}, \pi_z\\). `"ec"` and `"il"` select the
+  expectation correction and the induced likelihood of Yi et al. (2019),
+  which use the full response distribution (count response for poisson,
+  0/1 for binomial) and need the same inputs as `"sub"`. The `"cs_akn"`
+  entry selects the corrected score of Akazawa, Kinukawa and Nakamura
+  (1998), built on the unbiased surrogate \\x = Q^{-1}(u - p_0)\\; it is
+  a different estimator from `"cs"` (a corrected score in the sense of
+  Nakamura, 1990, whereas `"cs"` subtracts the conditional expectation
+  of the naive score given \\x\\). It needs only \\\Pi\\ (not \\\pi_z\\)
+  and is unsupported for `family = "multinomial"`. It is the corrected
+  score of Yi et al. (2019, eq. 17) and, unlike `"cs"`, `"sub"`, `"ec"`
+  and `"il"`, does not assume that \\Z\\ is independent of \\x\\; the
+  price is a larger variance. A nearly singular \\Q\\ is flagged
+  according to `mc_control` (`kappa_max` for \\K \> 2\\, `sigma_min` for
+  \\\|1 - p\_{01} - p\_{10}\|\\ when \\K = 2\\).
 
 - p01:
 
   False-positive rate \\p\_{01} = \Pr(\hat Z = 1 \mid Z = 0)\\ (`K = 2`
-  only). Auto-extracted from `Pi` when supplied.
+  only): one value, or one per observation (see *Covariate-dependent
+  misclassification*). Auto-extracted from `Pi` when supplied.
 
 - p10:
 
   False-negative rate \\p\_{10} = \Pr(\hat Z = 0 \mid Z = 1)\\ (`K = 2`
-  only). Auto-extracted from `Pi` when supplied.
+  only): one value, or one per observation. Auto-extracted from `Pi`
+  when supplied.
 
 - pi_z:
 
-  Latent prevalence: a scalar \\\pi = \Pr(Z = 1)\\ (`K = 2`) or a
-  \\K\\-vector \\(\pi_0, \dots, \pi\_{K-1})\\ of class probabilities. If
-  `NULL`, `pi_z` is estimated from `z_hat` and `Pi` via \\\hat\pi =
-  \Pi^{-1} \hat\pi\_{\text{obs}}\\ (clamped to \\\[0.01, 0.99\]\\).
+  Latent prevalence: a scalar \\\pi = \Pr(Z = 1)\\ or one value
+  \\\Pr(Z_i = 1 \mid x_i)\\ per observation (`K = 2`), or a \\K\\-vector
+  \\(\pi_0, \dots, \pi\_{K-1})\\ of class probabilities. If `NULL`,
+  `pi_z` is estimated from `z_hat` and `Pi` by maximum likelihood (EM;
+  equal to \\\Pi^{-1} \hat\pi\_{\text{obs}}\\ when that is a valid
+  probability vector, the boundary estimate with a warning otherwise).
 
 - Pi:
 
@@ -97,21 +112,6 @@ mclm(
 
   Number of latent categories. Auto-detected from `Pi` or, failing that,
   from the levels of `z_hat`.
-
-- eta:
-
-  Optional regressed misclassification/prevalence parameters \\\hat\eta
-  = (\hat\eta\_\rho^\top, \hat\eta\_{01}^\top,
-  \hat\eta\_{10}^\top)^\top\\ for binary misclassification. Either a
-  named list with components `rho`, `p01`, `p10` (each a coefficient
-  vector or fitted `glm` object), or a numeric vector of length \\3
-  \times \text{ncol}(w)\\.
-
-- w:
-
-  Optional covariate matrix (or one-sided formula) for the
-  misclassification and prevalence models \\\expit(w^\top \eta)\\.
-  Defaults to the regression covariates \\x\\.
 
 - iterate:
 
@@ -165,34 +165,6 @@ mclm(
   [`nlminb`](https://rdrr.io/r/stats/nlminb.html) for the one-step
   estimator.
 
-- validation:
-
-  Optional list describing the sample used to estimate the probabilities
-  (or regressed parameters \\\eta\\) for `method = "cs"`, `"cs_akn"`, or
-  `"sub"`. For independent external validation use
-  `list(z = true_codes, z_hat = proxy_codes)`. For an internal simple
-  random subsample use
-  `list(z = true_codes, index = regression_row_numbers)`; proxy codes
-  are taken from those rows, which remain in the regression. Codes must
-  be numeric integers in `0, ..., K-1`, in the model's category order.
-  When supplying constant `pi_z` and `Pi` (or binary `p01/p10/pi_z`)
-  alongside `validation`, they must match the empirical proportions in
-  the validation sample; in this mode `validation` adjusts only the
-  covariance, adding validation uncertainty and, for internal
-  validation, the overlap covariance. When probabilities are omitted (or
-  `w` is given), logistic models for \\\eta\\ are estimated on the
-  validation sample. If any block of the validation Hessian \\H\_\eta\\
-  (`rho`, `p01`, or `p10`) is singular or near-singular—for example
-  under exact classification (\\p\_{01} = 0\\ or \\p\_{10} = 0\\),
-  separation, or a rank-deficient validation design—that block
-  automatically falls back with a warning to the standard sample
-  proportion estimator with its exact scalar influence function
-  (recorded in `object$validation$block_type`). Requires unweighted
-  observations (or all weights equal to one) and every true category
-  present in validation. With `NULL`, the variance conditional on the
-  supplied probabilities is used, including when `pi_z` is inferred from
-  proxy frequencies.
-
 - z_hat:
 
   Integer vector of observed proxy values \\\hat Z_i \in \\0, \dots,
@@ -203,6 +175,125 @@ mclm(
   Covariate matrix \\\[x_1, \dots, x_n\]^\top\\ of dimension \\n \times
   r\\; should include an intercept column when one is desired (matrix
   interface only).
+
+- validation:
+
+  Optional validation (audit) sample in which the true category is
+  observed next to the proxy: a
+  [`validation_sample`](https://ojalab.github.io/mismeasured/reference/validation_sample.md)
+  (with optional design weights, strata and Hajek/Horvitz–Thompson
+  estimator), an
+  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  result, or the list forms `list(z = true_codes, z_hat = proxy_codes)`
+  (external) and `list(z = true_codes, index = regression_row_numbers)`
+  (internal; proxies taken from those rows). Equivalently, pass an
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  result inside the formula as `mc(z, estimate)`. Categories are matched
+  to the levels of the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)
+  variable *by label* (factor, character, or numbers compared as labels;
+  integer codes `0, ..., K-1` for an integer-coded proxy), and every
+  true category must occur. Its effect depends on the method:
+
+  `"sub"`
+
+  :   \\\Pi\\ and \\\pi_z\\ are *estimated* (see
+      [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+      and `mc_control`); supplying `Pi` (also inside
+      [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)),
+      `p01`, `p10`, or `pi_z` is then an error. With internal validation
+      the validated rows enter the estimating equation through their
+      true category (see
+      [`control_mc`](https://ojalab.github.io/mismeasured/reference/control_mc.md)`(beta_equation = )`).
+      The reported covariance is the stacked sandwich for the regression
+      and misclassification parameters (or conditional on the latter
+      with `control_mc(variance = "conditional")`); the estimates are in
+      `$nuisance` and `$mc_estimate`.
+
+  `"ec"`
+
+  :   as `"sub"`: the estimated probabilities are plugged into the
+      expectation-corrected score and the stacked sandwich propagates
+      their uncertainty.
+
+  `"il"`
+
+  :   the misclassification probabilities are estimated *jointly* with
+      \\\psi\\ by maximising the likelihood of the main study and the
+      validation sample, so the main study also informs \\\Pi\\ and
+      \\\pi\\; the
+      [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+      result only provides starting values. Internal validation rows
+      contribute their complete-data likelihood; selection into an
+      internal audit may depend on the observed \\(Y, \hat Z, x)\\ and
+      design weights are not needed. External validation units
+      contribute \\\log \Pi\_{\hat z z}\\ and, with
+      `prevalence = "validation"`, \\\log \pi_z\\ (design weights,
+      normalised to sum to \\n_V\\, give a pseudo-likelihood). The
+      estimates are in `$nuisance$il`.
+
+  misclassification and prevalence models
+
+  :   with `misclass_formula` or `prevalence_formula`, the methods use
+      the per-row probabilities of the fitted models (see
+      *Covariate-dependent misclassification*), e.g. `"sub"`, `"ec"` and
+      `"il"` use \\\Pr(Z = \ell \mid \hat Z_i, x_i) \propto \Pr(\hat Z =
+      \hat z_i \mid Z = \ell, x_i)\\ \pi\_\ell(x_i)\\. The coefficients
+      are part of the stacked sandwich (`"il"`: of the joint
+      likelihood). The models' variables come from `data` (formula
+      interface) and, for an external audit, from
+      `validation_sample(data = )`.
+
+  `"cs_akn"`
+
+  :   \\\Pi\\ is estimated from the validation sample and plugged into
+      the unbiased surrogate; the stacked sandwich propagates its
+      uncertainty. The prevalence is not used, so neither its source nor
+      a dependence of \\Z\\ on \\x\\ matters; the design of the audit
+      does (a \\\hat Z\\-stratified audit must be declared, otherwise
+      \\\hat\Pi\\ is biased).
+
+  `"cs"`, `"bca"`, `"bcm"`, `"onestep"`
+
+  :   use the estimated probabilities as plug-ins (their point estimates
+      do not use the audit's true categories; `"onestep"` needs
+      `fix_omega = TRUE`). Their covariance adds the uncertainty of the
+      estimated probabilities through the stacked estimating functions,
+      for any audit design: `"cs"` and `"onestep"` as Z-estimators,
+      `"bca"` and `"bcm"` through their estimating equations stacked
+      with the naive score. Probabilities supplied together with the
+      audit must equal its estimates.
+
+  With `NULL`, all methods condition on the supplied probabilities,
+  including when `pi_z` is inferred from proxy frequencies.
+
+- misclass_formula:
+
+  Optional one-sided formula, e.g. `~ x1 + region`, for
+  misclassification probabilities that depend on covariates, estimated
+  from `validation` (K = 2; see *Covariate-dependent
+  misclassification*). `NULL` (default) estimates one misclassification
+  matrix.
+
+- prevalence_formula:
+
+  Optional one-sided formula for a prevalence \\\Pr(Z = \ell \mid x)\\
+  that depends on covariates, estimated from `validation` (with
+  `control_mc(prevalence = "validation")`, design-weighted) or from the
+  main study's proxies (`prevalence = "em"`); `"il"` estimates it
+  jointly. `NULL` (default) estimates one prevalence vector.
+
+- mc_control:
+
+  A
+  [`control_mc`](https://ojalab.github.io/mismeasured/reference/control_mc.md)
+  object: how the misclassification probabilities are estimated from
+  `validation` (prevalence source, diagnostics) and how their estimation
+  enters the fit (`variance`, `beta_equation`). When `validation` is
+  already an
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  result, its own estimation settings are kept and only `variance`,
+  `beta_equation` and `covariate_check` are taken from here.
 
 ## Value
 
@@ -244,6 +335,18 @@ An object of class `"mcglm"` with components:
   The matched call and the formula (`NULL` if the matrix interface was
   used).
 
+- covariate_tests:
+
+  With an internal validation sample, the covariate checks: a data frame
+  with one row per check (`check` `"prevalence"`: true category on
+  \\x\\; `"misclassification"`: proxy on \\x\\ within each true class,
+  `part` `"p01"`, `"p10"` or `"z = <level>"`, and `"all"` for the
+  combined test), with `statistic`, `df`, `p.value`, `n` (validation
+  units, frequency weights counted) and a `note` when a check could not
+  be run. Checks run without design weights (an audit stratified on
+  \\\hat Z\\ keeps the misclassification test valid) and are skipped
+  when the audit has user-supplied design weights.
+
 See
 [`summary.mcglm`](https://ojalab.github.io/mismeasured/reference/summary.mcglm.md),
 [`vcov.mcglm`](https://ojalab.github.io/mismeasured/reference/vcov.mcglm.md),
@@ -281,7 +384,7 @@ summary(fit)
 #> mclm(formula = y ~ mc(z, Pi) + x1, data = df)
 #> 
 #> Family: gaussian  |  n = 1000, K = 2, p = 3
-#> Methods: naive, bca, bcm, cs
+#> Methods: naive, bca, bcm, sub
 #> z categories (Pi assumed in this order): 0 (baseline), 1
 #> 
 #> --- NAIVE ---
@@ -308,11 +411,11 @@ summary(fit)
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
-#> --- CS ---
+#> --- SUB ---
 #>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.78706    0.04516   17.43   <2e-16 ***
-#> (Intercept) -0.49436    0.02407  -20.54   <2e-16 ***
-#> x1           0.69897    0.01786   39.13   <2e-16 ***
+#> gamma        0.78699    0.04501   17.48   <2e-16 ***
+#> (Intercept) -0.49432    0.02403  -20.57   <2e-16 ***
+#> x1           0.69747    0.01758   39.66   <2e-16 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
@@ -320,8 +423,8 @@ summary(fit)
 #> AIC (naive): 1639
 #> 
 #> Bias correction (difference from naive):
-#>              bca        bcm        cs       
-#> gamma         0.131998   0.167752   0.167752
-#> (Intercept)  -0.041921  -0.053276  -0.053276
-#> x1            0.001178   0.001498   0.001498
+#>              bca        bcm        sub      
+#> gamma         0.131998   0.167752   0.167683
+#> (Intercept)  -0.041921  -0.053276  -0.053230
+#> x1            0.001178   0.001498   0.000000
 ```

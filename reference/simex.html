@@ -15,7 +15,7 @@ me (continuous measurement error) or mc
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -67,7 +67,9 @@ Error-prone variables are specified directly in the formula using
 <span>  extrapolation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"quadratic"</span>, <span class="st">"linear"</span>, <span class="st">"loglinear"</span><span class="op">)</span>,</span>
 <span>  jackknife <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  seed <span class="op">=</span> <span class="fl">42L</span></span>
+<span>  seed <span class="op">=</span> <span class="fl">42L</span>,</span>
+<span>  mc_variance <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"draws"</span>, <span class="st">"conditional"</span><span class="op">)</span>,</span>
+<span>  mc_draws <span class="op">=</span> <span class="fl">50L</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -121,6 +123,24 @@ Ignored for <code><a href="me.html">me()</a></code> terms. See Details.</p></dd>
 <dt id="arg-seed">seed<a class="anchor" aria-label="anchor" href="#arg-seed"></a></dt>
 <dd><p>random seed (default: 42).</p></dd>
 
+
+<dt id="arg-mc-variance">mc_variance<a class="anchor" aria-label="anchor" href="#arg-mc-variance"></a></dt>
+<dd><p>For <code>mc(z, estimate)</code> terms whose matrix is an
+<code><a href="estimate_mc.html">estimate_mc</a></code> result: <code>"draws"</code> (default) propagates
+the estimation uncertainty of \(\Pi\) by drawing the
+misclassification parameters from their estimated sampling
+distribution, \(N(\hat\eta, \hat V_\eta)\) (draws giving invalid
+matrices are rejected), rerunning SIMEX for each draw with the same
+simulation seed, and combining by Rubin's rule,
+\(\bar V + (1 + 1/M)\widehat{\mathrm{Var}}(\hat\theta^{(m)})\);
+<code>"conditional"</code> treats the estimate as known. Requires variance
+estimates (<code>jackknife = TRUE</code> or the improved method).</p></dd>
+
+
+<dt id="arg-mc-draws">mc_draws<a class="anchor" aria-label="anchor" href="#arg-mc-draws"></a></dt>
+<dd><p>Number of draws \(M\) for <code>mc_variance =
+"draws"</code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -142,11 +162,19 @@ Ignored for <code><a href="me.html">me()</a></code> terms. See Details.</p></dd>
     it is a first-order approximation that can be visibly biased when the
     misclassified variable's effect is large \(--\) for logistic or
     Poisson models with strong effects, consider <code><a href="mcglm.html">mcglm</a></code> with
-    <code>method = "cs"</code> or <code>"cs_akn"</code> as a consistent alternative. Its variance treats the supplied
-    misclassification matrix as fixed/known; if <code>Pi</code> was estimated from
-    validation or audit data, reported standard errors are conditional on
-    that plug-in matrix. With <code>method = "standard"</code>, the original
-    Kuechenhoff et al. (2006) extrapolation-based approach is used.</p></li>
+    <code>method = "sub"</code>, <code>"il"</code> or <code>"cs_akn"</code> as a consistent
+    alternative.
+    With <code>method = "standard"</code>, the original Kuechenhoff et al.
+    (2006) extrapolation-based approach is used. A matrix given as a number
+    is treated as known. When the matrix was estimated from an audit, pass
+    the <code><a href="estimate_mc.html">estimate_mc</a></code> result, <code>mc(z, estimate)</code>: its
+    categories must be the levels of <code>z</code>; an estimate that used the
+    main study's proxies must come from the same rows; a matrix without
+    valid fractional powers (<code><a href="check.mc.matrix.html">check.mc.matrix</a></code>) is replaced
+    by the nearest valid one (<code><a href="build.mc.matrix.html">build.mc.matrix</a></code>) with a
+    warning; the improved method uses the estimate's prevalence; and
+    <code>mc_variance = "draws"</code> adds the estimation uncertainty of the
+    matrix to the variance.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
@@ -244,7 +272,7 @@ e70418.</p>
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">

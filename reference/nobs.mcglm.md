@@ -1,6 +1,8 @@
 # Number of observations
 
-Number of observations
+The number of rows or, with frequency weights, their sum (the size of
+the expanded data set). [`BIC()`](https://rdrr.io/r/stats/AIC.html) uses
+it.
 
 ## Usage
 

@@ -1,11 +1,14 @@
 # Estimate pi_z (true prevalence) from observed proxy and Pi
 
-Uses Bayesian inversion: if pi_obs = Pi pi_z = solve(Pi)
+Maximum-likelihood estimate of the latent prevalence from the proxy
+frequencies (EM, `.mc_prevalence_em`). It equals \\\Pi^{-1}\hat p\\ when
+that is a valid probability vector and the boundary MLE otherwise (with
+a warning) – no clamping.
 
 ## Usage
 
 ``` r
-.mcglm_estimate_pi_z(z_hat, Pi)
+.mcglm_estimate_pi_z(z_hat, Pi, w = NULL)
 ```
 
 ## Arguments
@@ -20,4 +23,5 @@ Uses Bayesian inversion: if pi_obs = Pi pi_z = solve(Pi)
 
 ## Value
 
-Numeric vector of length K (estimated true prevalences).
+Numeric vector of length K (estimated true prevalences); a scalar
+\\\Pr(Z = 1)\\ when K = 2.

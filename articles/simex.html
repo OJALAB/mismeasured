@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -59,9 +59,9 @@
 
       <h1>SIMEX and MC-SIMEX with mismeasured</h1>
                         <h4 data-toc-skip class="author">Maciej
-Beresewicz</h4>
+Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-16</h4>
+            <h4 data-toc-skip class="date">2026-12-17</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/simex.Rmd" class="external-link"><code>vignettes/simex.Rmd</code></a></small>
       <div class="d-none name"><code>simex.Rmd</code></div>
@@ -79,9 +79,12 @@ discrete misclassification (Kuechenhoff, Mwalili &amp; Lesaffre, 2006),
 and the improved fixed-matrix correction of Sevilimedu &amp; Yu (2026).
 All are accessed through the single <code><a href="../reference/simex.html">simex()</a></code> function with a
 formula interface.</p>
-<p>For analytical bias-correction estimators (BCA, BCM, corrected score,
-one-step) under misclassification, see the companion vignette
-<code><a href="../articles/mcglm.html">vignette("mcglm", "mismeasured")</a></code>.</p>
+<p>For analytical bias-correction estimators under misclassification
+(subtraction correction, expectation correction, induced likelihood,
+corrected scores, BCA/BCM, one-step), see the companion vignette
+<code><a href="../articles/mcglm.html">vignette("mcglm", "mismeasured")</a></code>; for misclassification
+matrices estimated from an audit,
+<code><a href="../articles/validation.html">vignette("validation", "mismeasured")</a></code>.</p>
 <div class="section level3">
 <h3 id="supported-error-types">Supported error types<a class="anchor" aria-label="anchor" href="#supported-error-types"></a>
 </h3>
@@ -531,8 +534,8 @@ standard MC-SIMEX. You can still request
 closed-form correction is only a first-order approximation and its bias
 grows with the effect size of the misclassified variable. For logistic
 or Poisson models with strong effects, <code><a href="../reference/mcglm.html">mcglm()</a></code> with
-<code>method = "cs"</code> or <code>"cs_akn"</code> is the consistent
-alternative.</p>
+<code>method = "sub"</code>, <code>"il"</code> or <code>"cs_akn"</code>
+is the consistent alternative.</p>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">z9</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fl">0.4</span><span class="op">)</span></span>
 <span><span class="va">y9</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="va">n</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fl">0.5</span> <span class="op">+</span> <span class="fl">0.8</span> <span class="op">*</span> <span class="va">z9</span><span class="op">)</span><span class="op">)</span></span>
@@ -740,7 +743,7 @@ the measurement error jackknife. <em>J. Amer. Statist. Assoc.</em>
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">

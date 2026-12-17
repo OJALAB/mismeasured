@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -59,9 +59,9 @@
 
       <h1>Getting started with mismeasured</h1>
                         <h4 data-toc-skip class="author">Maciej
-Beresewicz</h4>
+Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-16</h4>
+            <h4 data-toc-skip class="date">2026-12-17</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/mismeasured.Rmd" class="external-link"><code>vignettes/mismeasured.Rmd</code></a></small>
       <div class="d-none name"><code>mismeasured.Rmd</code></div>
@@ -97,11 +97,18 @@ misclassified factors, response misclassification</td>
 <td>
 <code><a href="../reference/mcglm.html">mcglm()</a></code> / <code><a href="../reference/mclm.html">mclm()</a></code>
 </td>
-<td>Misclassified discrete covariate(s) with known (or
-auxiliary-estimated)
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>,
-where you want analytical bias-corrected GLM/LM inference</td>
-<td><code><a href="../articles/mcglm.html">vignette("mcglm", "mismeasured")</a></code></td>
+<td>A misclassified discrete covariate with known
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+estimated from an audit, where you want analytical bias-corrected GLM/LM
+inference</td>
+<td>
+<code><a href="../articles/mcglm.html">vignette("mcglm", "mismeasured")</a></code>,
+<code><a href="../articles/cheatsheet.html">vignette("cheatsheet", "mismeasured")</a></code>,
+<code><a href="../articles/validation.html">vignette("validation", "mismeasured")</a></code>,
+<code><a href="../articles/sparse.html">vignette("sparse", "mismeasured")</a></code>
+</td>
 </tr>
 </tbody>
 </table>
@@ -154,23 +161,25 @@ error, and weights.</p>
 <span><span class="va">df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">y</span>, z <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">z_hat</span><span class="op">)</span>, x1 <span class="op">=</span> <span class="va">x1</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">fit_mcglm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
-<span>                   method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"cs"</span>, <span class="st">"cs_akn"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_mcglm</span>, method <span class="op">=</span> <span class="st">"naive"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
-<span><span class="co">#&gt;   0.6201552  -0.4452069   0.7125682</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_mcglm</span>, method <span class="op">=</span> <span class="st">"cs"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
-<span><span class="co">#&gt;   0.7792699  -0.5291241   0.7141844</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_mcglm</span>, method <span class="op">=</span> <span class="st">"cs_akn"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
-<span><span class="co">#&gt;   0.7789926  -0.5294969   0.7161404</span></span></code></pre></div>
+<span>                   method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"sub"</span>, <span class="st">"il"</span>, <span class="st">"cs_akn"</span><span class="op">)</span>, pi_z <span class="op">=</span> <span class="fl">0.4</span><span class="op">)</span></span>
+<span><span class="va">gamma_hat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">fit_mcglm</span><span class="op">$</span><span class="va">coefficients</span>, <span class="va">`[[`</span>, <span class="st">"gamma"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">gamma_hat</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;  naive cs_akn    sub     il </span></span>
+<span><span class="co">#&gt;  0.620  0.779  0.779  0.789</span></span></code></pre></div>
 <p>The naive
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>γ</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat\gamma</annotation></semantics></math>
-is attenuated below the truth (0.8); both corrected scores recover it.
-<code><a href="../reference/mclm.html">mclm()</a></code> is a Gaussian-fixed wrapper of <code><a href="../reference/mcglm.html">mcglm()</a></code>
-for linear models. See <code><a href="../articles/mcglm.html">vignette("mcglm", "mismeasured")</a></code> for
-the full theory, the BCA/BCM/one-step alternatives, and the
-multicategory case.</p>
+(0.620) is attenuated below the truth (0.8); the corrected estimates are
+0.779, 0.779, 0.789. <code>sub</code> is the default corrected
+estimator; <code>il</code> uses the full response distribution;
+<code>cs_akn</code> needs only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>.
+When
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+is estimated from an audit, pass the audit itself
+(<code>validation = validation_sample(...)</code>) instead of a matrix.
+<code><a href="../reference/mclm.html">mclm()</a></code> is a Gaussian-fixed wrapper of <code><a href="../reference/mcglm.html">mcglm()</a></code>.
+See <code><a href="../articles/mcglm.html">vignette("mcglm", "mismeasured")</a></code> for the theory and the
+other estimators.</p>
 </div>
 <div class="section level2">
 <h2 id="utility-functions">Utility functions<a class="anchor" aria-label="anchor" href="#utility-functions"></a>
@@ -210,6 +219,14 @@ depth.</li>
 <code><a href="../articles/mcglm.html">vignette("mcglm", "mismeasured")</a></code> — bias-corrected GLM
 theory and methods.</li>
 <li>
+<code><a href="../articles/validation.html">vignette("validation", "mismeasured")</a></code> — specifying
+audit samples and estimating misclassification matrices
+(<code><a href="../reference/validation_sample.html">validation_sample()</a></code>, <code><a href="../reference/estimate_mc.html">estimate_mc()</a></code>).</li>
+<li>
+<code><a href="../articles/sparse.html">vignette("sparse", "mismeasured")</a></code> — sparse audits:
+shrinkage, diagnostics, merging categories, bootstrap and posterior
+variances.</li>
+<li>
 <code>https://ojalab.github.io/mismeasured/</code> — pkgdown site
 with the full reference index.</li>
 <li>Issues:
@@ -223,7 +240,7 @@ with the full reference index.</li>
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">

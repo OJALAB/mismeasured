@@ -2,20 +2,27 @@
 
 ## Scope
 
-This vignette describes the analytical bias-correction estimators in
-**mismeasured**:
-[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md) for
-any supported family and
-[`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md), the
-Gaussian-fixed wrapper of
-[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md).
-Five estimators are implemented for GLMs in which a discrete covariate
-is observed only through a misclassified proxy: naive, additive bias
-correction (BCA), multiplicative bias correction (BCM), corrected score
-(CS, two formulations), and a one-step joint mixture-likelihood
-estimator.
+This vignette describes the analytical estimators of
+[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+(and [`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md),
+its Gaussian wrapper) for GLMs in which a discrete covariate is observed
+only through a misclassified proxy: the naive fit, the additive and
+multiplicative bias corrections (BCA, BCM), the drift-corrected score
+(CS), the subtraction correction (SUB, the default), the expectation
+correction (EC), the induced likelihood (IL), the corrected score of
+Akazawa, Kinukawa and Nakamura (CS-AKN) and a one-step mixture
+likelihood.
 
-For simulation-extrapolation methods, see the companion vignette
+For a one-page comparison of the estimators, what each conditions on,
+needs and costs, see
+[`vignette("cheatsheet", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/cheatsheet.md).
+
+Here the misclassification probabilities are taken as known. When they
+are estimated from an audit, see
+[`vignette("validation", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/validation.md);
+for many categories and small audits,
+[`vignette("sparse", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/sparse.md);
+for simulation-extrapolation,
 [`vignette("simex", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/simex.md).
 
 ## Setup and notation
@@ -23,108 +30,121 @@ For simulation-extrapolation methods, see the companion vignette
 Let $`Y_i`$ be a scalar response, $`x_i \in \mathbb{R}^r`$ a vector of
 cleanly observed covariates (typically including an intercept), and
 $`Z_i \in \{0, 1, \dots, K-1\}`$ a latent categorical regressor observed
-only through a proxy $`\hat Z_i`$. For binary problems ($`K = 2`$) take
+only through a proxy $`\hat Z_i`$. For $`K = 2`$ take
 $`\xi_i = (Z_i, x_i^\top)^\top`$ and
 $`\hat\xi_i = (\hat Z_i, x_i^\top)^\top`$; for $`K \ge 3`$, $`Z_i`$ is
-dummy-encoded with baseline $`0`$ so
-$`\xi_i = (d_i^\top, x_i^\top)^\top`$. The parameter is
-$`\psi = (\gamma^\top, \alpha^\top)^\top`$ with
-$`\gamma \in \mathbb{R}^{K-1}`$ on the (dummy-coded) latent regressor
-and $`\alpha \in \mathbb{R}^r`$ on $`x_i`$.
+dummy-encoded with baseline $`0`$. The parameter is
+$`\psi = (\gamma^\top, \alpha^\top)^\top`$, and
+$`\mathbb{E}[Y_i \mid Z_i, x_i] = \mu(\psi^\top \xi_i)`$ with $`\mu`$
+the inverse canonical link.
 
-The conditional mean is
-$`\mathbb{E}[Y_i \mid Z_i, x_i] = \mu(\psi^\top \xi_i)`$ for
-$`\mu = g^{-1}`$ the inverse canonical link.
+**Misclassification.** $`\Pi_{j\ell} = \Pr(\hat Z = j \mid Z = \ell)`$
+(for $`K = 2`$: $`p_{01} = \Pi_{21}`$, $`p_{10} = \Pi_{12}`$),
+prevalence $`\pi_\ell = \Pr(Z = \ell)`$, and predictive probabilities
+$`W_{j\ell} = \Pr(Z = \ell \mid \hat Z = j) =
+\Pi_{j\ell}\pi_\ell / \sum_m \Pi_{jm}\pi_m`$. Misclassification is
+nondifferential, $`\hat Z_i \perp\!\!\!\perp (Y_i, x_i) \mid Z_i`$.
 
-**Misclassification mechanism.** For $`K = 2`$ this is summarized by
-$`p_{01} = \Pr(\hat Z = 1 \mid Z = 0)`$,
-$`p_{10} = \Pr(\hat Z = 0 \mid Z = 1)`$, and prevalence
-$`\pi = \Pr(Z = 1)`$. For $`K \ge 3`$, by the $`K \times K`$
-column-stochastic matrix $`\Pi_{j\ell} = \Pr(\hat Z = j \mid Z = \ell)`$
-and the prevalence vector $`(\pi_0, \dots, \pi_{K-1})`$. We assume
-nondifferential misclassification:
-$`\hat Z_i \perp\!\!\!\perp (Y_i, x_i) \mid Z_i`$.
+**Prevalence.** By default all methods except CS-AKN use one prevalence
+$`\pi`$ for every observation, i.e. they assume that $`Z`$ is
+independent of $`x`$. When the latent category depends on the covariates
+they are biased unless a covariate-dependent prevalence
+$`\rho(x_i) = \Pr(Z_i = 1 \mid x_i)`$ is supplied (for $`K = 2`$, `pi_z`
+with one value per observation; the rates `p01` and `p10` may vary with
+$`x`$ in the same way, see
+[below](#covariate-dependent-misclassification-k-2)) or modelled from a
+validation sample (`prevalence_formula = ~ ...` and
+`misclass_formula = ~ ...`; see below and the validation vignette).
 
-## The naive proxy-score estimator and its bias
+## The naive estimator and its drift
 
-The naive estimator solves the proxy-score equation
+The naive estimator solves the proxy score
 ``` math
-\hat U_n(\psi) = \frac{1}{n} \sum_{i=1}^n \hat\xi_i \{Y_i - \mu(\psi^\top \hat\xi_i)\} = 0.
+\hat U_n(\psi) = \frac{1}{n} \sum_{i=1}^n \hat\xi_i \{Y_i - \mu(\psi^\top \hat\xi_i)\} = 0 ,
 ```
-This is just GLM estimation with $`\hat Z_i`$ in place of $`Z_i`$. It is
-typically inconsistent for $`\psi_0`$. For binary $`Z`$, the package
-theory (Warmuz & Beresewicz, 2026, Proposition on score drift) shows
-``` math
-\mathbb{E}[\hat U_n(\psi_0)] = \mathbb{E}[m_i(\psi_0)],
-```
-where the per-observation drift is
+i.e. a GLM with $`\hat Z_i`$ in place of $`Z_i`$. For binary $`Z`$ its
+expectation at the truth is $`\mathbb{E}[m_i(\psi_0)]`$, with the
+per-observation drift
 ``` math
 m_i(\psi) = \begin{pmatrix} -c_1\, \delta_i(\psi) \\ -c_2\, \delta_i(\psi)\, x_i \end{pmatrix},
 \qquad
 \delta_i(\psi) = \mu(\gamma + \alpha^\top x_i) - \mu(\alpha^\top x_i),
 ```
-with constants $`c_1 = p_{01}(1-\pi)`$ and
-$`c_2 = p_{01}(1-\pi) - p_{10}\pi`$. The multicategory version replaces
-$`(\delta_i, c_1, c_2)`$ with explicit double sums over $`(\Pi, \pi_z)`$
-(Appendix B of the package theory note).
+$`c_1 = p_{01}(1-\pi)`$ and $`c_2 = p_{01}(1-\pi) - p_{10}\pi`$ (Warmuz
+and Beręsewicz, 2026; the multicategory drift uses $`(\Pi, \pi)`$ in the
+same way). The drift is the conditional expectation of the naive score
+given the covariates,
+$`m_i(\psi) = \mathbb{E}_\psi[\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} \mid x_i]`$.
+The derivation needs only nondifferential misclassification given
+$`x_i`$, so with covariate-dependent probabilities the same formula
+holds with $`c_1(x_i) = p_{01}(x_i)\{1 - \rho(x_i)\}`$ and
+$`c_2(x_i) = c_1(x_i) - p_{10}(x_i)\rho(x_i)`$.
 
-## The five estimators
+## The estimators
 
-| Method | Idea | Required nuisance | Asymptotic regime |
+| Method | Estimating function or idea | Needs | Assumes $`Z \perp x`$ |
 |----|----|----|----|
-| `naive` | proxy GLM, no correction | – | inconsistent under fixed $`\Pi`$ |
-| `bca` | additive: $`\hat\psi_{\mathrm{bca}} = \hat\psi - \hat I(\hat\psi)^{-1}\hat m(\hat\psi)`$ | $`(c_1, c_2)`$ or $`(\Pi, \pi)`$ | drifting $`\Pi = O(n^{-1/2})`$ |
-| `bcm` | multiplicative: $`\hat\psi_{\mathrm{bcm}} = \hat\psi - (\hat I + \hat M)^{-1} \hat m`$ | same | drifting $`\Pi = O(n^{-1/2})`$ |
-| `cs` | corrected score: solve $`\sum_i [\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi)] = 0`$ | same | **fixed $`\Pi`$** |
-| `cs_akn` | AKN98 corrected score via unbiased surrogate $`x = Q^{-1}(u - p_0)`$ | $`\Pi`$ only | **fixed $`\Pi`$** |
-| `onestep` | maximize $`\prod_i \sum_\ell \pi_\ell \Pi_{\hat z_i+1, \ell+1} f(Y_i \mid Z = \ell, \psi)`$ via RTMB | (see below) | fixed $`\Pi`$ |
+| `naive` | proxy GLM | – | – (inconsistent) |
+| `bca` | $`\hat\psi - \hat I^{-1}\hat m(\hat\psi)`$ | $`\Pi, \pi`$ | yes (or per-observation $`\pi`$) |
+| `bcm` | $`\hat\psi - (\hat I + \hat M)^{-1}\hat m(\hat\psi)`$ | $`\Pi, \pi`$ | yes (or per-observation $`\pi`$) |
+| `cs` | $`\sum_i [\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi)] = 0`$ | $`\Pi, \pi`$ | yes (or per-observation $`\pi`$) |
+| `sub` | $`\sum_i \hat\xi_i\{Y_i - \nu_i(\psi)\} = 0`$, $`\nu_i = \sum_\ell W_{\hat z_i\ell}\,\mu(\gamma_\ell + \alpha^\top x_i)`$ | $`\Pi, \pi`$ | yes (or per-observation $`\pi`$, or a prevalence model) |
+| `ec` | $`\sum_i \sum_\ell \omega_{i\ell}(\psi) S_{i\ell}(\psi) = 0`$, $`\omega_{i\ell} \propto W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)`$ | $`\Pi, \pi`$, response distribution | yes (or per-observation $`\pi`$, or a prevalence model) |
+| `il` | maximise $`\prod_i \sum_\ell W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)`$ | $`\Pi, \pi`$, response distribution | yes (or per-observation $`\pi`$, or a prevalence model) |
+| `cs_akn` | corrected score: $`\sum_i \sum_\ell \tilde x_{i\ell} S_{i\ell}(\psi) = 0`$, $`\tilde x_{i\cdot}`$ the $`\hat z_i`$-th column of $`\Pi^{-1}`$ | $`\Pi`$ only | no |
+| `onestep` | maximise $`\prod_i \sum_\ell \omega_{\hat z_i\ell} f(Y_i \mid \ell, x_i)`$ with free or fixed weights | – (`fix_omega = TRUE`: $`\Pi, \pi`$) | yes |
 
-`bca` and `bcm` remove the leading $`n^{-1/2}`$ bias under a
-drifting-sequence regime where misclassification probabilities shrink
-with $`n`$. `cs` and `cs_akn` are unbiased estimating equations under
-fixed $`\Pi`$ – they remain consistent even when misclassification is
-moderate or large. `onestep` is a likelihood-based alternative
-implemented through automatic differentiation (`RTMB`); it estimates
-mixture weights jointly with $`\psi`$ unless `fix_omega = TRUE`.
+Here $`S_{i\ell}(\psi)`$ is the complete-data score at $`Z_i = \ell`$
+and $`f(\cdot \mid \ell, x)`$ the response density (Poisson, Bernoulli,
+or normal with an estimated $`\sigma`$). `ec`, `il` and `onestep` need a
+count response for Poisson and a 0/1 response for the binomial family.
 
-### Two CS formulations
+### How they relate
 
-The package implements *two* corrected-score estimators that solve the
-same population equation but differ in finite-sample form:
-
-- **`cs` (drift)** keeps the proxy as-is and adds the explicit drift
-  $`m_i(\psi)`$ to the naive score. Needs $`(\Pi, \pi_z)`$. (Warmuz &
-  Beresewicz, 2026, Theorem on the corrected-score estimator; Battaglia
-  et al., 2025 for the linear-model origin.)
-- **`cs_akn` (unbiased surrogate)** transforms the regressor via
-  $`x = Q^{-1}(u - p_0)`$ where
-  $`Q = [p_1 - p_0, \ldots, p_{K-1} - p_0]`$, then substitutes into the
-  log-likelihood. Needs only $`\Pi`$ – $`\pi_z`$ cancels out. (Akazawa,
-  Kinukawa & Nakamura, 1998.)
-
-The two are population-equivalent at $`\psi_0`$. Empirically they agree
-to $`\sim 10^{-4}`$ for $`K = 2`$ and within sampling noise for
-$`K \ge 3`$; `cs_akn`’s SD is slightly larger when $`\Pi`$ has
-off-diagonals away from zero (the $`Q^{-1}`$ amplifies
-single-observation contributions).
+- **`sub` dominates `cs`.** `cs` subtracts the conditional expectation
+  of the naive score given $`x`$; `sub` (Yi, Yan, Liao and Spiegelman,
+  2019, Section 3.2) subtracts it given $`(\hat Z, x)`$. The two
+  estimating functions differ by a term with conditional mean zero given
+  $`x`$, so they have the same Jacobian and the middle matrix of `cs` is
+  that of `sub` plus the variance of that term: `sub` is never less
+  efficient. Despite its name, `cs` is not a corrected score in the
+  sense of Nakamura (1990); the label is kept for compatibility.
+- **`ec` and `il` coincide with known probabilities.** The EC estimating
+  function, the posterior mean of the complete-data score (Section 3.3),
+  is the score of the induced likelihood (Section 3.1; their Appendix
+  A), and both equal `onestep` with `fix_omega = TRUE`. They use the
+  full response distribution and are the efficient estimators when it is
+  correctly specified. They differ once the probabilities are estimated:
+  `ec` plugs them in, `il` estimates them jointly with $`\psi`$.
+- **Structural versus functional.** `cs`, `sub`, `ec` and `il` are
+  structural: they need the distribution of $`Z`$ given $`x`$ (here a
+  constant prevalence, or a prevalence model). `cs_akn` (Akazawa,
+  Kinukawa and Nakamura, 1998; Yi et al., 2019, eq. 17) is functional:
+  its conditional expectation given $`(Y, Z, x)`$ is the complete-data
+  score whatever the distribution of $`Z`$, so it needs only $`\Pi`$ and
+  stays consistent when $`Z`$ depends on $`x`$. The price is a larger
+  variance and an inversion of $`Q = [p_1 - p_0, \dots, p_{K-1} - p_0]`$
+  that becomes unstable when the classifier is weak (Yi et al., 2019,
+  Section 3.5).
+- **`bca` and `bcm`** are one-step approximations to `cs` derived under
+  misclassification probabilities that shrink with $`n`$ (Battaglia et
+  al., 2025); with fixed misclassification `bcm` is close to `cs` and
+  `bca` keeps a first-order bias.
 
 ### Inference
 
-All five estimators report an asymptotic variance through
-[`vcov()`](https://rdrr.io/r/stats/vcov.html):
+With known probabilities:
 
-- naive / BCA / BCM: $`A^{-1} C A^{-1}`$ where
-  $`A = \mathbb{E}[\dot\mu(\psi_0^\top\xi_i)\xi_i\xi_i^\top]`$ and
-  $`C = \mathbb{E}[\varepsilon_i^2 \xi_i \xi_i^\top]`$.
-- CS / cs_akn: $`J^{-1} S J^{-\top}`$ with $`J = -(\hat I + \hat M)`$
-  (cs) or $`J = -I_{\mathrm{akn}}`$ (cs_akn) and
-  $`S = \mathbb{E}[\phi_i \phi_i^\top]`$.
+- naive, BCA, BCM: $`A^{-1} C A^{-1}`$ (drifting-regime formula);
+  `vcov_corrected = TRUE` gives a more conservative BCA/BCM sandwich;
+- CS, SUB, EC, CS-AKN: the Z-estimator sandwich $`J^{-1} S J^{-\top}`$
+  (EC with the Louis-identity Jacobian);
 - onestep: inverse Hessian of the integrated log-likelihood.
 
-Set `vcov_corrected = TRUE` in
-[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md) to
-get a more conservative BCA/BCM sandwich that accounts for the
-additional uncertainty from estimating $`\hat m(\hat\psi)`$.
+With a validation sample, every corrected method propagates the
+uncertainty of the estimated probabilities through stacked estimating
+functions (or the joint likelihood for `il`), and bootstrap or posterior
+variances are available; see the validation vignette.
 
 ## Worked examples
 
@@ -143,91 +163,33 @@ y  <- rpois(n, exp(0.8 * z - 0.5 + 0.7 * x1))
 
 df <- data.frame(y = y, z = factor(z_hat), x1 = x1)
 
+methods <- c("naive", "bca", "bcm", "cs", "sub", "ec", "il", "cs_akn")
 fit <- mcglm(y ~ mc(z, Pi) + x1, data = df, family = "poisson",
-             method = c("naive", "bca", "bcm", "cs", "cs_akn"))
-fit
-#> 
-#> Call:
-#> mcglm(formula = y ~ mc(z, Pi) + x1, data = df, family = "poisson", 
-#>     method = c("naive", "bca", "bcm", "cs", "cs_akn"))
-#> 
-#> Family: poisson  |  n = 5000, K = 2, p = 3
-#> Methods: naive, bca, bcm, cs, cs_akn
-#> 
-#> Coefficients:
-#>              NAIVE    BCA      BCM      CS       CS_AKN 
-#> gamma         0.6803   0.8182   0.8548   0.8554   0.8559
-#> (Intercept)  -0.4362  -0.5043  -0.5223  -0.5265  -0.5253
-#> x1            0.6906   0.6885   0.6879   0.6880   0.6849
-#> 
-#> Degrees of Freedom: 5000 Total (i.e. Null);  4997 Residual
-#> Null Deviance:     9333 
-#> Residual Deviance: 5605  | AIC (naive): 12610
+             method = methods, pi_z = 0.4)
+gamma_hat <- sapply(methods, function(m) coef(fit, method = m)[["gamma"]])
+se_gamma  <- sapply(methods, function(m) fit$se[[m]][["gamma"]])
+round(rbind(estimate = gamma_hat, se = se_gamma), 3)
+#>          naive   bca   bcm    cs   sub    ec    il cs_akn
+#> estimate 0.680 0.818 0.854 0.855 0.855 0.853 0.853  0.856
+#> se       0.028 0.029 0.029 0.036 0.036 0.032 0.032  0.036
 ```
 
-The naive $`\hat\gamma`$ is biased toward zero; all four corrections
-recover $`\gamma_0 = 0.8`$.
+The true effect is $`\gamma_0 = 0.8`$. The naive estimate, 0.680, is
+attenuated; the corrected estimates lie between 0.818 and 0.856. Among
+the estimators valid under fixed misclassification, the standard error
+of `sub` (0.0362) is no larger than that of `cs` (0.0363); `ec` and `il`
+coincide (0.853) and, using the Poisson distribution of the response,
+have the smallest standard error (0.0322); `cs_akn` has 0.0364. The
+standard errors of `bca` and `bcm` come from the
+drifting-misclassification theory and are not comparable.
 
 ``` r
 
-summary(fit)
-#> 
-#> Call:
-#> mcglm(formula = y ~ mc(z, Pi) + x1, data = df, family = "poisson", 
-#>     method = c("naive", "bca", "bcm", "cs", "cs_akn"))
-#> 
-#> Family: poisson  |  n = 5000, K = 2, p = 3
-#> Methods: naive, bca, bcm, cs, cs_akn
-#> z categories (Pi assumed in this order): 0 (baseline), 1
-#> 
-#> --- NAIVE ---
-#>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.68035    0.02846   23.90   <2e-16 ***
-#> (Intercept) -0.43620    0.02370  -18.41   <2e-16 ***
-#> x1           0.69055    0.01553   44.46   <2e-16 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#> 
-#> --- BCA ---
-#>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.81819    0.02908   28.14   <2e-16 ***
-#> (Intercept) -0.50429    0.02517  -20.04   <2e-16 ***
-#> x1           0.68848    0.01568   43.90   <2e-16 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#> 
-#> --- BCM ---
-#>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.85477    0.02932   29.15   <2e-16 ***
-#> (Intercept) -0.52234    0.02560  -20.41   <2e-16 ***
-#> x1           0.68790    0.01574   43.70   <2e-16 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#> 
-#> --- CS ---
-#>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.85535    0.03635   23.53   <2e-16 ***
-#> (Intercept) -0.52649    0.02790  -18.87   <2e-16 ***
-#> x1           0.68795    0.01594   43.16   <2e-16 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#> 
-#> --- CS_AKN ---
-#>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.85593    0.03639   23.52   <2e-16 ***
-#> (Intercept) -0.52533    0.02806  -18.72   <2e-16 ***
-#> x1           0.68490    0.01669   41.04   <2e-16 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#> 
-#> Residual deviance (naive): 5605  on 4997 degrees of freedom
-#> AIC (naive): 12610
-#> 
-#> Bias correction (difference from naive):
-#>              bca        bcm        cs         cs_akn   
-#> gamma         0.137840   0.174425   0.175005   0.175581
-#> (Intercept)  -0.068093  -0.086142  -0.090290  -0.089125
-#> x1           -0.002073  -0.002656  -0.002603  -0.005655
+coef(summary(fit))$sub
+#>               Estimate Std. Error   z value      Pr(>|z|)
+#> gamma        0.8551573 0.03623851  23.59802 4.038479e-123
+#> (Intercept) -0.5253316 0.02776330 -18.92180  7.543496e-80
+#> x1           0.6905543 0.01553178  44.46073  0.000000e+00
 ```
 
 ### Binary misclassification, logistic response
@@ -244,23 +206,19 @@ y  <- rbinom(n, 1, plogis(0.9 * z - 0.4 + 0.6 * x1))
 
 dfb <- data.frame(y = y, z = factor(zh), x1 = x1)
 fitb <- mcglm(y ~ mc(z, Pi) + x1, data = dfb, family = "binomial",
-              method = c("naive", "cs", "cs_akn"))
-coef(fitb, method = "naive")
-#>       gamma (Intercept)          x1 
-#>   0.6661615  -0.3362542   0.5299033
-coef(fitb, method = "cs")
-#>       gamma (Intercept)          x1 
-#>   0.9279532  -0.4041620   0.5409704
-coef(fitb, method = "cs_akn")
-#>       gamma (Intercept)          x1 
-#>   0.9276973  -0.4041227   0.5399984
+              method = c("naive", "sub", "il", "cs_akn"), pi_z = 0.4)
+round(do.call(rbind, fitb$coefficients), 3)
+#>        gamma (Intercept)    x1
+#> naive  0.666      -0.336 0.530
+#> cs_akn 0.928      -0.404 0.540
+#> sub    0.926      -0.405 0.542
+#> il     0.927      -0.406 0.542
 ```
 
 ### Multicategory misclassification ($`K = 3`$)
 
-For $`K \ge 3`$ pass the misclassification matrix and (for
-`cs`/`bca`/`bcm`) the prevalence vector $`\pi`$. `cs_akn` needs only
-$`\Pi`$.
+For $`K \ge 3`$ pass the misclassification matrix and the prevalence
+vector; `cs_akn` needs only $`\Pi`$.
 
 ``` r
 
@@ -273,25 +231,116 @@ x1 <- rnorm(n)
 ym <- rpois(n, exp(c(0, 1.0, -0.9)[Z + 1] + 0.8 - 0.7 * x1))
 
 fit3 <- mcglm(ym, z_hat = Zh, x = cbind(1, x1), family = "poisson",
-              method = c("naive", "cs", "cs_akn"),
+              method = c("naive", "sub", "il", "cs_akn"),
               Pi = Pi3, pi_z = pi3)
-coef(fit3, method = "cs")
-#>     gamma1     gamma2     alpha0     alpha1 
-#>  0.9974917 -1.2197661  0.8089698 -0.6927194
-coef(fit3, method = "cs_akn")
-#>     gamma1     gamma2     alpha0     alpha1 
-#>  0.9985326 -1.2428888  0.8066988 -0.6920223
+round(do.call(rbind, fit3$coefficients), 3)
+#>        gamma1 gamma2 alpha0 alpha1
+#> naive   0.747 -0.354  0.886 -0.694
+#> cs_akn  0.999 -1.243  0.807 -0.692
+#> sub     1.001 -1.143  0.805 -0.694
+#> il      1.004 -0.998  0.803 -0.694
 ```
+
+The true effects are $`\gamma = (1.0, -0.9)`$.
+
+### Covariate-dependent misclassification ($`K = 2`$)
+
+For a binary latent category, `p01`, `p10` and `pi_z` may hold one value
+per observation: $`p_{01}(x_i)`$, $`p_{10}(x_i)`$ and
+$`\rho(x_i) = \Pr(Z_i = 1 \mid x_i)`$, for example predictions from
+models fitted on an audit. `bca`, `bcm` and `cs` then use the drift with
+$`c_1(x_i)`$ and $`c_2(x_i)`$, `sub`, `ec` and `il` use
+$`\Pr(Z_i = \ell \mid \hat Z_i, x_i)`$, and `cs_akn` the surrogate
+$`\{\hat Z_i - p_{01}(x_i)\} / \{1 - p_{01}(x_i) - p_{10}(x_i)\}`$. The
+probabilities are treated as known. Below, $`Z`$ and both error rates
+depend on $`x_1`$:
+
+``` r
+
+n   <- 5000
+x1  <- rnorm(n)
+rho <- plogis(-0.5 + 1.5 * x1)   # P(Z = 1 | x)
+p01 <- plogis(-2.5 + 1.0 * x1)   # P(Z_hat = 1 | Z = 0, x)
+p10 <- plogis(-1.5 - 0.8 * x1)   # P(Z_hat = 0 | Z = 1, x)
+z   <- rbinom(n, 1, rho)
+zh  <- ifelse(z == 1, 1 - rbinom(n, 1, p10), rbinom(n, 1, p01))
+y   <- rpois(n, exp(0.6 * z - 0.4 + 0.5 * x1))
+dfx <- data.frame(y = y, z = zh, x1 = x1)
+
+mx <- c("naive", "cs", "sub", "il", "cs_akn")
+fit_avg <- mcglm(y ~ mc(z) + x1, data = dfx, method = mx,
+                 p01 = mean(p01), p10 = mean(p10), pi_z = mean(rho))
+fit_x   <- mcglm(y ~ mc(z) + x1, data = dfx, method = mx,
+                 p01 = p01, p10 = p10, pi_z = rho)
+gx <- rbind(averaged        = sapply(mx, function(k) coef(fit_avg, method = k)[[1]]),
+            per_observation = sapply(mx, function(k) coef(fit_x, method = k)[[1]]),
+            se              = sapply(mx, function(k) sqrt(vcov(fit_x, method = k)[1, 1])))
+round(gx, 3)
+#>                 naive    cs   sub    il cs_akn
+#> averaged        0.456 0.818 0.660 0.645  1.306
+#> per_observation 0.456 0.650 0.646 0.650  0.652
+#> se              0.034 0.051 0.050 0.046  0.051
+```
+
+The true effect is $`\gamma_0 = 0.6`$. With the averaged probabilities
+`cs` (0.818) and especially `cs_akn` (1.306), whose surrogate relies on
+the error rates alone, are far from it; with the per-observation
+probabilities the corrected estimates lie between 0.646 and 0.652.
+
+**Estimated from a validation sample.** In practice the three
+probabilities are unknown. With an audit, `misclass_formula` fits logits
+of $`p_{01}(v)`$ and $`p_{10}(v)`$ on the audited units of each true
+category, and `prevalence_formula` a logit of $`\rho(v)`$; their
+uncertainty enters the stacked sandwich. Here the first 800 rows are
+audited:
+
+``` r
+
+idx_x <- 1:800
+val_x <- validation_sample(z[idx_x], index = idx_x)
+mv <- c("naive", "cs", "sub", "ec", "cs_akn")
+fit_v <- mcglm(y ~ mc(z) + x1, data = dfx, method = mv, validation = val_x,
+               misclass_formula = ~ x1, prevalence_formula = ~ x1)
+fit_v0 <- suppressWarnings(
+  mcglm(y ~ mc(z) + x1, data = dfx, method = mv, validation = val_x))
+gv <- rbind(constant    = sapply(mv, function(k) coef(fit_v0, method = k)[[1]]),
+            formulas    = sapply(mv, function(k) coef(fit_v, method = k)[[1]]),
+            se_formulas = sapply(mv, function(k) fit_v$se[[k]][[1]]))
+round(gv, 3)
+#>             naive    cs   sub    ec cs_akn
+#> constant    0.456 0.653 0.585 0.587  0.777
+#> formulas    0.456 0.660 0.637 0.638  0.655
+#> se_formulas 0.034 0.060 0.052 0.045  0.067
+```
+
+With constant probabilities `cs_akn` gives 0.777 and `sub` 0.585; with
+the formulas the corrected estimates lie between 0.637 and 0.660, within
+one standard error of 0.6. Without the formulas
+[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+estimates constant probabilities and warns that the audit contradicts
+them; the tests are kept in the fit:
+
+``` r
+
+fit_v0$covariate_tests[, c("check", "part", "statistic", "df", "p.value")]
+#>               check  part statistic df      p.value
+#> 1        prevalence Z ~ x 206.40146  1 8.375215e-47
+#> 2 misclassification   p01  35.77141  1 2.218803e-09
+#> 3 misclassification   p10  12.11917  1 4.990620e-04
+#> 4 misclassification   all  47.89058  2 3.987436e-11
+```
+
+`il` and `onestep` are not yet available with `misclass_formula`.
 
 ### Confidence intervals
 
 ``` r
 
-confint(fit, method = "cs")
+confint(fit, method = "sub")
 #>                  2.5 %     97.5 %
-#> gamma        0.7841097  0.9265936
-#> (Intercept) -0.5811827 -0.4717990
-#> x1           0.6567124  0.7191898
+#> gamma        0.7841311  0.9261835
+#> (Intercept) -0.5797466 -0.4709165
+#> x1           0.6601126  0.7209960
 confint(fit, method = "cs_akn")
 #>                  2.5 %     97.5 %
 #> gamma        0.7845970  0.9272574
@@ -301,11 +350,11 @@ confint(fit, method = "cs_akn")
 
 ### One-step (joint mixture likelihood)
 
-The one-step estimator maximizes the integrated mixture likelihood
-across the latent categories. It uses `RTMB` for automatic
-differentiation and is robust under fixed $`\Pi`$ for any $`K`$. Mixture
-weights can be estimated jointly (default) or fixed at user-supplied
-$`\pi_z`$ via `fix_omega = TRUE`.
+With `fix_omega = FALSE` (default) the one-step estimator estimates the
+mixture weights jointly with $`\psi`$ from the main study alone, so it
+needs no misclassification probabilities but relies on the mixture being
+identified by the response distribution; with `fix_omega = TRUE` and
+known probabilities it equals `il` and `ec`. It uses `RTMB`.
 
 ``` r
 
@@ -324,8 +373,7 @@ thin wrapper around
 with `family = "gaussian"`, in the spirit of base R’s
 [`lm()`](https://rdrr.io/r/stats/lm.html) versus
 [`glm()`](https://rdrr.io/r/stats/glm.html). All other arguments forward
-unchanged and the returned object remains of class `"mcglm"`, so all S3
-methods (`summary`, `vcov`, `confint`, …) work identically.
+unchanged and the returned object remains of class `"mcglm"`.
 
 ``` r
 
@@ -339,90 +387,96 @@ yg <- 0.8 * z - 0.5 + 0.7 * x1 + rnorm(n, 0, 0.5)
 
 dfg <- data.frame(y = yg, z = factor(zh), x1 = x1)
 fitg <- mclm(y ~ mc(z, Pi) + x1, data = dfg,
-             method = c("naive", "cs", "cs_akn"))
-coef(fitg, method = "cs")
-#>       gamma (Intercept)          x1 
-#>   0.7913075  -0.4782274   0.6984542
-coef(fitg, method = "cs_akn")
-#>       gamma (Intercept)          x1 
-#>   0.7913625  -0.4782466   0.6998920
+             method = c("naive", "sub", "il", "cs_akn"), pi_z = 0.4)
+round(do.call(rbind, fitg$coefficients), 3)
+#>        gamma (Intercept)    x1
+#> naive  0.601      -0.415 0.698
+#> cs_akn 0.765      -0.466 0.700
+#> sub    0.763      -0.468 0.698
+#> il     0.776      -0.472 0.697
 ```
 
-For Gaussian, `cs_akn` admits a closed-form linear-system solution (no
-iterative solver), so the two CS formulations agree to numerical
-precision.
+For the Gaussian family `sub` and `cs_akn` have closed forms (linear
+estimating equations), and `il` estimates the residual standard
+deviation jointly (`fitg$nuisance$il$sigma`).
 
-## When to use which method
+## Choosing a method
 
-- **Reliable $`(\Pi, \pi_z)`$, well-curated proxy.** Any of `cs`,
-  `cs_akn`, or `onestep`. Use `cs` for the most established formulation;
-  `onestep` when you also want a likelihood-based confidence set or
-  model fit comparison.
-- **Reliable $`\Pi`$ but $`\pi_z`$ unknown or unstable.** Prefer
-  `cs_akn` – the surrogate construction makes $`\pi_z`$ irrelevant.
-- **Misclassification probabilities small and shrinking with $`n`$.**
-  `bca` or `bcm` are valid (drifting-sequence regime). `bcm` removes
-  second-order bias and is closer to the iterated CS update.
-- **Multicategory $`K \ge 3`$.** All five estimators apply; `cs_akn`
-  carries a small variance penalty (≈ 10–20% larger SD) versus drift
-  `cs`.
-- **Multinomial response.** Only `naive` and `onestep` (the others are
-  univariate-response specific).
-
-## Estimated misclassification parameters
-
-The package theory (Warmuz & Beresewicz, 2026, Proposition on plug-in
-robustness) shows that the corrected-score estimator remains consistent
-when $`(\Pi, \pi)`$ are estimated from auxiliary data, provided the
-plug-in score satisfies
-$`\sup_\psi \|\Phi_n^* - \Phi_n^\circ\| = o_P(1)`$, and is
-asymptotically unbiased under the tighter rate $`o_P(n^{-1/2})`$. In
-practice this means a validation subsample of moderate size (e.g. 5–10%
-of the main sample) is sufficient.
+- **Default: `sub`.** It needs only the mean model, is never less
+  efficient than `cs`, and supports every validation design.
+- **Response distribution trusted: `il` or `ec`.** They are the
+  efficient estimators for a correctly specified Poisson, Bernoulli or
+  normal response. With an estimated misclassification matrix `il` also
+  lets the main study inform it, and for an internal audit it needs no
+  design weights when selection depends only on observed variables.
+- **$`Z`$ may depend on the covariates:** add a prevalence model
+  (`prevalence_formula = ~ ...`), or use `cs_akn`, which needs only
+  $`\Pi`$. Without either, all other methods are biased; with an
+  internal audit
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  tests for this association and warns.
+- **The error rates may depend on the covariates ($`K = 2`$):** add
+  `misclass_formula = ~ ...` (all methods except `il` and `onestep`);
+  `cs_akn` relies on the error rates and is biased without it.
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  tests this too in internal audits.
+- **Only $`\Pi`$ is credible (e.g. an external benchmark with another
+  prevalence):** `cs_akn`, or the other methods with the prevalence
+  re-estimated from the main study (`control_mc(prevalence = "em")`).
+- **Small, shrinking misclassification:** `bca`/`bcm` are valid in that
+  regime; with fixed misclassification `bca` keeps a first-order bias.
+- **No information on the misclassification:** `onestep` with free
+  mixture weights, if the response distribution identifies the mixture.
+- **Multinomial response:** `naive` and `onestep` only.
 
 ## Result object and S3 methods
 
 [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md) and
-[`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md) both
-return objects of class `"mcglm"`. The following S3 methods are
-available:
+[`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md)
+return objects of class `"mcglm"`:
 
 - [`print()`](https://rdrr.io/r/base/print.html),
   [`summary()`](https://rdrr.io/r/base/summary.html) – coefficient
-  tables per method.
+  tables per method;
 - [`coef()`](https://rdrr.io/r/stats/coef.html),
-  [`vcov()`](https://rdrr.io/r/stats/vcov.html), `se()`,
-  [`confint()`](https://rdrr.io/r/stats/confint.html) – accept a
-  `method =` argument to select which estimator’s quantity to extract.
+  [`vcov()`](https://rdrr.io/r/stats/vcov.html),
+  [`confint()`](https://rdrr.io/r/stats/confint.html) and
+  [`se.mcglm()`](https://ojalab.github.io/mismeasured/reference/se.mcglm.md)
+  – with `method =` to select the estimator; `fit$se` holds all standard
+  errors;
 - [`predict()`](https://rdrr.io/r/stats/predict.html),
   [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
   [`residuals()`](https://rdrr.io/r/stats/residuals.html) – on the
-  original (proxy) data.
+  original (proxy) data;
 - [`logLik()`](https://rdrr.io/r/stats/logLik.html),
   [`AIC()`](https://rdrr.io/r/stats/AIC.html),
   [`BIC()`](https://rdrr.io/r/stats/AIC.html),
-  [`nobs()`](https://rdrr.io/r/stats/nobs.html) – only meaningful for
-  `onestep`.
+  [`nobs()`](https://rdrr.io/r/stats/nobs.html) – for the naive and
+  one-step fits;
+- `fit$nuisance`, `fit$mc_estimate`, `fit$convergence` – estimated
+  misclassification quantities and solver status.
 
 ## References
 
 Akazawa, K., Kinukawa, N. and Nakamura, T. (1998). A note on the
-corrected score function adjusting for misclassification. *J. Japan
-Statist. Soc.* 28(1), 115–123. (Foundational existence theorem and
-explicit corrected scores for misclassified discrete covariates; basis
-of `cs_akn`.)
+corrected score function adjusting for misclassification. *Journal of
+the Japan Statistical Society*, 28(1), 115–123.
+<doi:10.14490/jjss1995.28.115>.
 
 Battaglia, L., Christensen, T., Hansen, S. and Sacher, S. (2025).
 Inference for regression with variables generated by AI or machine
-learning. *arXiv preprint* arXiv:2402.15585. (Drifting-asymptotics
-framework for linear models; origin of BCA/BCM and one-step.)
+learning. *arXiv preprint* arXiv:2402.15585.
+<doi:10.48550/arXiv.2402.15585>.
 
 Nakamura, T. (1990). Corrected score function for errors-in-variables
 models: methodology and application to generalized linear models.
-*Biometrika* 77(1), 127–137. (Originating reference for the
-corrected-score concept under continuous additive error.)
+*Biometrika*, 77(1), 127–137. <doi:10.1093/biomet/77.1.127>.
 
-Warmuz, M. and Beresewicz, M. (2026). Bias corrections for GLMs with
-misclassified covariates. Working paper. (GLM extension of the
-drifting-asymptotics regime; multicategory drift formulas; plug-in
-robustness conditions used in the package.)
+Warmuz, M. and Beręsewicz, M. (2026). Mass imputation inference for
+non-probability samples with misclassified auxiliary variables. Working
+paper.
+
+Yi, G. Y., Yan, Y., Liao, X. and Spiegelman, D. (2019). Parametric
+regression analysis with covariate misclassification in main
+study/validation study designs. *The International Journal of
+Biostatistics*, 15(1), 20170002. <doi:10.1515/ijb-2017-0002>.

@@ -20,7 +20,15 @@ mc(variable, matrix)
 
   a K x K misclassification matrix where
   `matrix[j, l] = P(observed = j | true = l)`. Columns must sum to 1.
-  Can be a bare name of an object in the calling environment.
+  Can be a bare name of an object in the calling environment. It can
+  also be an
+  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  result:
+  [`mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  then uses the estimated probabilities with their uncertainty, and
+  [`simex`](https://ojalab.github.io/mismeasured/reference/simex.md)
+  uses the estimated matrix and propagates its uncertainty
+  (`mc_variance`).
 
 ## Value
 

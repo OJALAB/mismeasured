@@ -26,8 +26,8 @@ estfun(x, method = NULL, ...)
 
 - method:
 
-  Estimation method; defaults to the last fitted one. One of `"naive"`,
-  `"bca"`, `"bcm"`, `"cs"`, `"sub"`.
+  One of `"naive"`, `"bca"`, `"bcm"`, `"cs"`, `"sub"`; defaults to the
+  last of these that was fitted.
 
 - ...:
 
@@ -63,11 +63,12 @@ valid for the symmetric bread of `"naive"`/`"bca"`/`"bcm"`; the
 corrected-score bread \\(\hat I + \hat M)^{-1}\\ is not symmetric. To
 assemble by hand: `B %*% meat(fit, method = m) %*% t(B) / n` with
 `B = bread(fit, method = m)`, which reproduces `vcov(fit, method = m)`
-exactly for unweighted fits without `validation`. With estimated
-probabilities supplied through `validation`, `estfun()` still returns
-scores conditional on those probabilities; use
-`vcov(fit, method = "cs")` to include validation uncertainty and the
-internal-validation cross covariance.
+exactly for unweighted fits without `validation`. With probabilities
+estimated from `validation`, `estfun()` returns the `"naive"`, `"bca"`,
+`"bcm"` and `"cs"` scores conditional on the estimates, and is an error
+for `"sub"`, whose estimating equation then differs on internal
+validation rows; use `vcov(fit, method = )` for the stacked sandwich
+that includes the uncertainty of the estimated probabilities.
 
 ## See also
 

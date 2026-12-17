@@ -11,9 +11,12 @@ single
 [`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md)
 function with a formula interface.
 
-For analytical bias-correction estimators (BCA, BCM, corrected score,
-one-step) under misclassification, see the companion vignette
-[`vignette("mcglm", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/mcglm.md).
+For analytical bias-correction estimators under misclassification
+(subtraction correction, expectation correction, induced likelihood,
+corrected scores, BCA/BCM, one-step), see the companion vignette
+[`vignette("mcglm", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/mcglm.md);
+for misclassification matrices estimated from an audit,
+[`vignette("validation", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/validation.md).
 
 ### Supported error types
 
@@ -427,7 +430,8 @@ correction is only a first-order approximation and its bias grows with
 the effect size of the misclassified variable. For logistic or Poisson
 models with strong effects,
 [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
-with `method = "cs"` or `"cs_akn"` is the consistent alternative.
+with `method = "sub"`, `"il"` or `"cs_akn"` is the consistent
+alternative.
 
 ``` r
 

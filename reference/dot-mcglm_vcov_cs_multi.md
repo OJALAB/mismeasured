@@ -16,7 +16,6 @@ Sandwich variance for corrected-score estimator (multicategory)
   Pi,
   pi_z,
   wt = NULL,
-  jacobian = c("analytical", "numerical"),
-  validation = NULL
+  jacobian = c("analytical", "numerical")
 )
 ```

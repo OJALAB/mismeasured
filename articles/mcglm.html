@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -59,9 +59,9 @@
 
       <h1>Bias-corrected GLMs with misclassified covariates: mcglm() and mclm()</h1>
                         <h4 data-toc-skip class="author">Maciej
-Beresewicz, Michal Warmuz</h4>
+Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-16</h4>
+            <h4 data-toc-skip class="date">2026-12-17</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/mcglm.Rmd" class="external-link"><code>vignettes/mcglm.Rmd</code></a></small>
       <div class="d-none name"><code>mcglm.Rmd</code></div>
@@ -72,15 +72,22 @@ Beresewicz, Michal Warmuz</h4>
 <div class="section level2">
 <h2 id="scope">Scope<a class="anchor" aria-label="anchor" href="#scope"></a>
 </h2>
-<p>This vignette describes the analytical bias-correction estimators in
-<strong>mismeasured</strong>: <code><a href="../reference/mcglm.html">mcglm()</a></code> for any supported
-family and <code><a href="../reference/mclm.html">mclm()</a></code>, the Gaussian-fixed wrapper of
-<code><a href="../reference/mcglm.html">mcglm()</a></code>. Five estimators are implemented for GLMs in which
-a discrete covariate is observed only through a misclassified proxy:
-naive, additive bias correction (BCA), multiplicative bias correction
-(BCM), corrected score (CS, two formulations), and a one-step joint
-mixture-likelihood estimator.</p>
-<p>For simulation-extrapolation methods, see the companion vignette
+<p>This vignette describes the analytical estimators of
+<code><a href="../reference/mcglm.html">mcglm()</a></code> (and <code><a href="../reference/mclm.html">mclm()</a></code>, its Gaussian wrapper) for
+GLMs in which a discrete covariate is observed only through a
+misclassified proxy: the naive fit, the additive and multiplicative bias
+corrections (BCA, BCM), the drift-corrected score (CS), the subtraction
+correction (SUB, the default), the expectation correction (EC), the
+induced likelihood (IL), the corrected score of Akazawa, Kinukawa and
+Nakamura (CS-AKN) and a one-step mixture likelihood.</p>
+<p>For a one-page comparison of the estimators, what each conditions on,
+needs and costs, see
+<code><a href="../articles/cheatsheet.html">vignette("cheatsheet", "mismeasured")</a></code>.</p>
+<p>Here the misclassification probabilities are taken as known. When
+they are estimated from an audit, see
+<code><a href="../articles/validation.html">vignette("validation", "mismeasured")</a></code>; for many categories
+and small audits, <code><a href="../articles/sparse.html">vignette("sparse", "mismeasured")</a></code>; for
+simulation-extrapolation,
 <code><a href="../articles/simex.html">vignette("simex", "mismeasured")</a></code>.</p>
 </div>
 <div class="section level2">
@@ -95,8 +102,8 @@ intercept), and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Z</mi><mi>i</mi></msub><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>K</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">Z_i \in \{0, 1, \dots, K-1\}</annotation></semantics></math>
 a latent categorical regressor observed only through a proxy
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><annotation encoding="application/x-tex">\hat Z_i</annotation></semantics></math>.
-For binary problems
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>)
+For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>
 take
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ξ</mi><mi>i</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>Z</mi><mi>i</mi></msub><mo>,</mo><msubsup><mi>x</mi><mi>i</mi><mi>⊤</mi></msubsup><msup><mo stretchy="false" form="postfix">)</mo><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">\xi_i = (Z_i, x_i^\top)^\top</annotation></semantics></math>
 and
@@ -105,234 +112,281 @@ for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>≥</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">K \ge 3</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>Z</mi><mi>i</mi></msub><annotation encoding="application/x-tex">Z_i</annotation></semantics></math>
 is dummy-encoded with baseline
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>
-so
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ξ</mi><mi>i</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msubsup><mi>d</mi><mi>i</mi><mi>⊤</mi></msubsup><mo>,</mo><msubsup><mi>x</mi><mi>i</mi><mi>⊤</mi></msubsup><msup><mo stretchy="false" form="postfix">)</mo><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">\xi_i = (d_i^\top, x_i^\top)^\top</annotation></semantics></math>.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>.
 The parameter is
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ψ</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msup><mi>γ</mi><mi>⊤</mi></msup><mo>,</mo><msup><mi>α</mi><mi>⊤</mi></msup><msup><mo stretchy="false" form="postfix">)</mo><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">\psi = (\gamma^\top, \alpha^\top)^\top</annotation></semantics></math>
-with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>∈</mo><msup><mi>ℝ</mi><mrow><mi>K</mi><mo>−</mo><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\gamma \in \mathbb{R}^{K-1}</annotation></semantics></math>
-on the (dummy-coded) latent regressor and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>∈</mo><msup><mi>ℝ</mi><mi>r</mi></msup></mrow><annotation encoding="application/x-tex">\alpha \in \mathbb{R}^r</annotation></semantics></math>
-on
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>i</mi></msub><annotation encoding="application/x-tex">x_i</annotation></semantics></math>.</p>
-<p>The conditional mean is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ψ</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msup><mi>γ</mi><mi>⊤</mi></msup><mo>,</mo><msup><mi>α</mi><mi>⊤</mi></msup><msup><mo stretchy="false" form="postfix">)</mo><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">\psi = (\gamma^\top, \alpha^\top)^\top</annotation></semantics></math>,
+and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝔼</mi><mo stretchy="false" form="prefix">[</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>∣</mo><msub><mi>Z</mi><mi>i</mi></msub><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">]</mo><mo>=</mo><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>ψ</mi><mi>⊤</mi></msup><msub><mi>ξ</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathbb{E}[Y_i \mid Z_i, x_i] = \mu(\psi^\top \xi_i)</annotation></semantics></math>
-for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>μ</mi><mo>=</mo><msup><mi>g</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\mu = g^{-1}</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>
 the inverse canonical link.</p>
-<p><strong>Misclassification mechanism.</strong> For
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>
-this is summarized by
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>01</mn></msub><mo>=</mo><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>=</mo><mn>1</mn><mo>∣</mo><mi>Z</mi><mo>=</mo><mn>0</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_{01} = \Pr(\hat Z = 1 \mid Z = 0)</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>10</mn></msub><mo>=</mo><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>=</mo><mn>0</mn><mo>∣</mo><mi>Z</mi><mo>=</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_{10} = \Pr(\hat Z = 0 \mid Z = 1)</annotation></semantics></math>,
-and prevalence
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>Z</mi><mo>=</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\pi = \Pr(Z = 1)</annotation></semantics></math>.
-For
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>≥</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">K \ge 3</annotation></semantics></math>,
-by the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>×</mo><mi>K</mi></mrow><annotation encoding="application/x-tex">K \times K</annotation></semantics></math>
-column-stochastic matrix
+<p><strong>Misclassification.</strong>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">Π</mi><mrow><mi>j</mi><mi>ℓ</mi></mrow></msub><mo>=</mo><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>=</mo><mi>j</mi><mo>∣</mo><mi>Z</mi><mo>=</mo><mi>ℓ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Pi_{j\ell} = \Pr(\hat Z = j \mid Z = \ell)</annotation></semantics></math>
-and the prevalence vector
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>π</mi><mn>0</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>π</mi><mrow><mi>K</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\pi_0, \dots, \pi_{K-1})</annotation></semantics></math>.
-We assume nondifferential misclassification:
+(for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>01</mn></msub><mo>=</mo><msub><mi mathvariant="normal">Π</mi><mn>21</mn></msub></mrow><annotation encoding="application/x-tex">p_{01} = \Pi_{21}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>10</mn></msub><mo>=</mo><msub><mi mathvariant="normal">Π</mi><mn>12</mn></msub></mrow><annotation encoding="application/x-tex">p_{10} = \Pi_{12}</annotation></semantics></math>),
+prevalence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>π</mi><mi>ℓ</mi></msub><mo>=</mo><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>Z</mi><mo>=</mo><mi>ℓ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\pi_\ell = \Pr(Z = \ell)</annotation></semantics></math>,
+and predictive probabilities
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>W</mi><mrow><mi>j</mi><mi>ℓ</mi></mrow></msub><mo>=</mo><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>Z</mi><mo>=</mo><mi>ℓ</mi><mo>∣</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>=</mo><mi>j</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msub><mi mathvariant="normal">Π</mi><mrow><mi>j</mi><mi>ℓ</mi></mrow></msub><msub><mi>π</mi><mi>ℓ</mi></msub><mi>/</mi><msub><mo>∑</mo><mi>m</mi></msub><msub><mi mathvariant="normal">Π</mi><mrow><mi>j</mi><mi>m</mi></mrow></msub><msub><mi>π</mi><mi>m</mi></msub></mrow><annotation encoding="application/x-tex">W_{j\ell} = \Pr(Z = \ell \mid \hat Z = j) =
+\Pi_{j\ell}\pi_\ell / \sum_m \Pi_{jm}\pi_m</annotation></semantics></math>.
+Misclassification is nondifferential,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo>⟂</mo><mspace width="-0.167em"></mspace><mspace width="-0.167em"></mspace><mspace width="-0.167em"></mspace><mo>⟂</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>∣</mo><msub><mi>Z</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\hat Z_i \perp\!\!\!\perp (Y_i, x_i) \mid Z_i</annotation></semantics></math>.</p>
+<p><strong>Prevalence.</strong> By default all methods except CS-AKN use
+one prevalence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>
+for every observation, i.e. they assume that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
+is independent of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>.
+When the latent category depends on the covariates they are biased
+unless a covariate-dependent prevalence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>Z</mi><mi>i</mi></msub><mo>=</mo><mn>1</mn><mo>∣</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\rho(x_i) = \Pr(Z_i = 1 \mid x_i)</annotation></semantics></math>
+is supplied (for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>,
+<code>pi_z</code> with one value per observation; the rates
+<code>p01</code> and <code>p10</code> may vary with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+in the same way, see <a href="#covariate-dependent-misclassification-k-2">below</a>) or modelled
+from a validation sample (<code>prevalence_formula = ~ ...</code> and
+<code>misclass_formula = ~ ...</code>; see below and the validation
+vignette).</p>
 </div>
 <div class="section level2">
-<h2 id="the-naive-proxy-score-estimator-and-its-bias">The naive proxy-score estimator and its bias<a class="anchor" aria-label="anchor" href="#the-naive-proxy-score-estimator-and-its-bias"></a>
+<h2 id="the-naive-estimator-and-its-drift">The naive estimator and its drift<a class="anchor" aria-label="anchor" href="#the-naive-estimator-and-its-drift"></a>
 </h2>
-<p>The naive estimator solves the proxy-score equation
-<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>U</mi><mo accent="true">̂</mo></mover><mi>n</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="prefix">{</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>−</mo><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>ψ</mi><mi>⊤</mi></msup><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mo>=</mo><mn>0</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">
-\hat U_n(\psi) = \frac{1}{n} \sum_{i=1}^n \hat\xi_i \{Y_i - \mu(\psi^\top \hat\xi_i)\} = 0.
-</annotation></semantics></math> This is just GLM estimation with
+<p>The naive estimator solves the proxy score
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>U</mi><mo accent="true">̂</mo></mover><mi>n</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="prefix">{</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>−</mo><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>ψ</mi><mi>⊤</mi></msup><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mo>=</mo><mn>0</mn><mo>,</mo></mrow><annotation encoding="application/x-tex">
+\hat U_n(\psi) = \frac{1}{n} \sum_{i=1}^n \hat\xi_i \{Y_i - \mu(\psi^\top \hat\xi_i)\} = 0 ,
+</annotation></semantics></math> i.e. a GLM with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><annotation encoding="application/x-tex">\hat Z_i</annotation></semantics></math>
 in place of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>Z</mi><mi>i</mi></msub><annotation encoding="application/x-tex">Z_i</annotation></semantics></math>.
-It is typically inconsistent for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ψ</mi><mn>0</mn></msub><annotation encoding="application/x-tex">\psi_0</annotation></semantics></math>.
 For binary
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>,
-the package theory (Warmuz &amp; Beresewicz, 2026, Proposition on score
-drift) shows
-<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝔼</mi><mo stretchy="false" form="prefix">[</mo><msub><mover><mi>U</mi><mo accent="true">̂</mo></mover><mi>n</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>ψ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo><mo>=</mo><mi>𝔼</mi><mo stretchy="false" form="prefix">[</mo><msub><mi>m</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>ψ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo><mo>,</mo></mrow><annotation encoding="application/x-tex">
-\mathbb{E}[\hat U_n(\psi_0)] = \mathbb{E}[m_i(\psi_0)],
-</annotation></semantics></math> where the per-observation drift is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
+its expectation at the truth is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝔼</mi><mo stretchy="false" form="prefix">[</mo><msub><mi>m</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>ψ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\mathbb{E}[m_i(\psi_0)]</annotation></semantics></math>,
+with the per-observation drift
 <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>m</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mo stretchy="true" form="prefix">(</mo><mtable><mtr><mtd columnalign="center" style="text-align: center"><mi>−</mi><msub><mi>c</mi><mn>1</mn></msub><mspace width="0.167em"></mspace><msub><mi>δ</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo></mtd></mtr><mtr><mtd columnalign="center" style="text-align: center"><mi>−</mi><msub><mi>c</mi><mn>2</mn></msub><mspace width="0.167em"></mspace><msub><mi>δ</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>x</mi><mi>i</mi></msub></mtd></mtr></mtable><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>δ</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><mi>γ</mi><mo>+</mo><msup><mi>α</mi><mi>⊤</mi></msup><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>α</mi><mi>⊤</mi></msup><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo></mrow><annotation encoding="application/x-tex">
 m_i(\psi) = \begin{pmatrix} -c_1\, \delta_i(\psi) \\ -c_2\, \delta_i(\psi)\, x_i \end{pmatrix},
 \qquad
 \delta_i(\psi) = \mu(\gamma + \alpha^\top x_i) - \mu(\alpha^\top x_i),
-</annotation></semantics></math> with constants
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mn>1</mn></msub><mo>=</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c_1 = p_{01}(1-\pi)</annotation></semantics></math>
+</annotation></semantics></math><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mn>1</mn></msub><mo>=</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c_1 = p_{01}(1-\pi)</annotation></semantics></math>
 and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mn>2</mn></msub><mo>=</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mi>p</mi><mn>10</mn></msub><mi>π</mi></mrow><annotation encoding="application/x-tex">c_2 = p_{01}(1-\pi) - p_{10}\pi</annotation></semantics></math>.
-The multicategory version replaces
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>δ</mi><mi>i</mi></msub><mo>,</mo><msub><mi>c</mi><mn>1</mn></msub><mo>,</mo><msub><mi>c</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\delta_i, c_1, c_2)</annotation></semantics></math>
-with explicit double sums over
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi mathvariant="normal">Π</mi><mo>,</mo><msub><mi>π</mi><mi>z</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Pi, \pi_z)</annotation></semantics></math>
-(Appendix B of the package theory note).</p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mn>2</mn></msub><mo>=</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mi>p</mi><mn>10</mn></msub><mi>π</mi></mrow><annotation encoding="application/x-tex">c_2 = p_{01}(1-\pi) - p_{10}\pi</annotation></semantics></math>
+(Warmuz and Beręsewicz, 2026; the multicategory drift uses
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Pi, \pi)</annotation></semantics></math>
+in the same way). The drift is the conditional expectation of the naive
+score given the covariates,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>m</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msub><mi>𝔼</mi><mi>ψ</mi></msub><mo stretchy="false" form="prefix">[</mo><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="prefix">{</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>−</mo><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>ψ</mi><mi>⊤</mi></msup><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mo>∣</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">m_i(\psi) = \mathbb{E}_\psi[\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} \mid x_i]</annotation></semantics></math>.
+The derivation needs only nondifferential misclassification given
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>i</mi></msub><annotation encoding="application/x-tex">x_i</annotation></semantics></math>,
+so with covariate-dependent probabilities the same formula holds with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mn>1</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>−</mo><mi>ρ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">c_1(x_i) = p_{01}(x_i)\{1 - \rho(x_i)\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mn>2</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msub><mi>c</mi><mn>1</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mi>p</mi><mn>10</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>ρ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c_2(x_i) = c_1(x_i) - p_{10}(x_i)\rho(x_i)</annotation></semantics></math>.</p>
 </div>
 <div class="section level2">
-<h2 id="the-five-estimators">The five estimators<a class="anchor" aria-label="anchor" href="#the-five-estimators"></a>
+<h2 id="the-estimators">The estimators<a class="anchor" aria-label="anchor" href="#the-estimators"></a>
 </h2>
-<table style="width:100%;" class="table">
+<table class="table">
 <colgroup>
-<col width="7%">
-<col width="60%">
-<col width="11%">
-<col width="20%">
+<col width="25%">
+<col width="25%">
+<col width="25%">
+<col width="25%">
 </colgroup>
 <thead><tr class="header">
 <th>Method</th>
-<th>Idea</th>
-<th>Required nuisance</th>
-<th>Asymptotic regime</th>
+<th>Estimating function or idea</th>
+<th>Needs</th>
+<th>Assumes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Z</mi><mo>⟂</mo><mi>x</mi></mrow><annotation encoding="application/x-tex">Z \perp x</annotation></semantics></math>
+</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
 <td><code>naive</code></td>
-<td>proxy GLM, no correction</td>
+<td>proxy GLM</td>
 <td>–</td>
-<td>inconsistent under fixed
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-</td>
+<td>– (inconsistent)</td>
 </tr>
 <tr class="even">
 <td><code>bca</code></td>
-<td>additive:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">a</mi></mrow></msub><mo>=</mo><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo>−</mo><mover><mi>I</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mover><mi>m</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\hat\psi_{\mathrm{bca}} = \hat\psi - \hat I(\hat\psi)^{-1}\hat m(\hat\psi)</annotation></semantics></math>
-</td>
-<td>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>c</mi><mn>1</mn></msub><mo>,</mo><msub><mi>c</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(c_1, c_2)</annotation></semantics></math>
-or
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Pi, \pi)</annotation></semantics></math>
-</td>
-<td>drifting
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>=</mo><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>n</mi><mrow><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn></mrow></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Pi = O(n^{-1/2})</annotation></semantics></math>
-</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo>−</mo><msup><mover><mi>I</mi><mo accent="true">̂</mo></mover><mrow><mi>−</mi><mn>1</mn></mrow></msup><mover><mi>m</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\hat\psi - \hat I^{-1}\hat m(\hat\psi)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\Pi, \pi</annotation></semantics></math></td>
+<td>yes (or per-observation
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>)</td>
 </tr>
 <tr class="odd">
 <td><code>bcm</code></td>
-<td>multiplicative:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">m</mi></mrow></msub><mo>=</mo><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo>−</mo><mo stretchy="false" form="prefix">(</mo><mover><mi>I</mi><mo accent="true">̂</mo></mover><mo>+</mo><mover><mi>M</mi><mo accent="true">̂</mo></mover><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mover><mi>m</mi><mo accent="true">̂</mo></mover></mrow><annotation encoding="application/x-tex">\hat\psi_{\mathrm{bcm}} = \hat\psi - (\hat I + \hat M)^{-1} \hat m</annotation></semantics></math>
-</td>
-<td>same</td>
-<td>drifting
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>=</mo><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>n</mi><mrow><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn></mrow></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Pi = O(n^{-1/2})</annotation></semantics></math>
-</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo>−</mo><mo stretchy="false" form="prefix">(</mo><mover><mi>I</mi><mo accent="true">̂</mo></mover><mo>+</mo><mover><mi>M</mi><mo accent="true">̂</mo></mover><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mover><mi>m</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\hat\psi - (\hat I + \hat M)^{-1}\hat m(\hat\psi)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\Pi, \pi</annotation></semantics></math></td>
+<td>yes (or per-observation
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>)</td>
 </tr>
 <tr class="even">
 <td><code>cs</code></td>
-<td>corrected score: solve
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∑</mo><mi>i</mi></msub><mo stretchy="false" form="prefix">[</mo><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="prefix">{</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>−</mo><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>ψ</mi><mi>⊤</mi></msup><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mo>−</mo><msub><mi>m</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\sum_i [\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi)] = 0</annotation></semantics></math>
-</td>
-<td>same</td>
-<td><strong>fixed
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math></strong></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∑</mo><mi>i</mi></msub><mo stretchy="false" form="prefix">[</mo><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="prefix">{</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>−</mo><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>ψ</mi><mi>⊤</mi></msup><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mo>−</mo><msub><mi>m</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\sum_i [\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} - m_i(\psi)] = 0</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\Pi, \pi</annotation></semantics></math></td>
+<td>yes (or per-observation
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>)</td>
 </tr>
 <tr class="odd">
+<td><code>sub</code></td>
+<td>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∑</mo><mi>i</mi></msub><msub><mover><mi>ξ</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo stretchy="false" form="prefix">{</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>−</mo><msub><mi>ν</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\sum_i \hat\xi_i\{Y_i - \nu_i(\psi)\} = 0</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ν</mi><mi>i</mi></msub><mo>=</mo><msub><mo>∑</mo><mi>ℓ</mi></msub><msub><mi>W</mi><mrow><msub><mover><mi>z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mi>ℓ</mi></mrow></msub><mspace width="0.167em"></mspace><mi>μ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>γ</mi><mi>ℓ</mi></msub><mo>+</mo><msup><mi>α</mi><mi>⊤</mi></msup><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\nu_i = \sum_\ell W_{\hat z_i\ell}\,\mu(\gamma_\ell + \alpha^\top x_i)</annotation></semantics></math>
+</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\Pi, \pi</annotation></semantics></math></td>
+<td>yes (or per-observation
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>,
+or a prevalence model)</td>
+</tr>
+<tr class="even">
+<td><code>ec</code></td>
+<td>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∑</mo><mi>i</mi></msub><msub><mo>∑</mo><mi>ℓ</mi></msub><msub><mi>ω</mi><mrow><mi>i</mi><mi>ℓ</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>S</mi><mrow><mi>i</mi><mi>ℓ</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\sum_i \sum_\ell \omega_{i\ell}(\psi) S_{i\ell}(\psi) = 0</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ω</mi><mrow><mi>i</mi><mi>ℓ</mi></mrow></msub><mo>∝</mo><msub><mi>W</mi><mrow><msub><mover><mi>z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mi>ℓ</mi></mrow></msub><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>∣</mo><mi>ℓ</mi><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\omega_{i\ell} \propto W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)</annotation></semantics></math>
+</td>
+<td>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\Pi, \pi</annotation></semantics></math>,
+response distribution</td>
+<td>yes (or per-observation
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>,
+or a prevalence model)</td>
+</tr>
+<tr class="odd">
+<td><code>il</code></td>
+<td>maximise
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∏</mo><mi>i</mi></msub><msub><mo>∑</mo><mi>ℓ</mi></msub><msub><mi>W</mi><mrow><msub><mover><mi>z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mi>ℓ</mi></mrow></msub><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>∣</mo><mi>ℓ</mi><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\prod_i \sum_\ell W_{\hat z_i\ell} f(Y_i \mid \ell, x_i)</annotation></semantics></math>
+</td>
+<td>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\Pi, \pi</annotation></semantics></math>,
+response distribution</td>
+<td>yes (or per-observation
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>,
+or a prevalence model)</td>
+</tr>
+<tr class="even">
 <td><code>cs_akn</code></td>
-<td>AKN98 corrected score via unbiased surrogate
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><msup><mi>Q</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo>−</mo><msub><mi>p</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">x = Q^{-1}(u - p_0)</annotation></semantics></math>
+<td>corrected score:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∑</mo><mi>i</mi></msub><msub><mo>∑</mo><mi>ℓ</mi></msub><msub><mover><mi>x</mi><mo accent="true">̃</mo></mover><mrow><mi>i</mi><mi>ℓ</mi></mrow></msub><msub><mi>S</mi><mrow><mi>i</mi><mi>ℓ</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\sum_i \sum_\ell \tilde x_{i\ell} S_{i\ell}(\psi) = 0</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>x</mi><mo accent="true">̃</mo></mover><mrow><mi>i</mi><mo>⋅</mo></mrow></msub><annotation encoding="application/x-tex">\tilde x_{i\cdot}</annotation></semantics></math>
+the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><annotation encoding="application/x-tex">\hat z_i</annotation></semantics></math>-th
+column of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Π</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><annotation encoding="application/x-tex">\Pi^{-1}</annotation></semantics></math>
 </td>
 <td>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
 only</td>
-<td><strong>fixed
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math></strong></td>
+<td>no</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>onestep</code></td>
-<td>maximize
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∏</mo><mi>i</mi></msub><msub><mo>∑</mo><mi>ℓ</mi></msub><msub><mi>π</mi><mi>ℓ</mi></msub><msub><mi mathvariant="normal">Π</mi><mrow><msub><mover><mi>z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo>+</mo><mn>1</mn><mo>,</mo><mi>ℓ</mi><mo>+</mo><mn>1</mn></mrow></msub><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>∣</mo><mi>Z</mi><mo>=</mo><mi>ℓ</mi><mo>,</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\prod_i \sum_\ell \pi_\ell \Pi_{\hat z_i+1, \ell+1} f(Y_i \mid Z = \ell, \psi)</annotation></semantics></math>
-via RTMB</td>
-<td>(see below)</td>
-<td>fixed
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-</td>
+<td>maximise
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∏</mo><mi>i</mi></msub><msub><mo>∑</mo><mi>ℓ</mi></msub><msub><mi>ω</mi><mrow><msub><mover><mi>z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mi>ℓ</mi></mrow></msub><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>∣</mo><mi>ℓ</mi><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\prod_i \sum_\ell \omega_{\hat z_i\ell} f(Y_i \mid \ell, x_i)</annotation></semantics></math>
+with free or fixed weights</td>
+<td>– (<code>fix_omega = TRUE</code>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\Pi, \pi</annotation></semantics></math>)</td>
+<td>yes</td>
 </tr>
 </tbody>
 </table>
-<p><code>bca</code> and <code>bcm</code> remove the leading
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mrow><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn></mrow></msup><annotation encoding="application/x-tex">n^{-1/2}</annotation></semantics></math>
-bias under a drifting-sequence regime where misclassification
-probabilities shrink with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>.
-<code>cs</code> and <code>cs_akn</code> are unbiased estimating
-equations under fixed
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-– they remain consistent even when misclassification is moderate or
-large. <code>onestep</code> is a likelihood-based alternative
-implemented through automatic differentiation (<code>RTMB</code>); it
-estimates mixture weights jointly with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ψ</mi><annotation encoding="application/x-tex">\psi</annotation></semantics></math>
-unless <code>fix_omega = TRUE</code>.</p>
+<p>Here
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mrow><mi>i</mi><mi>ℓ</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">S_{i\ell}(\psi)</annotation></semantics></math>
+is the complete-data score at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Z</mi><mi>i</mi></msub><mo>=</mo><mi>ℓ</mi></mrow><annotation encoding="application/x-tex">Z_i = \ell</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>⋅</mi><mo>∣</mo><mi>ℓ</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(\cdot \mid \ell, x)</annotation></semantics></math>
+the response density (Poisson, Bernoulli, or normal with an estimated
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>σ</mi><annotation encoding="application/x-tex">\sigma</annotation></semantics></math>).
+<code>ec</code>, <code>il</code> and <code>onestep</code> need a count
+response for Poisson and a 0/1 response for the binomial family.</p>
 <div class="section level3">
-<h3 id="two-cs-formulations">Two CS formulations<a class="anchor" aria-label="anchor" href="#two-cs-formulations"></a>
+<h3 id="how-they-relate">How they relate<a class="anchor" aria-label="anchor" href="#how-they-relate"></a>
 </h3>
-<p>The package implements <em>two</em> corrected-score estimators that
-solve the same population equation but differ in finite-sample form:</p>
 <ul>
 <li>
-<strong><code>cs</code> (drift)</strong> keeps the proxy as-is and
-adds the explicit drift
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>m</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">m_i(\psi)</annotation></semantics></math>
-to the naive score. Needs
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi mathvariant="normal">Π</mi><mo>,</mo><msub><mi>π</mi><mi>z</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Pi, \pi_z)</annotation></semantics></math>.
-(Warmuz &amp; Beresewicz, 2026, Theorem on the corrected-score
-estimator; Battaglia et al., 2025 for the linear-model origin.)</li>
+<strong><code>sub</code> dominates <code>cs</code>.</strong>
+<code>cs</code> subtracts the conditional expectation of the naive score
+given
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>;
+<code>sub</code> (Yi, Yan, Liao and Spiegelman, 2019, Section 3.2)
+subtracts it given
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\hat Z, x)</annotation></semantics></math>.
+The two estimating functions differ by a term with conditional mean zero
+given
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>,
+so they have the same Jacobian and the middle matrix of <code>cs</code>
+is that of <code>sub</code> plus the variance of that term:
+<code>sub</code> is never less efficient. Despite its name,
+<code>cs</code> is not a corrected score in the sense of Nakamura
+(1990); the label is kept for compatibility.</li>
 <li>
-<strong><code>cs_akn</code> (unbiased surrogate)</strong> transforms
-the regressor via
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><msup><mi>Q</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo>−</mo><msub><mi>p</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">x = Q^{-1}(u - p_0)</annotation></semantics></math>
-where
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mo stretchy="false" form="prefix">[</mo><msub><mi>p</mi><mn>1</mn></msub><mo>−</mo><msub><mi>p</mi><mn>0</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>p</mi><mrow><mi>K</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>p</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">Q = [p_1 - p_0, \ldots, p_{K-1} - p_0]</annotation></semantics></math>,
-then substitutes into the log-likelihood. Needs only
+<strong><code>ec</code> and <code>il</code> coincide with known
+probabilities.</strong> The EC estimating function, the posterior mean
+of the complete-data score (Section 3.3), is the score of the induced
+likelihood (Section 3.1; their Appendix A), and both equal
+<code>onestep</code> with <code>fix_omega = TRUE</code>. They use the
+full response distribution and are the efficient estimators when it is
+correctly specified. They differ once the probabilities are estimated:
+<code>ec</code> plugs them in, <code>il</code> estimates them jointly
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ψ</mi><annotation encoding="application/x-tex">\psi</annotation></semantics></math>.</li>
+<li>
+<strong>Structural versus functional.</strong> <code>cs</code>,
+<code>sub</code>, <code>ec</code> and <code>il</code> are structural:
+they need the distribution of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
+given
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+(here a constant prevalence, or a prevalence model). <code>cs_akn</code>
+(Akazawa, Kinukawa and Nakamura, 1998; Yi et al., 2019, eq. 17) is
+functional: its conditional expectation given
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>Y</mi><mo>,</mo><mi>Z</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(Y, Z, x)</annotation></semantics></math>
+is the complete-data score whatever the distribution of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>,
+so it needs only
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-–
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>π</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\pi_z</annotation></semantics></math>
-cancels out. (Akazawa, Kinukawa &amp; Nakamura, 1998.)</li>
+and stays consistent when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
+depends on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>.
+The price is a larger variance and an inversion of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mo stretchy="false" form="prefix">[</mo><msub><mi>p</mi><mn>1</mn></msub><mo>−</mo><msub><mi>p</mi><mn>0</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>p</mi><mrow><mi>K</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>p</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">Q = [p_1 - p_0, \dots, p_{K-1} - p_0]</annotation></semantics></math>
+that becomes unstable when the classifier is weak (Yi et al., 2019,
+Section 3.5).</li>
+<li>
+<strong><code>bca</code> and <code>bcm</code></strong> are one-step
+approximations to <code>cs</code> derived under misclassification
+probabilities that shrink with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+(Battaglia et al., 2025); with fixed misclassification <code>bcm</code>
+is close to <code>cs</code> and <code>bca</code> keeps a first-order
+bias.</li>
 </ul>
-<p>The two are population-equivalent at
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ψ</mi><mn>0</mn></msub><annotation encoding="application/x-tex">\psi_0</annotation></semantics></math>.
-Empirically they agree to
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\sim 10^{-4}</annotation></semantics></math>
-for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>
-and within sampling noise for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>≥</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">K \ge 3</annotation></semantics></math>;
-<code>cs_akn</code>’s SD is slightly larger when
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-has off-diagonals away from zero (the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>Q</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><annotation encoding="application/x-tex">Q^{-1}</annotation></semantics></math>
-amplifies single-observation contributions).</p>
 </div>
 <div class="section level3">
 <h3 id="inference">Inference<a class="anchor" aria-label="anchor" href="#inference"></a>
 </h3>
-<p>All five estimators report an asymptotic variance through
-<code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>:</p>
+<p>With known probabilities:</p>
 <ul>
-<li>naive / BCA / BCM:
+<li>naive, BCA, BCM:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>A</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mi>C</mi><msup><mi>A</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">A^{-1} C A^{-1}</annotation></semantics></math>
-where
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>=</mo><mi>𝔼</mi><mo stretchy="false" form="prefix">[</mo><mover><mi>μ</mi><mo accent="true">̇</mo></mover><mo stretchy="false" form="prefix">(</mo><msubsup><mi>ψ</mi><mn>0</mn><mi>⊤</mi></msubsup><msub><mi>ξ</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msub><mi>ξ</mi><mi>i</mi></msub><msubsup><mi>ξ</mi><mi>i</mi><mi>⊤</mi></msubsup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">A = \mathbb{E}[\dot\mu(\psi_0^\top\xi_i)\xi_i\xi_i^\top]</annotation></semantics></math>
-and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mi>𝔼</mi><mo stretchy="false" form="prefix">[</mo><msubsup><mi>ε</mi><mi>i</mi><mn>2</mn></msubsup><msub><mi>ξ</mi><mi>i</mi></msub><msubsup><mi>ξ</mi><mi>i</mi><mi>⊤</mi></msubsup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">C = \mathbb{E}[\varepsilon_i^2 \xi_i \xi_i^\top]</annotation></semantics></math>.</li>
-<li>CS / cs_akn:
+(drifting-regime formula); <code>vcov_corrected = TRUE</code> gives a
+more conservative BCA/BCM sandwich;</li>
+<li>CS, SUB, EC, CS-AKN: the Z-estimator sandwich
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>J</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mi>S</mi><msup><mi>J</mi><mrow><mi>−</mi><mi>⊤</mi></mrow></msup></mrow><annotation encoding="application/x-tex">J^{-1} S J^{-\top}</annotation></semantics></math>
-with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>=</mo><mi>−</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>I</mi><mo accent="true">̂</mo></mover><mo>+</mo><mover><mi>M</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">J = -(\hat I + \hat M)</annotation></semantics></math>
-(cs) or
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>=</mo><mi>−</mi><msub><mi>I</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">k</mi><mi mathvariant="normal">n</mi></mrow></msub></mrow><annotation encoding="application/x-tex">J = -I_{\mathrm{akn}}</annotation></semantics></math>
-(cs_akn) and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mi>𝔼</mi><mo stretchy="false" form="prefix">[</mo><msub><mi>ϕ</mi><mi>i</mi></msub><msubsup><mi>ϕ</mi><mi>i</mi><mi>⊤</mi></msubsup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">S = \mathbb{E}[\phi_i \phi_i^\top]</annotation></semantics></math>.</li>
+(EC with the Louis-identity Jacobian);</li>
 <li>onestep: inverse Hessian of the integrated log-likelihood.</li>
 </ul>
-<p>Set <code>vcov_corrected = TRUE</code> in <code><a href="../reference/mcglm.html">mcglm()</a></code> to get
-a more conservative BCA/BCM sandwich that accounts for the additional
-uncertainty from estimating
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>m</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\hat m(\hat\psi)</annotation></semantics></math>.</p>
+<p>With a validation sample, every corrected method propagates the
+uncertainty of the estimated probabilities through stacked estimating
+functions (or the joint likelihood for <code>il</code>), and bootstrap
+or posterior variances are available; see the validation vignette.</p>
 </div>
 </div>
 <div class="section level2">
@@ -353,89 +407,32 @@ uncertainty from estimating
 <span></span>
 <span><span class="va">df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">y</span>, z <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">z_hat</span><span class="op">)</span>, x1 <span class="op">=</span> <span class="va">x1</span><span class="op">)</span></span>
 <span></span>
+<span><span class="va">methods</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"bca"</span>, <span class="st">"bcm"</span>, <span class="st">"cs"</span>, <span class="st">"sub"</span>, <span class="st">"ec"</span>, <span class="st">"il"</span>, <span class="st">"cs_akn"</span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
-<span>             method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"bca"</span>, <span class="st">"bcm"</span>, <span class="st">"cs"</span>, <span class="st">"cs_akn"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">fit</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Call:</span></span>
-<span><span class="co">#&gt; mcglm(formula = y ~ mc(z, Pi) + x1, data = df, family = "poisson", </span></span>
-<span><span class="co">#&gt;     method = c("naive", "bca", "bcm", "cs", "cs_akn"))</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Family: poisson  |  n = 5000, K = 2, p = 3</span></span>
-<span><span class="co">#&gt; Methods: naive, bca, bcm, cs, cs_akn</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Coefficients:</span></span>
-<span><span class="co">#&gt;              NAIVE    BCA      BCM      CS       CS_AKN </span></span>
-<span><span class="co">#&gt; gamma         0.6803   0.8182   0.8548   0.8554   0.8559</span></span>
-<span><span class="co">#&gt; (Intercept)  -0.4362  -0.5043  -0.5223  -0.5265  -0.5253</span></span>
-<span><span class="co">#&gt; x1            0.6906   0.6885   0.6879   0.6880   0.6849</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Degrees of Freedom: 5000 Total (i.e. Null);  4997 Residual</span></span>
-<span><span class="co">#&gt; Null Deviance:     9333 </span></span>
-<span><span class="co">#&gt; Residual Deviance: 5605  | AIC (naive): 12610</span></span></code></pre></div>
-<p>The naive
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>γ</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat\gamma</annotation></semantics></math>
-is biased toward zero; all four corrections recover
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>γ</mi><mn>0</mn></msub><mo>=</mo><mn>0.8</mn></mrow><annotation encoding="application/x-tex">\gamma_0 = 0.8</annotation></semantics></math>.</p>
+<span>             method <span class="op">=</span> <span class="va">methods</span>, pi_z <span class="op">=</span> <span class="fl">0.4</span><span class="op">)</span></span>
+<span><span class="va">gamma_hat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">methods</span>, <span class="kw">function</span><span class="op">(</span><span class="va">m</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit</span>, method <span class="op">=</span> <span class="va">m</span><span class="op">)</span><span class="op">[[</span><span class="st">"gamma"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">se_gamma</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">methods</span>, <span class="kw">function</span><span class="op">(</span><span class="va">m</span><span class="op">)</span> <span class="va">fit</span><span class="op">$</span><span class="va">se</span><span class="op">[[</span><span class="va">m</span><span class="op">]</span><span class="op">]</span><span class="op">[[</span><span class="st">"gamma"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>estimate <span class="op">=</span> <span class="va">gamma_hat</span>, se <span class="op">=</span> <span class="va">se_gamma</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;          naive   bca   bcm    cs   sub    ec    il cs_akn</span></span>
+<span><span class="co">#&gt; estimate 0.680 0.818 0.854 0.855 0.855 0.853 0.853  0.856</span></span>
+<span><span class="co">#&gt; se       0.028 0.029 0.029 0.036 0.036 0.032 0.032  0.036</span></span></code></pre></div>
+<p>The true effect is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>γ</mi><mn>0</mn></msub><mo>=</mo><mn>0.8</mn></mrow><annotation encoding="application/x-tex">\gamma_0 = 0.8</annotation></semantics></math>.
+The naive estimate, 0.680, is attenuated; the corrected estimates lie
+between 0.818 and 0.856. Among the estimators valid under fixed
+misclassification, the standard error of <code>sub</code> (0.0362) is no
+larger than that of <code>cs</code> (0.0363); <code>ec</code> and
+<code>il</code> coincide (0.853) and, using the Poisson distribution of
+the response, have the smallest standard error (0.0322);
+<code>cs_akn</code> has 0.0364. The standard errors of <code>bca</code>
+and <code>bcm</code> come from the drifting-misclassification theory and
+are not comparable.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Call:</span></span>
-<span><span class="co">#&gt; mcglm(formula = y ~ mc(z, Pi) + x1, data = df, family = "poisson", </span></span>
-<span><span class="co">#&gt;     method = c("naive", "bca", "bcm", "cs", "cs_akn"))</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Family: poisson  |  n = 5000, K = 2, p = 3</span></span>
-<span><span class="co">#&gt; Methods: naive, bca, bcm, cs, cs_akn</span></span>
-<span><span class="co">#&gt; z categories (Pi assumed in this order): 0 (baseline), 1</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; --- NAIVE ---</span></span>
-<span><span class="co">#&gt;             Estimate Std. Error z value Pr(&gt;|z|)    </span></span>
-<span><span class="co">#&gt; gamma        0.68035    0.02846   23.90   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; (Intercept) -0.43620    0.02370  -18.41   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; x1           0.69055    0.01553   44.46   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; ---</span></span>
-<span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; --- BCA ---</span></span>
-<span><span class="co">#&gt;             Estimate Std. Error z value Pr(&gt;|z|)    </span></span>
-<span><span class="co">#&gt; gamma        0.81819    0.02908   28.14   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; (Intercept) -0.50429    0.02517  -20.04   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; x1           0.68848    0.01568   43.90   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; ---</span></span>
-<span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; --- BCM ---</span></span>
-<span><span class="co">#&gt;             Estimate Std. Error z value Pr(&gt;|z|)    </span></span>
-<span><span class="co">#&gt; gamma        0.85477    0.02932   29.15   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; (Intercept) -0.52234    0.02560  -20.41   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; x1           0.68790    0.01574   43.70   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; ---</span></span>
-<span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; --- CS ---</span></span>
-<span><span class="co">#&gt;             Estimate Std. Error z value Pr(&gt;|z|)    </span></span>
-<span><span class="co">#&gt; gamma        0.85535    0.03635   23.53   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; (Intercept) -0.52649    0.02790  -18.87   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; x1           0.68795    0.01594   43.16   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; ---</span></span>
-<span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; --- CS_AKN ---</span></span>
-<span><span class="co">#&gt;             Estimate Std. Error z value Pr(&gt;|z|)    </span></span>
-<span><span class="co">#&gt; gamma        0.85593    0.03639   23.52   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; (Intercept) -0.52533    0.02806  -18.72   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; x1           0.68490    0.01669   41.04   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; ---</span></span>
-<span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Residual deviance (naive): 5605  on 4997 degrees of freedom</span></span>
-<span><span class="co">#&gt; AIC (naive): 12610</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Bias correction (difference from naive):</span></span>
-<span><span class="co">#&gt;              bca        bcm        cs         cs_akn   </span></span>
-<span><span class="co">#&gt; gamma         0.137840   0.174425   0.175005   0.175581</span></span>
-<span><span class="co">#&gt; (Intercept)  -0.068093  -0.086142  -0.090290  -0.089125</span></span>
-<span><span class="co">#&gt; x1           -0.002073  -0.002656  -0.002603  -0.005655</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">sub</span></span>
+<span><span class="co">#&gt;               Estimate Std. Error   z value      Pr(&gt;|z|)</span></span>
+<span><span class="co">#&gt; gamma        0.8551573 0.03623851  23.59802 4.038479e-123</span></span>
+<span><span class="co">#&gt; (Intercept) -0.5253316 0.02776330 -18.92180  7.543496e-80</span></span>
+<span><span class="co">#&gt; x1           0.6905543 0.01553178  44.46073  0.000000e+00</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="binary-misclassification-logistic-response">Binary misclassification, logistic response<a class="anchor" aria-label="anchor" href="#binary-misclassification-logistic-response"></a>
@@ -451,16 +448,13 @@ is biased toward zero; all four corrections recover
 <span></span>
 <span><span class="va">dfb</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">y</span>, z <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">zh</span><span class="op">)</span>, x1 <span class="op">=</span> <span class="va">x1</span><span class="op">)</span></span>
 <span><span class="va">fitb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">dfb</span>, family <span class="op">=</span> <span class="st">"binomial"</span>,</span>
-<span>              method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"cs"</span>, <span class="st">"cs_akn"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fitb</span>, method <span class="op">=</span> <span class="st">"naive"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
-<span><span class="co">#&gt;   0.6661615  -0.3362542   0.5299033</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fitb</span>, method <span class="op">=</span> <span class="st">"cs"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
-<span><span class="co">#&gt;   0.9279532  -0.4041620   0.5409704</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fitb</span>, method <span class="op">=</span> <span class="st">"cs_akn"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
-<span><span class="co">#&gt;   0.9276973  -0.4041227   0.5399984</span></span></code></pre></div>
+<span>              method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"sub"</span>, <span class="st">"il"</span>, <span class="st">"cs_akn"</span><span class="op">)</span>, pi_z <span class="op">=</span> <span class="fl">0.4</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="va">fitb</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;        gamma (Intercept)    x1</span></span>
+<span><span class="co">#&gt; naive  0.666      -0.336 0.530</span></span>
+<span><span class="co">#&gt; cs_akn 0.928      -0.404 0.540</span></span>
+<span><span class="co">#&gt; sub    0.926      -0.405 0.542</span></span>
+<span><span class="co">#&gt; il     0.927      -0.406 0.542</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="multicategory-misclassification-k-3">Multicategory misclassification
@@ -468,9 +462,7 @@ is biased toward zero; all four corrections recover
 </h3>
 <p>For
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>≥</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">K \ge 3</annotation></semantics></math>
-pass the misclassification matrix and (for
-<code>cs</code>/<code>bca</code>/<code>bcm</code>) the prevalence vector
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>.
+pass the misclassification matrix and the prevalence vector;
 <code>cs_akn</code> needs only
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
@@ -483,24 +475,122 @@ pass the misclassification matrix and (for
 <span><span class="va">ym</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="va">n</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1.0</span>, <span class="op">-</span><span class="fl">0.9</span><span class="op">)</span><span class="op">[</span><span class="va">Z</span> <span class="op">+</span> <span class="fl">1</span><span class="op">]</span> <span class="op">+</span> <span class="fl">0.8</span> <span class="op">-</span> <span class="fl">0.7</span> <span class="op">*</span> <span class="va">x1</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">fit3</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">ym</span>, z_hat <span class="op">=</span> <span class="va">Zh</span>, x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="fl">1</span>, <span class="va">x1</span><span class="op">)</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
-<span>              method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"cs"</span>, <span class="st">"cs_akn"</span><span class="op">)</span>,</span>
+<span>              method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"sub"</span>, <span class="st">"il"</span>, <span class="st">"cs_akn"</span><span class="op">)</span>,</span>
 <span>              Pi <span class="op">=</span> <span class="va">Pi3</span>, pi_z <span class="op">=</span> <span class="va">pi3</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit3</span>, method <span class="op">=</span> <span class="st">"cs"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;     gamma1     gamma2     alpha0     alpha1 </span></span>
-<span><span class="co">#&gt;  0.9974917 -1.2197661  0.8089698 -0.6927194</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit3</span>, method <span class="op">=</span> <span class="st">"cs_akn"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;     gamma1     gamma2     alpha0     alpha1 </span></span>
-<span><span class="co">#&gt;  0.9985326 -1.2428888  0.8066988 -0.6920223</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="va">fit3</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;        gamma1 gamma2 alpha0 alpha1</span></span>
+<span><span class="co">#&gt; naive   0.747 -0.354  0.886 -0.694</span></span>
+<span><span class="co">#&gt; cs_akn  0.999 -1.243  0.807 -0.692</span></span>
+<span><span class="co">#&gt; sub     1.001 -1.143  0.805 -0.694</span></span>
+<span><span class="co">#&gt; il      1.004 -0.998  0.803 -0.694</span></span></code></pre></div>
+<p>The true effects are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1.0</mn><mo>,</mo><mi>−</mi><mn>0.9</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\gamma = (1.0, -0.9)</annotation></semantics></math>.</p>
+</div>
+<div class="section level3">
+<h3 id="covariate-dependent-misclassification-k-2">Covariate-dependent misclassification
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>)<a class="anchor" aria-label="anchor" href="#covariate-dependent-misclassification-k-2"></a>
+</h3>
+<p>For a binary latent category, <code>p01</code>, <code>p10</code> and
+<code>pi_z</code> may hold one value per observation:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_{01}(x_i)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>10</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_{10}(x_i)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>Z</mi><mi>i</mi></msub><mo>=</mo><mn>1</mn><mo>∣</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\rho(x_i) = \Pr(Z_i = 1 \mid x_i)</annotation></semantics></math>,
+for example predictions from models fitted on an audit.
+<code>bca</code>, <code>bcm</code> and <code>cs</code> then use the
+drift with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mn>1</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c_1(x_i)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mn>2</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c_2(x_i)</annotation></semantics></math>,
+<code>sub</code>, <code>ec</code> and <code>il</code> use
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>Z</mi><mi>i</mi></msub><mo>=</mo><mi>ℓ</mi><mo>∣</mo><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Pr(Z_i = \ell \mid \hat Z_i, x_i)</annotation></semantics></math>,
+and <code>cs_akn</code> the surrogate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo>−</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mi>/</mi><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mi>p</mi><mn>10</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\hat Z_i - p_{01}(x_i)\} / \{1 - p_{01}(x_i) - p_{10}(x_i)\}</annotation></semantics></math>.
+The probabilities are treated as known. Below,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
+and both error rates depend on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>:</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">n</span>   <span class="op">&lt;-</span> <span class="fl">5000</span></span>
+<span><span class="va">x1</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
+<span><span class="va">rho</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="op">-</span><span class="fl">0.5</span> <span class="op">+</span> <span class="fl">1.5</span> <span class="op">*</span> <span class="va">x1</span><span class="op">)</span>   <span class="co"># P(Z = 1 | x)</span></span>
+<span><span class="va">p01</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="op">-</span><span class="fl">2.5</span> <span class="op">+</span> <span class="fl">1.0</span> <span class="op">*</span> <span class="va">x1</span><span class="op">)</span>   <span class="co"># P(Z_hat = 1 | Z = 0, x)</span></span>
+<span><span class="va">p10</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1.5</span> <span class="op">-</span> <span class="fl">0.8</span> <span class="op">*</span> <span class="va">x1</span><span class="op">)</span>   <span class="co"># P(Z_hat = 0 | Z = 1, x)</span></span>
+<span><span class="va">z</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="va">rho</span><span class="op">)</span></span>
+<span><span class="va">zh</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">z</span> <span class="op">==</span> <span class="fl">1</span>, <span class="fl">1</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="va">p10</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="va">p01</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">y</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="va">n</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fl">0.6</span> <span class="op">*</span> <span class="va">z</span> <span class="op">-</span> <span class="fl">0.4</span> <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">x1</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">dfx</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">y</span>, z <span class="op">=</span> <span class="va">zh</span>, x1 <span class="op">=</span> <span class="va">x1</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">mx</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"cs"</span>, <span class="st">"sub"</span>, <span class="st">"il"</span>, <span class="st">"cs_akn"</span><span class="op">)</span></span>
+<span><span class="va">fit_avg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">dfx</span>, method <span class="op">=</span> <span class="va">mx</span>,</span>
+<span>                 p01 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">p01</span><span class="op">)</span>, p10 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">p10</span><span class="op">)</span>, pi_z <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">rho</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">fit_x</span>   <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">dfx</span>, method <span class="op">=</span> <span class="va">mx</span>,</span>
+<span>                 p01 <span class="op">=</span> <span class="va">p01</span>, p10 <span class="op">=</span> <span class="va">p10</span>, pi_z <span class="op">=</span> <span class="va">rho</span><span class="op">)</span></span>
+<span><span class="va">gx</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>averaged        <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">mx</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_avg</span>, method <span class="op">=</span> <span class="va">k</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>            per_observation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">mx</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_x</span>, method <span class="op">=</span> <span class="va">k</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>            se              <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">mx</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov</a></span><span class="op">(</span><span class="va">fit_x</span>, method <span class="op">=</span> <span class="va">k</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">]</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">gx</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                 naive    cs   sub    il cs_akn</span></span>
+<span><span class="co">#&gt; averaged        0.456 0.818 0.660 0.645  1.306</span></span>
+<span><span class="co">#&gt; per_observation 0.456 0.650 0.646 0.650  0.652</span></span>
+<span><span class="co">#&gt; se              0.034 0.051 0.050 0.046  0.051</span></span></code></pre></div>
+<p>The true effect is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>γ</mi><mn>0</mn></msub><mo>=</mo><mn>0.6</mn></mrow><annotation encoding="application/x-tex">\gamma_0 = 0.6</annotation></semantics></math>.
+With the averaged probabilities <code>cs</code> (0.818) and especially
+<code>cs_akn</code> (1.306), whose surrogate relies on the error rates
+alone, are far from it; with the per-observation probabilities the
+corrected estimates lie between 0.646 and 0.652.</p>
+<p><strong>Estimated from a validation sample.</strong> In practice the
+three probabilities are unknown. With an audit,
+<code>misclass_formula</code> fits logits of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><mi>v</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_{01}(v)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>10</mn></msub><mo stretchy="false" form="prefix">(</mo><mi>v</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_{10}(v)</annotation></semantics></math>
+on the audited units of each true category, and
+<code>prevalence_formula</code> a logit of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo stretchy="false" form="prefix">(</mo><mi>v</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\rho(v)</annotation></semantics></math>;
+their uncertainty enters the stacked sandwich. Here the first 800 rows
+are audited:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">idx_x</span> <span class="op">&lt;-</span> <span class="fl">1</span><span class="op">:</span><span class="fl">800</span></span>
+<span><span class="va">val_x</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/validation_sample.html">validation_sample</a></span><span class="op">(</span><span class="va">z</span><span class="op">[</span><span class="va">idx_x</span><span class="op">]</span>, index <span class="op">=</span> <span class="va">idx_x</span><span class="op">)</span></span>
+<span><span class="va">mv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"cs"</span>, <span class="st">"sub"</span>, <span class="st">"ec"</span>, <span class="st">"cs_akn"</span><span class="op">)</span></span>
+<span><span class="va">fit_v</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">dfx</span>, method <span class="op">=</span> <span class="va">mv</span>, validation <span class="op">=</span> <span class="va">val_x</span>,</span>
+<span>               misclass_formula <span class="op">=</span> <span class="op">~</span> <span class="va">x1</span>, prevalence_formula <span class="op">=</span> <span class="op">~</span> <span class="va">x1</span><span class="op">)</span></span>
+<span><span class="va">fit_v0</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">dfx</span>, method <span class="op">=</span> <span class="va">mv</span>, validation <span class="op">=</span> <span class="va">val_x</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">gv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>constant    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">mv</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_v0</span>, method <span class="op">=</span> <span class="va">k</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>            formulas    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">mv</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_v</span>, method <span class="op">=</span> <span class="va">k</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>            se_formulas <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">mv</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="va">fit_v</span><span class="op">$</span><span class="va">se</span><span class="op">[[</span><span class="va">k</span><span class="op">]</span><span class="op">]</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">gv</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;             naive    cs   sub    ec cs_akn</span></span>
+<span><span class="co">#&gt; constant    0.456 0.653 0.585 0.587  0.777</span></span>
+<span><span class="co">#&gt; formulas    0.456 0.660 0.637 0.638  0.655</span></span>
+<span><span class="co">#&gt; se_formulas 0.034 0.060 0.052 0.045  0.067</span></span></code></pre></div>
+<p>With constant probabilities <code>cs_akn</code> gives 0.777 and
+<code>sub</code> 0.585; with the formulas the corrected estimates lie
+between 0.637 and 0.660, within one standard error of 0.6. Without the
+formulas <code><a href="../reference/mcglm.html">mcglm()</a></code> estimates constant probabilities and warns
+that the audit contradicts them; the tests are kept in the fit:</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fit_v0</span><span class="op">$</span><span class="va">covariate_tests</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"check"</span>, <span class="st">"part"</span>, <span class="st">"statistic"</span>, <span class="st">"df"</span>, <span class="st">"p.value"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;               check  part statistic df      p.value</span></span>
+<span><span class="co">#&gt; 1        prevalence Z ~ x 206.40146  1 8.375215e-47</span></span>
+<span><span class="co">#&gt; 2 misclassification   p01  35.77141  1 2.218803e-09</span></span>
+<span><span class="co">#&gt; 3 misclassification   p10  12.11917  1 4.990620e-04</span></span>
+<span><span class="co">#&gt; 4 misclassification   all  47.89058  2 3.987436e-11</span></span></code></pre></div>
+<p><code>il</code> and <code>onestep</code> are not yet available with
+<code>misclass_formula</code>.</p>
 </div>
 <div class="section level3">
 <h3 id="confidence-intervals">Confidence intervals<a class="anchor" aria-label="anchor" href="#confidence-intervals"></a>
 </h3>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span>, method <span class="op">=</span> <span class="st">"cs"</span><span class="op">)</span></span>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span>, method <span class="op">=</span> <span class="st">"sub"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                  2.5 %     97.5 %</span></span>
-<span><span class="co">#&gt; gamma        0.7841097  0.9265936</span></span>
-<span><span class="co">#&gt; (Intercept) -0.5811827 -0.4717990</span></span>
-<span><span class="co">#&gt; x1           0.6567124  0.7191898</span></span>
+<span><span class="co">#&gt; gamma        0.7841311  0.9261835</span></span>
+<span><span class="co">#&gt; (Intercept) -0.5797466 -0.4709165</span></span>
+<span><span class="co">#&gt; x1           0.6601126  0.7209960</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span>, method <span class="op">=</span> <span class="st">"cs_akn"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                  2.5 %     97.5 %</span></span>
 <span><span class="co">#&gt; gamma        0.7845970  0.9272574</span></span>
@@ -510,17 +600,15 @@ pass the misclassification matrix and (for
 <div class="section level3">
 <h3 id="one-step-joint-mixture-likelihood">One-step (joint mixture likelihood)<a class="anchor" aria-label="anchor" href="#one-step-joint-mixture-likelihood"></a>
 </h3>
-<p>The one-step estimator maximizes the integrated mixture likelihood
-across the latent categories. It uses <code>RTMB</code> for automatic
-differentiation and is robust under fixed
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-for any
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>.
-Mixture weights can be estimated jointly (default) or fixed at
-user-supplied
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>π</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\pi_z</annotation></semantics></math>
-via <code>fix_omega = TRUE</code>.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<p>With <code>fix_omega = FALSE</code> (default) the one-step estimator
+estimates the mixture weights jointly with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ψ</mi><annotation encoding="application/x-tex">\psi</annotation></semantics></math>
+from the main study alone, so it needs no misclassification
+probabilities but relies on the mixture being identified by the response
+distribution; with <code>fix_omega = TRUE</code> and known probabilities
+it equals <code>il</code> and <code>ec</code>. It uses
+<code>RTMB</code>.</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_os</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>                method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"onestep"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_os</span>, method <span class="op">=</span> <span class="st">"onestep"</span><span class="op">)</span></span>
@@ -535,10 +623,9 @@ via <code>fix_omega = TRUE</code>.</p>
 <p><code><a href="../reference/mclm.html">mclm()</a></code> is a thin wrapper around <code><a href="../reference/mcglm.html">mcglm()</a></code>
 with <code>family = "gaussian"</code>, in the spirit of base R’s
 <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm()</a></code> versus <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>. All other arguments forward
-unchanged and the returned object remains of class <code>"mcglm"</code>,
-so all S3 methods (<code>summary</code>, <code>vcov</code>,
-<code>confint</code>, …) work identically.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+unchanged and the returned object remains of class
+<code>"mcglm"</code>.</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">n</span>  <span class="op">&lt;-</span> <span class="fl">4000</span></span>
 <span><span class="va">Pi</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.9</span>, <span class="fl">0.1</span>, <span class="fl">0.1</span>, <span class="fl">0.9</span><span class="op">)</span>, <span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="va">z</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fl">0.4</span><span class="op">)</span>; <span class="va">zh</span> <span class="op">&lt;-</span> <span class="va">z</span></span>
@@ -549,109 +636,112 @@ so all S3 methods (<code>summary</code>, <code>vcov</code>,
 <span></span>
 <span><span class="va">dfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">yg</span>, z <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">zh</span><span class="op">)</span>, x1 <span class="op">=</span> <span class="va">x1</span><span class="op">)</span></span>
 <span><span class="va">fitg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mclm.html">mclm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">dfg</span>,</span>
-<span>             method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"cs"</span>, <span class="st">"cs_akn"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fitg</span>, method <span class="op">=</span> <span class="st">"cs"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
-<span><span class="co">#&gt;   0.7913075  -0.4782274   0.6984542</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fitg</span>, method <span class="op">=</span> <span class="st">"cs_akn"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
-<span><span class="co">#&gt;   0.7913625  -0.4782466   0.6998920</span></span></code></pre></div>
-<p>For Gaussian, <code>cs_akn</code> admits a closed-form linear-system
-solution (no iterative solver), so the two CS formulations agree to
-numerical precision.</p>
+<span>             method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"sub"</span>, <span class="st">"il"</span>, <span class="st">"cs_akn"</span><span class="op">)</span>, pi_z <span class="op">=</span> <span class="fl">0.4</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="va">fitg</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;        gamma (Intercept)    x1</span></span>
+<span><span class="co">#&gt; naive  0.601      -0.415 0.698</span></span>
+<span><span class="co">#&gt; cs_akn 0.765      -0.466 0.700</span></span>
+<span><span class="co">#&gt; sub    0.763      -0.468 0.698</span></span>
+<span><span class="co">#&gt; il     0.776      -0.472 0.697</span></span></code></pre></div>
+<p>For the Gaussian family <code>sub</code> and <code>cs_akn</code> have
+closed forms (linear estimating equations), and <code>il</code>
+estimates the residual standard deviation jointly
+(<code>fitg$nuisance$il$sigma</code>).</p>
 </div>
 <div class="section level2">
-<h2 id="when-to-use-which-method">When to use which method<a class="anchor" aria-label="anchor" href="#when-to-use-which-method"></a>
+<h2 id="choosing-a-method">Choosing a method<a class="anchor" aria-label="anchor" href="#choosing-a-method"></a>
 </h2>
 <ul>
 <li>
-<strong>Reliable
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi mathvariant="normal">Π</mi><mo>,</mo><msub><mi>π</mi><mi>z</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Pi, \pi_z)</annotation></semantics></math>,
-well-curated proxy.</strong> Any of <code>cs</code>,
-<code>cs_akn</code>, or <code>onestep</code>. Use <code>cs</code> for
-the most established formulation; <code>onestep</code> when you also
-want a likelihood-based confidence set or model fit comparison.</li>
+<strong>Default: <code>sub</code>.</strong> It needs only the mean
+model, is never less efficient than <code>cs</code>, and supports every
+validation design.</li>
 <li>
-<strong>Reliable
+<strong>Response distribution trusted: <code>il</code> or
+<code>ec</code>.</strong> They are the efficient estimators for a
+correctly specified Poisson, Bernoulli or normal response. With an
+estimated misclassification matrix <code>il</code> also lets the main
+study inform it, and for an internal audit it needs no design weights
+when selection depends only on observed variables.</li>
+<li>
+<strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
+may depend on the covariates:</strong> add a prevalence model
+(<code>prevalence_formula = ~ ...</code>), or use <code>cs_akn</code>,
+which needs only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>.
+Without either, all other methods are biased; with an internal audit
+<code><a href="../reference/mcglm.html">mcglm()</a></code> tests for this association and warns.</li>
+<li>
+<strong>The error rates may depend on the covariates
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>):</strong>
+add <code>misclass_formula = ~ ...</code> (all methods except
+<code>il</code> and <code>onestep</code>); <code>cs_akn</code> relies on
+the error rates and is biased without it. <code><a href="../reference/mcglm.html">mcglm()</a></code> tests
+this too in internal audits.</li>
+<li>
+<strong>Only
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-but
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>π</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\pi_z</annotation></semantics></math>
-unknown or unstable.</strong> Prefer <code>cs_akn</code> – the surrogate
-construction makes
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>π</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\pi_z</annotation></semantics></math>
-irrelevant.</li>
+is credible (e.g. an external benchmark with another
+prevalence):</strong> <code>cs_akn</code>, or the other methods with the
+prevalence re-estimated from the main study
+(<code>control_mc(prevalence = "em")</code>).</li>
 <li>
-<strong>Misclassification probabilities small and shrinking with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>.</strong>
-<code>bca</code> or <code>bcm</code> are valid (drifting-sequence
-regime). <code>bcm</code> removes second-order bias and is closer to the
-iterated CS update.</li>
+<strong>Small, shrinking misclassification:</strong>
+<code>bca</code>/<code>bcm</code> are valid in that regime; with fixed
+misclassification <code>bca</code> keeps a first-order bias.</li>
 <li>
-<strong>Multicategory
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>≥</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">K \ge 3</annotation></semantics></math>.</strong>
-All five estimators apply; <code>cs_akn</code> carries a small variance
-penalty (≈ 10–20% larger SD) versus drift <code>cs</code>.</li>
+<strong>No information on the misclassification:</strong>
+<code>onestep</code> with free mixture weights, if the response
+distribution identifies the mixture.</li>
 <li>
-<strong>Multinomial response.</strong> Only <code>naive</code> and
-<code>onestep</code> (the others are univariate-response specific).</li>
+<strong>Multinomial response:</strong> <code>naive</code> and
+<code>onestep</code> only.</li>
 </ul>
-</div>
-<div class="section level2">
-<h2 id="estimated-misclassification-parameters">Estimated misclassification parameters<a class="anchor" aria-label="anchor" href="#estimated-misclassification-parameters"></a>
-</h2>
-<p>The package theory (Warmuz &amp; Beresewicz, 2026, Proposition on
-plug-in robustness) shows that the corrected-score estimator remains
-consistent when
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi mathvariant="normal">Π</mi><mo>,</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Pi, \pi)</annotation></semantics></math>
-are estimated from auxiliary data, provided the plug-in score satisfies
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mrow><mi mathvariant="normal">sup</mi><mo>⁡</mo></mrow><mi>ψ</mi></msub><mo stretchy="false" form="postfix">∥</mo><msubsup><mi mathvariant="normal">Φ</mi><mi>n</mi><mo>*</mo></msubsup><mo>−</mo><msubsup><mi mathvariant="normal">Φ</mi><mi>n</mi><mo>∘</mo></msubsup><mo stretchy="false" form="postfix">∥</mo><mo>=</mo><msub><mi>o</mi><mi>P</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\sup_\psi \|\Phi_n^* - \Phi_n^\circ\| = o_P(1)</annotation></semantics></math>,
-and is asymptotically unbiased under the tighter rate
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>o</mi><mi>P</mi></msub><mo stretchy="false" form="prefix">(</mo><msup><mi>n</mi><mrow><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn></mrow></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">o_P(n^{-1/2})</annotation></semantics></math>.
-In practice this means a validation subsample of moderate size
-(e.g. 5–10% of the main sample) is sufficient.</p>
 </div>
 <div class="section level2">
 <h2 id="result-object-and-s3-methods">Result object and S3 methods<a class="anchor" aria-label="anchor" href="#result-object-and-s3-methods"></a>
 </h2>
-<p><code><a href="../reference/mcglm.html">mcglm()</a></code> and <code><a href="../reference/mclm.html">mclm()</a></code> both return objects of
-class <code>"mcglm"</code>. The following S3 methods are available:</p>
+<p><code><a href="../reference/mcglm.html">mcglm()</a></code> and <code><a href="../reference/mclm.html">mclm()</a></code> return objects of class
+<code>"mcglm"</code>:</p>
 <ul>
 <li>
 <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>, <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> – coefficient tables
-per method.</li>
+per method;</li>
 <li>
-<code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>, <code>se()</code>,
-<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> – accept a <code>method =</code> argument to
-select which estimator’s quantity to extract.</li>
+<code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>, <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> and
+<code><a href="../reference/se.mcglm.html">se.mcglm()</a></code> – with <code>method =</code> to select the
+estimator; <code>fit$se</code> holds all standard errors;</li>
 <li>
 <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>, <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code>,
-<code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code> – on the original (proxy) data.</li>
+<code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code> – on the original (proxy) data;</li>
 <li>
 <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">BIC()</a></code>,
-<code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> – only meaningful for <code>onestep</code>.</li>
+<code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> – for the naive and one-step fits;</li>
+<li>
+<code>fit$nuisance</code>, <code>fit$mc_estimate</code>,
+<code>fit$convergence</code> – estimated misclassification quantities
+and solver status.</li>
 </ul>
 </div>
 <div class="section level2">
 <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
 </h2>
 <p>Akazawa, K., Kinukawa, N. and Nakamura, T. (1998). A note on the
-corrected score function adjusting for misclassification. <em>J. Japan
-Statist. Soc.</em> 28(1), 115–123. (Foundational existence theorem and
-explicit corrected scores for misclassified discrete covariates; basis
-of <code>cs_akn</code>.)</p>
+corrected score function adjusting for misclassification. <em>Journal of
+the Japan Statistical Society</em>, 28(1), 115–123. <a href="doi:10.14490/jjss1995.28.115" class="uri">doi:10.14490/jjss1995.28.115</a>.</p>
 <p>Battaglia, L., Christensen, T., Hansen, S. and Sacher, S. (2025).
 Inference for regression with variables generated by AI or machine
-learning. <em>arXiv preprint</em> arXiv:2402.15585.
-(Drifting-asymptotics framework for linear models; origin of BCA/BCM and
-one-step.)</p>
+learning. <em>arXiv preprint</em> arXiv:2402.15585. <a href="doi:10.48550/arXiv.2402.15585" class="uri">doi:10.48550/arXiv.2402.15585</a>.</p>
 <p>Nakamura, T. (1990). Corrected score function for errors-in-variables
 models: methodology and application to generalized linear models.
-<em>Biometrika</em> 77(1), 127–137. (Originating reference for the
-corrected-score concept under continuous additive error.)</p>
-<p>Warmuz, M. and Beresewicz, M. (2026). Bias corrections for GLMs with
-misclassified covariates. Working paper. (GLM extension of the
-drifting-asymptotics regime; multicategory drift formulas; plug-in
-robustness conditions used in the package.)</p>
+<em>Biometrika</em>, 77(1), 127–137. <a href="doi:10.1093/biomet/77.1.127" class="uri">doi:10.1093/biomet/77.1.127</a>.</p>
+<p>Warmuz, M. and Beręsewicz, M. (2026). Mass imputation inference for
+non-probability samples with misclassified auxiliary variables. Working
+paper.</p>
+<p>Yi, G. Y., Yan, Y., Liao, X. and Spiegelman, D. (2019). Parametric
+regression analysis with covariate misclassification in main
+study/validation study designs. <em>The International Journal of
+Biostatistics</em>, 15(1), 20170002. <a href="doi:10.1515/ijb-2017-0002" class="uri">doi:10.1515/ijb-2017-0002</a>.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
@@ -660,7 +750,7 @@ robustness conditions used in the package.)</p>
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Maciej Beresewicz, Michal Warmuz.</p>
+  <p>Developed by Maciej Beręsewicz, Michal Warmuz.</p>
 </div>
 
 <div class="pkgdown-footer-right">
