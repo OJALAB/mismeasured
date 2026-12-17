@@ -79,7 +79,13 @@
   psi
 }
 
-#' Corrected-score estimator for binary misclassification
+#' Drift-corrected score estimator for binary misclassification
+#'
+#' Solves \eqn{N^{-1}\sum_i w_i\{\hat\xi_i(Y_i - \mu(\psi^\top\hat\xi_i)) -
+#' m_i(\psi)\} = 0}; \code{c1} and \code{c2} are scalars or, for
+#' covariate-dependent misclassification, one value per observation.
+#' @return List with \code{coefficients}, \code{converged}, \code{termcd}
+#'   and \code{iterations}.
 #' @keywords internal
 .mcglm_fit_cs_bin <- function(psi_init, y, xi_hat, x, family, c1, c2,
                               wt = NULL) {
@@ -111,7 +117,8 @@
   if (sol$termcd > 2) {
     warning("CS solver did not converge (termcd = ", sol$termcd, ")")
   }
-  sol$x
+  list(coefficients = sol$x, converged = sol$termcd <= 2,
+       termcd = sol$termcd, iterations = sol$iter)
 }
 
 
@@ -240,5 +247,6 @@
   if (sol$termcd > 2) {
     warning("CS solver did not converge (termcd = ", sol$termcd, ")")
   }
-  sol$x
+  list(coefficients = sol$x, converged = sol$termcd <= 2,
+       termcd = sol$termcd, iterations = sol$iter)
 }

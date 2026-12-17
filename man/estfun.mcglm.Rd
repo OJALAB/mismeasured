@@ -9,8 +9,9 @@
 \arguments{
 \item{x}{An \code{mcglm} object.}
 
-\item{method}{Estimation method; defaults to the last fitted one.
-One of \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"}, \code{"sub"}.}
+\item{method}{One of \code{"naive"}, \code{"bca"}, \code{"bcm"},
+\code{"cs"}, \code{"sub"}; defaults to the last of these that was
+fitted.}
 
 \item{...}{Unused.}
 }
@@ -50,10 +51,12 @@ bread \eqn{(\hat I + \hat M)^{-1}} is not symmetric. To assemble by
 hand: \code{B \%*\% meat(fit, method = m) \%*\% t(B) / n} with
 \code{B = bread(fit, method = m)}, which reproduces
 \code{vcov(fit, method = m)} exactly for unweighted fits without
-\code{validation}. With estimated probabilities supplied through
-\code{validation}, \code{estfun()} still returns scores conditional on
-those probabilities; use \code{vcov(fit, method = "cs")} to include
-validation uncertainty and the internal-validation cross covariance.
+\code{validation}. With probabilities estimated from \code{validation},
+\code{estfun()} returns the \code{"naive"}, \code{"bca"}, \code{"bcm"}
+and \code{"cs"} scores conditional on the estimates, and is an error for
+\code{"sub"}, whose estimating equation then differs on internal
+validation rows; use \code{vcov(fit, method = )} for the stacked sandwich
+that includes the uncertainty of the estimated probabilities.
 }
 
 \seealso{

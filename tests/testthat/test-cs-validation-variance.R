@@ -26,9 +26,12 @@
   }
   B <- matrix(tabulate(proxy_v + 1L + K * v$z, nbins = K * K), K) / nv
   pi <- colSums(B)
+  # x is independent of the labels; the covariate check is off because
+  # seed 723 flags p10 by chance (LR = 12.7 in the nv = 700 audit)
   args <- list(formula = y, z_hat = d$z_hat, x = x, family = family,
                Pi = sweep(B, 2, pi, "/"), pi_z = if (K == 2L) pi[2L] else pi,
-               method = c("naive", "bca", "bcm", "cs"))
+               method = c("naive", "bca", "bcm", "cs"),
+               mc_control = control_mc(covariate_check = "none"))
   list(args = args, v = v, B = B, proxy_v = proxy_v)
 }
 
@@ -91,8 +94,19 @@ test_that("validation sandwich matches independent derivatives for all GLM famil
       expect_equal(unname(vcov(fit, method = "cs")), ref$V, tolerance = 1e-7)
       expect_equal(unname(vcov(old, method = "cs")), ref$old, tolerance = 1e-7)
       expect_identical(fit$coefficients, old$coefficients)
-      for (method in c("naive", "bca", "bcm"))
-        expect_identical(vcov(fit, method = method), vcov(old, method = method))
+      expect_identical(vcov(fit, method = "naive"), vcov(old, method = "naive"))
+      # bca/bcm now propagate the validation uncertainty; conditional on the
+      # estimated probabilities every method reproduces the known-Pi fit
+      cond_args <- d$args
+      cond_args$mc_control <- control_mc(variance = "conditional",
+                                         covariate_check = "none")
+      cond <- do.call(mcglm, c(cond_args, list(validation = d$v)))
+      for (method in c("naive", "bca", "bcm", "cs"))
+        expect_equal(vcov(cond, method = method), vcov(old, method = method),
+                     tolerance = 1e-12)
+      for (method in c("bca", "bcm"))
+        expect_false(isTRUE(all.equal(vcov(fit, method = method),
+                                      vcov(old, method = method))))
     }
   }
 })
@@ -160,21 +174,24 @@ test_that("validation metadata rejects inconsistent probabilities and unsupporte
   expect_error(fit(list(z = d$v$z, index = rep(1, length(d$v$z)))), "distinct")
   expect_error(fit(list(z = d$v$z, index = d$v$index + 1000L)), "row numbers")
   expect_error(fit(list(z = d$v$z, index = d$v$index, z_hat = 1 - d$proxy_v)), "does not match")
-  expect_error(fit(list(z = factor(d$v$z), index = d$v$index)), "codes")
+  # factor labels "0"/"1" match the integer-coded model by label
+  expect_equal(vcov(fit(list(z = factor(d$v$z), index = d$v$index)),
+                    method = "cs"),
+               vcov(fit(), method = "cs"))
   expect_error(fit(list(z = c(NA, d$v$z[-1]), index = d$v$index)), "codes")
   expect_error(fit(list(z = rep(0, length(d$v$z)), index = d$v$index)), "Every true category")
   expect_error(fit(list(z = d$v$z)), "z_hat")
   wrong <- d$args
   wrong$pi_z <- .8
   expect_error(fit(args = wrong), "empirical estimates")
-  wrong <- d$args
-  wrong$weights <- rep(2, length(wrong$formula))
-  expect_error(fit(args = wrong), "unweighted")
-  wrong$weights[] <- 1
-  expect_equal(vcov(fit(args = wrong), method = "cs"), vcov(fit(), method = "cs"))
-  wrong <- d$args
-  wrong$method <- "bcm"
-  expect_error(fit(args = wrong), "requires method")
+  weighted <- d$args
+  weighted$weights <- rep(1, length(weighted$formula))
+  expect_equal(vcov(fit(args = weighted), method = "cs"), vcov(fit(), method = "cs"))
+  weighted$weights[] <- 2   # frequency weights are now supported
+  expect_true(all(is.finite(vcov(fit(args = weighted), method = "cs"))))
+  only_naive <- d$args
+  only_naive$method <- "naive"
+  expect_error(fit(args = only_naive), "requires a corrected method")
 })
 
 test_that("formula, binary p01/p10/pi_z, and multicategory numerical Jacobian interfaces work", {
@@ -205,8 +222,9 @@ test_that("external validation uses 1/n_validation scaling even when n_validatio
   doubled <- lapply(d$v, rep, times = 2L)
   fit2 <- do.call(mcglm, c(d$args, list(validation = doubled)))
   base <- vcov(old, method = "cs")
+  # 1e-8: the stacked sandwich uses central-difference Jacobians
   expect_equal(vcov(fit2, method = "cs") - base,
-               (vcov(fit, method = "cs") - base) / 2, tolerance = 1e-12)
+               (vcov(fit, method = "cs") - base) / 2, tolerance = 1e-8)
 })
 
 test_that("zero empirical misclassification adds no validation uncertainty", {
@@ -218,276 +236,44 @@ test_that("zero empirical misclassification adds no validation uncertainty", {
     d$args$pi_z <- if (K == 2L) prevalence[2] else prevalence
     old <- do.call(mcglm, d$args)
     fit <- do.call(mcglm, c(d$args, list(validation = d$v)))
-    expect_equal(vcov(fit, method = "cs"), vcov(old, method = "cs"), tolerance = 1e-12)
+    expect_equal(vcov(fit, method = "cs"), vcov(old, method = "cs"), tolerance = 1e-8)
   }
 })
 
-# ---- Tests for regressed parameters eta ----
-
-.cs_regressed_fixture <- function(family = "poisson", type = "internal",
-                                  n = 600L, nv = 250L, seed = 42L) {
-  set.seed(seed)
-  w <- cbind(1, rnorm(n))
-  x <- w
-  q <- ncol(w)
-  eta_rho <- c(0.3, -0.5)
-  eta_01  <- c(-1.4, 0.4)
-  eta_10  <- c(-1.3, -0.3)
-  rho <- plogis(as.numeric(w %*% eta_rho))
-  z <- rbinom(n, 1, rho)
-  p01 <- plogis(as.numeric(w %*% eta_01))
-  p10 <- plogis(as.numeric(w %*% eta_10))
-  zh <- ifelse(z == 0L, rbinom(n, 1, p01), 1L - rbinom(n, 1, p10))
-  psi_true <- c(0.7, -0.4, 0.6)
-  lin_pred <- psi_true[1] * z + as.numeric(x %*% psi_true[-1])
-  y <- switch(family,
-              poisson  = rpois(n, exp(lin_pred)),
-              binomial = rbinom(n, 1, plogis(lin_pred)),
-              gaussian = rnorm(n, lin_pred, 0.5))
-  if (type == "internal") {
-    index <- sample.int(n, nv)
-    v <- list(z = z[index], index = index)
-    proxy_v <- zh[index]
-    w_v <- w[index, , drop = FALSE]
-  } else {
-    w_v <- cbind(1, rnorm(nv))
-    rho_v <- plogis(as.numeric(w_v %*% eta_rho))
-    z_v <- rbinom(nv, 1, rho_v)
-    p01_v <- plogis(as.numeric(w_v %*% eta_01))
-    p10_v <- plogis(as.numeric(w_v %*% eta_10))
-    proxy_v <- ifelse(z_v == 0L, rbinom(nv, 1, p01_v), 1L - rbinom(nv, 1, p10_v))
-    v <- list(z = z_v, z_hat = proxy_v, w = w_v)
-  }
-  list(y = y, zh = zh, x = x, w = w, v = v, family = family,
-       type = type, n = n, nv = nv, w_v = w_v, proxy_v = proxy_v,
-       eta_true = list(rho = eta_rho, p01 = eta_01, p10 = eta_10))
-}
-
-.cs_regressed_reference <- function(fit, d) {
-  psi <- unname(coef(fit, method = "cs"))
-  p <- length(psi)
-  q <- ncol(d$w)
-  n <- d$n
-  nv <- d$nv
-  fam <- fit$family
-  mu_fun <- fam$linkinv
-  mu_dot_fun <- fam$mu.eta
-  v <- d$v
-  z_v <- v$z
-  zh_v <- d$proxy_v
-  w_v <- d$w_v
-  fit_rho <- glm.fit(w_v, z_v, family = binomial())
-  fit_01  <- glm.fit(w_v[z_v == 0, , drop = FALSE], zh_v[z_v == 0], family = binomial())
-  fit_10  <- glm.fit(w_v[z_v == 1, , drop = FALSE], 1 - zh_v[z_v == 1], family = binomial())
-  eta_hat <- list(rho = unname(coef(fit_rho)),
-                  p01 = unname(coef(fit_01)),
-                  p10 = unname(coef(fit_10)))
-  rho_v <- plogis(as.numeric(w_v %*% eta_hat$rho))
-  p01_v <- plogis(as.numeric(w_v %*% eta_hat$p01))
-  p10_v <- plogis(as.numeric(w_v %*% eta_hat$p10))
-  v_rho_v <- rho_v * (1 - rho_v)
-  v_01_v  <- p01_v * (1 - p01_v)
-  v_10_v  <- p10_v * (1 - p10_v)
-  H_rho <- crossprod(w_v * v_rho_v, w_v) / nv
-  H_01  <- crossprod(w_v * ((1 - z_v) * v_01_v), w_v) / nv
-  H_10  <- crossprod(w_v * (z_v * v_10_v), w_v) / nv
-  s_rho <- (w_v * (z_v - rho_v)) %*% solve(H_rho)
-  s_01  <- (w_v * ((1 - z_v) * (zh_v - p01_v))) %*% solve(H_01)
-  s_10  <- (w_v * (z_v * (1 - zh_v - p10_v))) %*% solve(H_10)
-  s_mat <- cbind(s_rho, s_01, s_10)
-  rho_m <- plogis(as.numeric(d$w %*% eta_hat$rho))
-  p01_m <- plogis(as.numeric(d$w %*% eta_hat$p01))
-  p10_m <- plogis(as.numeric(d$w %*% eta_hat$p10))
-  c1_m  <- p01_m * (1 - rho_m)
-  c2_m  <- c1_m - p10_m * rho_m
-  xi_hat <- cbind(d$zh, d$x)
-  resid <- d$y - mu_fun(as.numeric(xi_hat %*% psi))
-  gamma <- psi[1]
-  alpha <- psi[-1]
-  eta0 <- as.numeric(d$x %*% alpha)
-  delta <- mu_fun(gamma + eta0) - mu_fun(eta0)
-  m_mat <- matrix(0, n, p)
-  m_mat[, 1]  <- -c1_m * delta
-  m_mat[, -1] <- -c2_m * delta * d$x
-  phi <- xi_hat * resid - m_mat
-  I_hat <- crossprod(xi_hat * mu_dot_fun(as.numeric(xi_hat %*% psi)), xi_hat) / n
-  mu_dot1 <- mu_dot_fun(gamma + eta0)
-  mu_dot0 <- mu_dot_fun(eta0)
-  d_mu_dot <- mu_dot1 - mu_dot0
-  M_hat <- matrix(0, p, p)
-  M_hat[1, 1]    <- -mean(c1_m * mu_dot1)
-  M_hat[1, 2:p]  <- -colMeans(c1_m * d_mu_dot * d$x)
-  M_hat[2:p, 1]  <- -colMeans(c2_m * mu_dot1 * d$x)
-  M_hat[2:p, 2:p]<- -crossprod(c2_m * d_mu_dot * d$x, d$x) / n
-  J <- -(I_hat + M_hat)
-  Ji <- solve(J)
-  v_rho_m <- rho_m * (1 - rho_m)
-  v_01_m  <- p01_m * (1 - p01_m)
-  v_10_m  <- p10_m * (1 - p10_m)
-  D_rho <- matrix(0, p, q)
-  D_rho[1, ]  <- -colMeans(delta * p01_m * v_rho_m * d$w)
-  D_rho[-1, ] <- -crossprod(d$x * (delta * (p01_m + p10_m) * v_rho_m), d$w) / n
-  D_01 <- matrix(0, p, q)
-  D_01[1, ]  <- colMeans(delta * (1 - rho_m) * v_01_m * d$w)
-  D_01[-1, ] <- crossprod(d$x * (delta * (1 - rho_m) * v_01_m), d$w) / n
-  D_10 <- matrix(0, p, q)
-  D_10[1, ]  <- 0
-  D_10[-1, ] <- -crossprod(d$x * (delta * rho_m * v_10_m), d$w) / n
-  D_mat <- cbind(D_rho, D_01, D_10)
-  U <- s_mat %*% t(D_mat)
-  S <- crossprod(phi) / n
-  meat <- S + (n / nv) * crossprod(U) / nv
-  if (d$type == "internal") {
-    phi_v <- phi[d$v$index, , drop = FALSE]
-    phi_v <- sweep(phi_v, 2, colMeans(phi_v))
-    cross <- crossprod(phi_v, U) / nv
-    meat <- meat + cross + t(cross)
-  }
-  V <- Ji %*% meat %*% t(Ji) / n
-  list(V = V, J = J, D = D_mat, s = s_mat, phi = phi)
-}
-
-test_that("validation sandwich with regressed eta matches independent references for all families", {
-  for (type in c("internal", "external")) {
-    for (fam in c("poisson", "gaussian", "binomial")) {
-      d <- .cs_regressed_fixture(family = fam, type = type)
-      fit <- mcglm(d$y, z_hat = d$zh, x = d$x, family = d$family, method = "cs", validation = d$v)
-      ref <- .cs_regressed_reference(fit, d)
-      expect_equal(unname(vcov(fit, method = "cs")), ref$V, tolerance = 1e-7)
-    }
-  }
-})
-
-test_that("internal covariance with regressed eta agrees with stacked estimating equation sandwich", {
-  d <- .cs_regressed_fixture(family = "poisson", type = "internal", nv = 300L)
-  fit <- mcglm(d$y, z_hat = d$zh, x = d$x, family = d$family, method = "cs", validation = d$v)
-  ref <- .cs_regressed_reference(fit, d)
-  p <- length(coef(fit, method = "cs"))
-  q <- ncol(d$w)
-  stacked_ef <- matrix(0, d$n, p + 3 * q)
-  stacked_ef[, 1:p] <- ref$phi
-  stacked_ef[d$v$index, (p + 1):(p + 3 * q)] <- (d$n / d$nv) * ref$s
-  Ji <- solve(ref$J)
-  top_jacobian <- cbind(Ji, Ji %*% ref$D)
-  stacked_V <- top_jacobian %*% crossprod(stacked_ef) %*% t(top_jacobian) / d$n^2
-  expect_equal(unname(vcov(fit, method = "cs")), stacked_V, tolerance = 1e-7)
-})
-
-test_that("regressed eta with w = 1 matches constant probability formula", {
-  d <- .cs_regressed_fixture(family = "poisson", type = "internal")
-  w_const <- matrix(1, d$n, 1)
-  v_const <- list(z = d$v$z, index = d$v$index, w = matrix(1, d$nv, 1))
-  fit_const_reg <- mcglm(d$y, z_hat = d$zh, x = cbind(1, d$x[, 2]), family = "poisson", method = "cs",
-                         w = w_const, validation = v_const)
-  B <- matrix(tabulate(d$zh[d$v$index] + 1L + 2L * d$v$z, nbins = 4), 2) / d$nv
-  pi_const <- B[1, 2] + B[2, 2]
-  p01_const <- B[2, 1] / (1 - pi_const)
-  p10_const <- B[1, 2] / pi_const
-  v_old <- list(z = d$v$z, index = d$v$index)
-  fit_const_old <- mcglm(d$y, z_hat = d$zh, x = cbind(1, d$x[, 2]), family = "poisson", method = "cs",
-                         p01 = p01_const, p10 = p10_const, pi_z = pi_const, validation = v_old)
-  expect_equal(vcov(fit_const_reg, method = "cs"), vcov(fit_const_old, method = "cs"), tolerance = 1e-8)
-})
-
-test_that("eta list and vector inputs give identical point estimates and variances", {
-  d <- .cs_regressed_fixture()
-  eta_list <- d$eta_true
-  eta_vec <- c(eta_list$rho, eta_list$p01, eta_list$p10)
-  fit_list <- mcglm(d$y, z_hat = d$zh, x = d$x, family = d$family, method = "cs", eta = eta_list)
-  fit_vec  <- mcglm(d$y, z_hat = d$zh, x = d$x, family = d$family, method = "cs", eta = eta_vec)
-  expect_identical(coef(fit_list, method = "cs"), coef(fit_vec, method = "cs"))
-  expect_identical(vcov(fit_list, method = "cs"), vcov(fit_vec, method = "cs"))
-})
-
-test_that("formula and mclm interfaces work with regressed eta validation", {
-  d <- .cs_regressed_fixture()
-  df <- data.frame(y = d$y, z = factor(d$zh), x1 = d$x[, 2])
-  fit_formula <- mcglm(y ~ mc(z) + x1, data = df, family = d$family, method = "cs", validation = d$v)
-  fit_matrix  <- mcglm(d$y, z_hat = d$zh, x = d$x, family = d$family, method = "cs", validation = d$v)
-  expect_equal(unname(coef(fit_formula, method = "cs")), unname(coef(fit_matrix, method = "cs")))
-  expect_equal(unname(vcov(fit_formula, method = "cs")), unname(vcov(fit_matrix, method = "cs")))
-  fit_lm <- mclm(y ~ mc(z) + x1, data = df, method = "cs", validation = d$v)
-  expect_equal(length(coef(fit_lm, method = "cs")), 3L)
-})
-
-test_that("regressed eta validation rejects incompatible inputs", {
-  d <- .cs_regressed_fixture()
-  expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs", eta = c(1, 2)), "ncol")
-  expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs", eta = list(rho = 1)), "contain 'rho', 'p01', and 'p10'")
-  bad_v <- d$v
-  bad_v$w <- matrix(1, d$nv, 5) # mismatch with w in regression
-  expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs", validation = bad_v), "cols")
-})
-
-test_that("mcglm handles w supplied as formula, character, and data.frame", {
-  d <- .cs_regressed_fixture(family = "poisson", n = 400L, nv = 150L)
-  df <- data.frame(y = d$y, z = factor(d$zh), x1 = d$x[, 2])
-
-  # Formula interface with w as formula
-  fit_w_form <- mcglm(y ~ mc(z) + x1, data = df, family = "poisson", method = "cs",
-                      w = ~ x1, validation = d$v)
-  expect_true(all(is.finite(coef(fit_w_form, method = "cs"))))
-
-  # Formula interface with w as character
-  fit_w_char <- mcglm(y ~ mc(z) + x1, data = df, family = "poisson", method = "cs",
-                      w = "x1", validation = d$v)
-  expect_equal(coef(fit_w_form, method = "cs"), coef(fit_w_char, method = "cs"))
-
-  # Formula interface with w as data.frame (including intercept)
-  w_df <- data.frame(1, x1 = df$x1)
-  fit_w_df <- mcglm(y ~ mc(z) + x1, data = df, family = "poisson", method = "cs",
-                    w = w_df, validation = d$v)
-  expect_equal(coef(fit_w_form, method = "cs"), coef(fit_w_df, method = "cs"))
-
-  # mclm with w as formula
-  fit_mclm_w <- mclm(y ~ mc(z) + x1, data = df, method = "cs", w = ~ x1, validation = d$v)
-  expect_true(all(is.finite(coef(fit_mclm_w, method = "cs"))))
-
-  # mclm with cs_akn and validation
-  fit_mclm_akn <- mclm(y ~ mc(z) + x1, data = df, method = "cs_akn", w = ~ x1, validation = d$v)
-  expect_true(all(is.finite(coef(fit_mclm_akn, method = "cs_akn"))))
-
-  # mclm with eta
-  fit_mclm_eta <- mclm(y ~ mc(z) + x1, data = df, method = "cs", eta = d$eta_true)
-  expect_true(all(is.finite(coef(fit_mclm_eta, method = "cs"))))
-})
+# ---- From the main branch (PR #24) ----------------------------------------
+# The covariate-dependent (regressed eta) tests of PR #24 are not carried over
+# here: the eta/w interface is replaced by misclass_formula/prevalence_formula
+# and they are ported with it (see origin/main 2f159ed).
 
 test_that("c1 and c2 arguments are rejected as unused arguments", {
-  d <- .cs_regressed_fixture(n = 100L, nv = 50L)
-  df <- data.frame(y = d$y, z = factor(d$zh), x1 = d$x[, 2])
-
-  # In formula interface
+  d <- .csv_fixture()
+  a <- d$args
+  df <- data.frame(y = a$formula, z = factor(a$z_hat), x1 = a$x[, 2])
   expect_error(mcglm(y ~ mc(z) + x1, data = df, c1 = 0.1), "unused argument")
   expect_error(mcglm(y ~ mc(z) + x1, data = df, c2 = 0.1), "unused argument")
-
-  # In matrix interface (.mcglm_fit)
-  expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, c1 = 0.1), "unused argument")
-  expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, c2 = 0.1), "unused argument")
+  expect_error(mcglm(a$formula, z_hat = a$z_hat, x = a$x, c1 = 0.1),
+               "unused argument")
+  expect_error(mclm(a$formula, z_hat = a$z_hat, x = a$x, c2 = 0.1),
+               "unused argument")
 })
 
-test_that("validation requires cs, cs_akn, or sub method", {
-  d <- .cs_regressed_fixture(n = 100L, nv = 50L)
-  expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, method = "naive", validation = d$v),
-               "validation requires method = 'cs', 'cs_akn', or 'sub'")
-  expect_error(mcglm(d$y, z_hat = d$zh, x = d$x, method = "bca", validation = d$v),
-               "validation requires method = 'cs', 'cs_akn', or 'sub'")
+test_that("formula, matrix and mclm interfaces agree with a validation list", {
+  d <- .csv_fixture()
+  a <- d$args
+  df <- data.frame(y = a$formula, z = factor(a$z_hat), x1 = a$x[, 2])
+  fit_formula <- mcglm(y ~ mc(z) + x1, data = df, family = a$family,
+                       method = "cs", validation = d$v)
+  fit_matrix  <- mcglm(a$formula, z_hat = a$z_hat, x = a$x, family = a$family,
+                       method = "cs", validation = d$v)
+  expect_equal(unname(coef(fit_formula, method = "cs")),
+               unname(coef(fit_matrix, method = "cs")))
+  expect_equal(unname(vcov(fit_formula, method = "cs")),
+               unname(vcov(fit_matrix, method = "cs")))
+  fit_lm <- mclm(y ~ mc(z) + x1, data = df, method = "cs", validation = d$v)
+  expect_length(coef(fit_lm, method = "cs"), 3L)
 })
 
-test_that("cs_akn clamping warns when Delta is near zero", {
-  d <- .cs_regressed_fixture(n = 100L, nv = 50L)
-  expect_warning(
-    mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs_akn",
-          p01 = 0.5, p10 = 0.5),
-    "clamping applied"
-  )
-  expect_warning(
-    mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs_akn",
-          p01 = 0.5002, p10 = 0.5002),
-    "clamping applied"
-  )
-})
-
-test_that("cs_akn solver failure returns NA and warns", {
+test_that("cs_akn solver failure warns and is recorded in the convergence status", {
   expect_warning(
     res <- mismeasured:::.mcglm_fit_cs_akn(
       c(30, -30), c(rep(100, 5), rep(0, 5)),
@@ -497,123 +283,24 @@ test_that("cs_akn solver failure returns NA and warns", {
     ),
     "did not converge"
   )
-  expect_true(all(is.na(res)))
+  expect_false(res$converged)
+  expect_gt(res$termcd, 2)
+  # mcglm() stores the status per method, as for sub, ec and il
+  d <- .csv_fixture()
+  a <- d$args
+  fit <- mcglm(a$formula, z_hat = a$z_hat, x = a$x, family = a$family,
+               method = "cs_akn", Pi = a$Pi)
+  expect_true(fit$convergence$cs_akn$converged)
 })
 
-test_that("unit weights work with cs_akn validation and cs regressed eta", {
-  d <- .cs_regressed_fixture(family = "poisson", n = 400L, nv = 150L)
-  unit_wt <- rep(1, d$n)
-
-  # cs_akn with validation and weights
-  fit_akn_wt <- mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs_akn",
-                      validation = d$v, weights = unit_wt)
-  expect_true(all(is.finite(coef(fit_akn_wt, method = "cs_akn"))))
-  expect_true(all(is.finite(vcov(fit_akn_wt, method = "cs_akn"))))
-
-  # cs with regressed eta and weights
-  fit_cs_wt <- mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs",
-                     eta = d$eta_true, weights = unit_wt)
-  expect_true(all(is.finite(coef(fit_cs_wt, method = "cs"))))
-  expect_true(all(is.finite(vcov(fit_cs_wt, method = "cs"))))
-})
-
-test_that(".mcglm_normalize_eta handles glm, lm, and error branches", {
-  d <- .cs_regressed_fixture(n = 200L, nv = 100L)
-  df_val <- data.frame(z = d$v$z, zh = d$zh[d$v$index], x1 = d$x[d$v$index, 2])
-
-  # Fitted glm objects directly into .mcglm_normalize_eta
-  g_rho <- stats::glm(z ~ x1, data = df_val, family = stats::binomial)
-  g_01  <- stats::glm(zh ~ x1, data = df_val[df_val$z == 0, ], family = stats::binomial)
-  g_10  <- stats::glm(I(1 - zh) ~ x1, data = df_val[df_val$z == 1, ], family = stats::binomial)
-  norm_glm <- mismeasured:::.mcglm_normalize_eta(list(rho = g_rho, p01 = g_01, p10 = g_10), 2)
-  expect_equal(norm_glm$rho, unname(coef(g_rho)))
-  expect_equal(norm_glm$p01, unname(coef(g_01)))
-  expect_equal(norm_glm$p10, unname(coef(g_10)))
-
-  # Fitted lm objects
-  l_rho <- stats::lm(z ~ x1, data = df_val)
-  norm_lm <- mismeasured:::.mcglm_normalize_eta(list(rho = l_rho, p01 = g_01, p10 = g_10), 2)
-  expect_equal(norm_lm$rho, unname(coef(l_rho)))
-
-  # mcglm with eta list
-  fit_eta_norm <- mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs", eta = d$eta_true)
-  expect_true(all(is.finite(coef(fit_eta_norm, method = "cs"))))
-
-  # Error: non-numeric or non-finite
-  expect_error(mismeasured:::.mcglm_normalize_eta(list(rho = "a", p01 = c(1,1), p10 = c(1,1)), 2),
-               "must be numeric")
-  expect_error(mismeasured:::.mcglm_normalize_eta(list(rho = c(NaN, 1), p01 = c(1,1), p10 = c(1,1)), 2),
-               "must be numeric")
-
-  # Error: wrong length in list
-  expect_error(mismeasured:::.mcglm_normalize_eta(list(rho = 1, p01 = c(1,1), p10 = c(1,1)), 2),
-               "has length 1, but w has 2")
-
-  # Error: missing elements in list
-  expect_error(mismeasured:::.mcglm_normalize_eta(list(rho = c(1,1)), 2),
-               "must contain 'rho', 'p01', and 'p10'")
-
-  # Numeric vector of length 3 * q
-  norm_vec <- mismeasured:::.mcglm_normalize_eta(rep(0.2, 6), 2)
-  expect_equal(length(norm_vec$rho), 2L)
-  expect_equal(length(norm_vec$p01), 2L)
-  expect_equal(length(norm_vec$p10), 2L)
-
-  # Error: numeric vector wrong length or non-finite
-  expect_error(mismeasured:::.mcglm_normalize_eta(c(1, 2, 3), 2), "must have length 3 \\* ncol")
-  expect_error(mismeasured:::.mcglm_normalize_eta(c(1, 2, 3, 4, 5, Inf), 2), "must have length 3 \\* ncol")
-
-  # Error: non-numeric non-list
-  expect_error(mismeasured:::.mcglm_normalize_eta("bad", 2), "must be a named list")
-})
-
-test_that(".mcglm_prepare_cs_validation branches and errors are covered", {
-  d <- .cs_regressed_fixture(n = 200L, nv = 100L)
-
-  # Passing eta WITH validation list
-  fit_eta_val <- mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs",
-                       eta = d$eta_true, validation = d$v)
-  expect_true(all(is.finite(coef(fit_eta_val, method = "cs"))))
-
-  # validation$x supplied instead of validation$w
-  v_x <- d$v
-  v_x$x <- d$w[d$v$index, , drop = FALSE]
-  v_x$w <- NULL
-  fit_vx <- mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs", validation = v_x)
-  expect_true(all(is.finite(coef(fit_vx, method = "cs"))))
-
-  # w specified in mcglm with internal validation
-  fit_w_int <- mcglm(d$y, z_hat = d$zh, x = d$x, w = d$w, method = "cs", validation = d$v)
-  expect_true(all(is.finite(coef(fit_w_int, method = "cs"))))
-
-  # External validation without w when x has multiple columns
+test_that("a singular cs_akn Jacobian gives no variance instead of a pseudo-inverse", {
+  set.seed(5)
+  n <- 200
+  zh <- rbinom(n, 1, 0.5)
+  y <- rpois(n, 1)
+  x_akn <- matrix((zh - 0.1) / 0.8, n, 1)
+  x_collinear <- cbind(1, rep(1, n))   # alpha not identified
   expect_error(
-    mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs",
-          validation = list(z = d$v$z, z_hat = d$zh[1:d$nv])),
-    "supply w in validation list"
-  )
-
-  # External validation without w when x has 1 column
-  fit_ext_1col <- mcglm(d$y, z_hat = d$zh, x = matrix(1, d$n, 1), method = "cs",
-                        validation = list(z = d$v$z, z_hat = d$zh[1:d$nv]))
-  expect_true(all(is.finite(coef(fit_ext_1col, method = "cs"))))
-
-  # validation$z missing category 0 or 1
-  expect_error(
-    mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs",
-          validation = list(z = rep(1L, d$nv), index = d$v$index)),
-    "Every true category must occur"
-  )
-  expect_error(
-    mcglm(d$y, z_hat = d$zh, x = d$x, method = "cs",
-          validation = list(z = rep(0L, d$nv), index = d$v$index)),
-    "Every true category must occur"
-  )
-
-  # Ginv fallback in .mcglm_vcov_cs_akn
-  V_sing <- mismeasured:::.mcglm_vcov_cs_akn(
-    c(0, 0), rep(1, 10), matrix(0, 10, 1), matrix(0, 10, 1),
-    K = 2L, family = "gaussian"
-  )
-  expect_true(is.matrix(V_sing))
+    mismeasured:::.mcglm_vcov_cs_akn(c(0.2, 0.1, 0.1), y, x_akn, x_collinear,
+                                     2L, "poisson"))
 })

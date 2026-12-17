@@ -1,438 +1,183 @@
-# Subtraction-correction (SUB) estimator for misclassified categorical
-# covariates.
+# ---------------------------------------------------------------------------
+# Subtraction-correction estimator ("sub")
 #
 # Reference: Yi, G. Y., Yan, Y., Liao, X. and Spiegelman, D. (2019).
 # Parametric regression analysis with covariate misclassification in main
-# study/validation study designs. The International Journal of Biostatistics,
-# 15(1), 20170002. doi:10.1515/ijb-2017-0002.
+# study/validation study designs. Int. J. Biostat., 15(1), 20170002,
+# Section 3.2, eq. (9).
 #
-# Setup matches mcglm() conventions:
-#   - Latent Z in {0, ..., K-1}, surrogate Z_hat in {0, ..., K-1}.
-#   - psi = (gamma_1, ..., gamma_{K-1}, alpha_1, ..., alpha_r), gamma_0 := 0.
-#   - xi_hat = (d_hat, x) where d_hat is dummy encoding of z_hat (baseline 0).
+# The naive score S~(psi) = xi_hat {Y - mu(psi' xi_hat)} is corrected by
+# subtracting its conditional expectation given the observed (z_hat, x):
+#   U_sub = S~ - E[S~ | z_hat, x] = xi_hat {Y - nu(z_hat, x; psi)},
+#   nu(j, x; psi) = sum_l P(Z = l | z_hat = j) mu(gamma_l + alpha' x).
+# For canonical-link GLMs this needs only the mean model and the predictive
+# matrix W[j + 1, l + 1] = P(Z = l | z_hat = j), so it covers any K, the
+# three supported families and no dispersion parameter.
 #
-# For canonical GLMs, subtracting E[S(psi; Y, Z_hat, x) | Z_hat, x] from the
-# naive proxy score S(psi; Y, Z_hat, x) = xi_hat * {Y - mu(psi' xi_hat)}
-# cancels mu(psi' xi_hat) and yields the unbiased estimating function
-#
-#   phi_i(psi) = xi_hat_i * {Y_i - mu*_i(psi)},
-#
-# where mu*_i(psi) = E[Y_i | Z_hat_i, x_i]
-#                  = sum_{l=0}^{K-1} P(Z_i = l | Z_hat_i, x_i) * mu(gamma_l + x_i' alpha).
-#
-# Compared with the package's drift corrected-score ("cs") which subtracts
-# E[S | x_i] (marginalizing over Z_hat_i), "sub" conditions on both Z_hat_i
-# and x_i, yielding strictly lower residual variance at the cost of requiring
-# the conditional prevalence P(Z | x).
+# The package's "cs" estimator subtracts E[S~ | x] instead; conditioning on
+# the finer sigma-field (z_hat, x) gives the same Jacobian and a smaller
+# middle matrix, so "sub" is never less efficient than "cs" when the
+# probabilities are known.
+# ---------------------------------------------------------------------------
 
-#' Compute binary posterior probabilities P(Z = 1 | Z_hat, x)
-#'
-#' @param z_hat Integer vector of length n coded as 0 or 1.
-#' @param p01 Scalar or length-n false-positive probabilities P(Z_hat = 1 | Z = 0, x).
-#' @param p10 Scalar or length-n false-negative probabilities P(Z_hat = 0 | Z = 1, x).
-#' @param pi_z Scalar or length-n prevalence probabilities P(Z = 1 | x).
-#' @return Length-n numeric vector pi_star = P(Z = 1 | Z_hat, x).
+#' Expand a prevalence argument to the full K-vector
 #' @keywords internal
-.sub_posterior_bin <- function(z_hat, p01, p10, pi_z) {
-  n <- length(z_hat)
-  if (length(p01) == 1L) p01 <- rep(p01, n)
-  if (length(p10) == 1L) p10 <- rep(p10, n)
-  if (length(pi_z) == 1L) pi_z <- rep(pi_z, n)
-
-  is1 <- (z_hat == 1L)
-  num <- ifelse(is1, (1 - p10) * pi_z, p10 * pi_z)
-  den <- ifelse(is1,
-                p01 * (1 - pi_z) + (1 - p10) * pi_z,
-                (1 - p01) * (1 - pi_z) + p10 * pi_z)
-  if (any(!is.finite(den) | den <= 0)) {
-    stop("sub: implied proxy probability P(Z_hat | x) is zero or non-finite; ",
-         "check p01, p10, and pi_z.", call. = FALSE)
-  }
-  num / den
+.mcglm_pi_vector <- function(pi_z, K) {
+  pi_z <- as.numeric(pi_z)
+  if (K == 2L && length(pi_z) == 1L) c(1 - pi_z, pi_z) else pi_z
 }
 
-#' Compute multicategory posterior probability matrix P(Z = l | Z_hat = j)
+#' Predictive matrix W[j + 1, l + 1] = P(Z = l | Z_hat = j)
 #'
-#' @param z_hat Integer vector of length n coded as 0, ..., K - 1.
 #' @param Pi K x K column-stochastic misclassification matrix.
-#' @param pi_z Length-K latent prevalence vector summing to 1.
-#' @return List with P_post (n x K), R (K x K), B (K x K), and q (length K).
+#' @param pi_z Prevalence (scalar for K = 2 or K-vector).
+#' @return K x K matrix whose rows sum to one.
 #' @keywords internal
-.sub_posterior_multi <- function(z_hat, Pi, pi_z) {
-  B <- sweep(Pi, 2L, pi_z, "*")
-  q <- rowSums(B)
-  obs_rows <- sort(unique(z_hat + 1L))
-  if (any(!is.finite(q[obs_rows]) | q[obs_rows] <= 0)) {
-    stop("sub: implied marginal proxy probability P(Z_hat = j) is zero for an ",
-         "observed proxy category; check Pi and pi_z.", call. = FALSE)
+.mcglm_predictive_matrix <- function(Pi, pi_z) {
+  Pi <- as.matrix(Pi)
+  K  <- nrow(Pi)
+  joint <- sweep(Pi, 2, .mcglm_pi_vector(pi_z, K), "*")
+  marg  <- rowSums(joint)
+  if (any(!is.finite(marg)) || any(marg <= 0))
+    stop("P(Z_hat = j) implied by Pi and pi_z is zero for proxy category ",
+         paste(which(!(marg > 0)) - 1L, collapse = ", "),
+         "; the predictive probabilities P(Z | Z_hat) are undefined.",
+         call. = FALSE)
+  joint / marg
+}
+
+#' Rows of the predictive matrix for known probabilities
+#'
+#' Returns the n x K matrix of \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}.
+#' With constant probabilities these are rows of
+#' \code{.mcglm_predictive_matrix(Pi, pi_z)}. For \eqn{K = 2}, \code{p01},
+#' \code{p10} and \code{pi_z} may hold one value per observation, and then
+#' \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto
+#' \Pr(\hat Z_i \mid Z = \ell, x_i)\Pr(Z = \ell \mid x_i)}.
+#' @keywords internal
+.mcglm_known_Wi <- function(z_hat, K, Pi = NULL, p01 = NULL, p10 = NULL,
+                            pi_z) {
+  if (.mcglm_per_obs(p01, p10, pi_z, K = K)) {
+    n <- length(z_hat)
+    if (is.null(p01)) p01 <- Pi[2L, 1L]
+    if (is.null(p10)) p10 <- Pi[1L, 2L]
+    p01 <- rep_len(p01, n)
+    p10 <- rep_len(p10, n)
+    rho <- rep_len(pi_z, n)
+    j0 <- ifelse(z_hat == 1L, p01, 1 - p01) * (1 - rho)
+    j1 <- ifelse(z_hat == 1L, 1 - p10, p10) * rho
+    marg <- j0 + j1
+    if (any(!(marg > 0)))
+      stop("P(Z_hat = z_hat_i | x_i) implied by p01, p10 and pi_z is zero ",
+           "for ", sum(!(marg > 0)), " observation(s); the predictive ",
+           "probabilities P(Z | Z_hat, x) are undefined.", call. = FALSE)
+    return(cbind(j0, j1, deparse.level = 0) / marg)
   }
-  R <- matrix(0, nrow(B), ncol(B))
-  pos <- q > 0
-  R[pos, ] <- sweep(B[pos, , drop = FALSE], 1L, q[pos], "/")
-  P_post <- R[z_hat + 1L, , drop = FALSE]
-  list(P_post = P_post, R = R, B = B, q = q)
+  if (is.null(Pi)) Pi <- matrix(c(1 - p01, p01, p10, 1 - p10), 2L, 2L)
+  .mcglm_predictive_matrix(Pi, pi_z)[z_hat + 1L, , drop = FALSE]
 }
 
-#' Per-observation subtraction-correction estimating function (binary)
-#'
-#' @return n x p matrix of per-observation estimating functions.
+#' Are the misclassification probabilities given per observation?
 #' @keywords internal
-.sub_phi_bin <- function(psi, y, xi_hat, x, pi_star, fam) {
-  gamma <- psi[1L]
-  alpha <- psi[-1L]
-  eta0  <- as.numeric(x %*% alpha)
-  mu0   <- fam$linkinv(eta0)
-  mu1   <- fam$linkinv(gamma + eta0)
-  mu_star <- mu0 + pi_star * (mu1 - mu0)
-  xi_hat * (y - mu_star)
+.mcglm_per_obs <- function(p01, p10, pi_z, K) {
+  K == 2L && (length(p01) > 1L || length(p10) > 1L || length(pi_z) > 1L)
 }
 
-#' Analytical Jacobian of mean subtraction-correction score (binary)
+#' Per-class mean functions evaluated at every row
 #'
-#' Returns d/dpsi^T [ (1/N) sum_i wt_i phi_i(psi) ].
+#' @return n x K matrix with column l + 1 equal to fun(gamma_l + alpha'x),
+#'   gamma_0 = 0.
 #' @keywords internal
-.sub_jacobian_bin <- function(psi, xi_hat, x, pi_star, fam, wt = NULL) {
-  n <- nrow(xi_hat)
-  N <- if (is.null(wt)) n else sum(wt)
-  gamma <- psi[1L]
-  alpha <- psi[-1L]
-  eta0  <- as.numeric(x %*% alpha)
-  mud0  <- fam$mu.eta(eta0)
-  mud1  <- fam$mu.eta(gamma + eta0)
-
-  w_alpha <- (1 - pi_star) * mud0 + pi_star * mud1
-  G <- cbind(pi_star * mud1, w_alpha * x)
-
-  if (is.null(wt)) {
-    -crossprod(xi_hat, G) / N
-  } else {
-    -crossprod(xi_hat * wt, G) / N
-  }
-}
-
-#' Per-observation subtraction-correction estimating function (multicategory)
-#'
-#' @return n x p matrix of per-observation estimating functions.
-#' @keywords internal
-.sub_phi_multi <- function(psi, y, xi_hat, x, K, P_post, fam) {
+.mcglm_class_eval <- function(psi, x, K, fun) {
   s <- K - 1L
-  n <- length(y)
+  n <- nrow(x)
   gamma <- c(0, psi[seq_len(s)])
-  alpha <- psi[-seq_len(s)]
-  eta_base <- as.numeric(x %*% alpha)
-
-  mu_mat <- vapply(seq_len(K),
-                   function(ell) fam$linkinv(eta_base + gamma[ell]),
-                   numeric(n))
-  mu_star <- rowSums(P_post * mu_mat)
-  xi_hat * (y - mu_star)
+  eta <- as.numeric(x %*% psi[-seq_len(s)])
+  out <- matrix(0, n, K)
+  for (l in seq_len(K)) out[, l] <- fun(eta + gamma[l])
+  out
 }
 
-#' Analytical Jacobian of mean subtraction-correction score (multicategory)
+#' Per-observation subtraction-corrected score and its derivative pieces
 #'
-#' Returns d/dpsi^T [ (1/N) sum_i wt_i phi_i(psi) ].
+#' @param Wi n x K matrix of \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)} (rows of
+#'   the predictive matrix, or row-specific under a prevalence model).
+#' @return List with \code{U} (n x p estimating-function rows),
+#'   \code{D} (n x p matrix of d nu_i / d psi), \code{mu} (n x K class
+#'   means) and \code{nu} (length-n corrected means).
 #' @keywords internal
-.sub_jacobian_multi <- function(psi, xi_hat, x, K, P_post, fam, wt = NULL) {
-  s <- K - 1L
-  n <- nrow(xi_hat)
-  N <- if (is.null(wt)) n else sum(wt)
-  gamma <- c(0, psi[seq_len(s)])
-  alpha <- psi[-seq_len(s)]
-  eta_base <- as.numeric(x %*% alpha)
-
-  dmu_mat <- vapply(seq_len(K),
-                    function(ell) fam$mu.eta(eta_base + gamma[ell]),
-                    numeric(n))
-
-  G_gamma <- P_post[, -1L, drop = FALSE] * dmu_mat[, -1L, drop = FALSE]
-  w_alpha <- rowSums(P_post * dmu_mat)
-  G <- cbind(G_gamma, w_alpha * x)
-
-  if (is.null(wt)) {
-    -crossprod(xi_hat, G) / N
-  } else {
-    -crossprod(xi_hat * wt, G) / N
-  }
+.mcglm_sub_parts <- function(psi, y, xi_hat, x, K, fam, Wi) {
+  mu  <- .mcglm_class_eval(psi, x, K, fam$linkinv)
+  mud <- .mcglm_class_eval(psi, x, K, fam$mu.eta)
+  nu  <- rowSums(Wi * mu)
+  D   <- cbind(Wi[, -1L, drop = FALSE] * mud[, -1L, drop = FALSE],
+               rowSums(Wi * mud) * x)
+  list(U = xi_hat * (y - nu), D = D, mu = mu, nu = nu)
 }
 
-#' Fit subtraction-correction estimator (binary)
+#' Solve the subtraction-corrected estimating equation
+#'
+#' @param Wi n x K matrix of \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}
+#'   (see \code{.mcglm_known_Wi}).
+#' @return List with \code{coefficients}, \code{converged}, \code{termcd}
+#'   and \code{iterations}.
 #' @keywords internal
-.mcglm_fit_sub_bin <- function(psi_init, y, xi_hat, z_hat, x, family,
-                               p01, p10, pi_z, wt = NULL) {
+.mcglm_fit_sub <- function(psi_init, y, xi_hat, x, K, family, Wi,
+                           wt = NULL) {
   fam <- .normalize_family(family)
-  pi_star <- .sub_posterior_bin(z_hat, p01, p10, pi_z)
+  w   <- if (is.null(wt)) rep(1, length(y)) else wt
+  N   <- sum(w)
 
-  if (identical(fam$family, "gaussian")) {
-    tilde_xi <- cbind(pi_star, x)
-    if (is.null(wt)) {
-      A   <- crossprod(xi_hat, tilde_xi)
-      rhs <- crossprod(xi_hat, y)
-    } else {
-      A   <- crossprod(xi_hat * wt, tilde_xi)
-      rhs <- crossprod(xi_hat * wt, y)
-    }
-    return(tryCatch(
-      as.numeric(solve(A, rhs)),
-      error = function(e) {
-        warning("sub solver failed for Gaussian model (singular system): ",
-                conditionMessage(e), call. = FALSE)
-        rep(NA_real_, length(psi_init))
-      }
-    ))
+  score_mean <- function(psi)
+    colSums(w * .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, Wi)$U) / N
+  score_jac <- function(psi) {
+    D <- .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, Wi)$D
+    -crossprod(xi_hat * w, D) / N
   }
 
-  N <- if (is.null(wt)) length(y) else sum(wt)
-  phi_mean <- function(psi) {
-    Phi <- .sub_phi_bin(psi, y, xi_hat, x, pi_star, fam)
-    if (is.null(wt)) colMeans(Phi) else colSums(Phi * wt) / N
-  }
-  phi_jac <- function(psi) {
-    .sub_jacobian_bin(psi, xi_hat, x, pi_star, fam, wt = wt)
-  }
-
-  sol <- nleqslv::nleqslv(psi_init, phi_mean, jac = phi_jac,
+  sol <- nleqslv::nleqslv(psi_init, score_mean, jac = score_jac,
                           control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2) {
-    warning("sub solver did not converge (termcd = ", sol$termcd, ")",
-            call. = FALSE)
-    return(rep(NA_real_, length(psi_init)))
-  }
-  sol$x
+  if (sol$termcd > 2)
+    warning("SUB solver did not converge (termcd = ", sol$termcd, ")")
+  list(coefficients = sol$x, converged = sol$termcd <= 2,
+       termcd = sol$termcd, iterations = sol$iter)
 }
 
-#' Fit subtraction-correction estimator (multicategory)
-#' @keywords internal
-.mcglm_fit_sub_multi <- function(psi_init, y, xi_hat, z_hat, x, K, family,
-                                 Pi, pi_z, wt = NULL) {
-  fam <- .normalize_family(family)
-  post <- .sub_posterior_multi(z_hat, Pi, pi_z)
-  P_post <- post$P_post
-
-  if (identical(fam$family, "gaussian")) {
-    tilde_xi <- cbind(P_post[, -1L, drop = FALSE], x)
-    if (is.null(wt)) {
-      A   <- crossprod(xi_hat, tilde_xi)
-      rhs <- crossprod(xi_hat, y)
-    } else {
-      A   <- crossprod(xi_hat * wt, tilde_xi)
-      rhs <- crossprod(xi_hat * wt, y)
-    }
-    return(tryCatch(
-      as.numeric(solve(A, rhs)),
-      error = function(e) {
-        warning("sub solver failed for Gaussian model (singular system): ",
-                conditionMessage(e), call. = FALSE)
-        rep(NA_real_, length(psi_init))
-      }
-    ))
-  }
-
-  N <- if (is.null(wt)) length(y) else sum(wt)
-  phi_mean <- function(psi) {
-    Phi <- .sub_phi_multi(psi, y, xi_hat, x, K, P_post, fam)
-    if (is.null(wt)) colMeans(Phi) else colSums(Phi * wt) / N
-  }
-  phi_jac <- function(psi) {
-    .sub_jacobian_multi(psi, xi_hat, x, K, P_post, fam, wt = wt)
-  }
-
-  sol <- nleqslv::nleqslv(psi_init, phi_mean, jac = phi_jac,
-                          control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2) {
-    warning("sub solver did not converge (termcd = ", sol$termcd, ")",
-            call. = FALSE)
-    return(rep(NA_real_, length(psi_init)))
-  }
-  sol$x
-}
-
-#' Validation-sample meat adjustment for subtraction-correction variance
+#' Subtraction correction with estimated misclassification probabilities
 #'
-#' Adjusts the sandwich meat matrix S on the sqrt(n) scale for either
-#' regressed logistic nuisance parameters eta (K = 2) or constant empirical
-#' cell proportions B (K >= 2), under external or internal validation.
+#' Solves the SUB equation with the predictive matrix from an
+#' \code{\link{estimate_mc}} object (true-category score on internal
+#' validation rows, per \code{control$beta_equation}) and returns the
+#' stacked \eqn{(\psi, \eta)} sandwich via \code{.mcglm_fit_validated}.
 #' @keywords internal
-.mcglm_sub_validation_meat <- function(S, phi_mat, psi, xi_hat, z_hat, x, K,
-                                       fam, validation,
-                                       pi_star = NULL, P_post = NULL, q_marg = NULL) {
-  n  <- nrow(x)
-  nv <- validation$n
-
-  if (isTRUE(validation$regressed) && K == 2L) {
-    w   <- validation$w
-    rho <- validation$rho
-    p01 <- validation$p01
-    p10 <- validation$p10
-
-    gamma <- psi[1L]
-    alpha <- psi[-1L]
-    eta0  <- as.numeric(x %*% alpha)
-    delta <- fam$linkinv(gamma + eta0) - fam$linkinv(eta0)
-
-    bt <- validation$block_type
-    is_prop <- function(nm) !is.null(bt) && identical(unname(bt[[nm]]), "proportion")
-
-    # Log-odds identity for pi_star = P(Z = 1 | Z_hat, w):
-    #   d pi_star / d eta_rho = v_star * w
-    #   d pi_star / d eta_01  = v_star * (p01 - z_hat) * w
-    #   d pi_star / d eta_10  = v_star * (1 - z_hat - p10) * w
-    # where v_star = pi_star * (1 - pi_star).
-    # For blocks that fell back to the standard proportion estimator, use direct
-    # probability derivatives (smooth and finite even at boundary p01/p10 = 0,1):
-    #   d pi_star / d rho = {z_hat*p01*(1-p10) + (1-z_hat)*(1-p01)*p10} / q_i^2
-    #   d pi_star / d p01 = (1 - 2*z_hat) * pi_star * (1 - rho) / q_i
-    #   d pi_star / d p10 = (1 - 2*z_hat) * (1 - pi_star) * rho / q_i
-    # Since phi_i = xi_hat_i * (y_i - mu0_i - pi_star_i * delta_i),
-    #   d phi_i / d theta = -xi_hat_i * delta_i * (d pi_star_i / d theta).
-    v_star <- pi_star * (1 - pi_star)
-    base_w <- delta * v_star
-
-    if (is_prop("rho") || is_prop("p01") || is_prop("p10")) {
-      q_i <- ifelse(z_hat == 1L,
-                    p01 * (1 - rho) + (1 - p10) * rho,
-                    (1 - p01) * (1 - rho) + p10 * rho)
-      sign_z <- 1 - 2 * z_hat
-    }
-
-    if (is_prop("rho")) {
-      dpi_drho <- ifelse(z_hat == 1L,
-                         p01 * (1 - p10) / (q_i^2),
-                         (1 - p01) * p10 / (q_i^2))
-      D_rho <- matrix(-colMeans(xi_hat * (delta * dpi_drho)), ncol = 1L)
-    } else {
-      D_rho <- -crossprod(xi_hat * base_w, w) / n
-    }
-
-    if (is_prop("p01")) {
-      dpi_dp01 <- sign_z * pi_star * (1 - rho) / q_i
-      D_01 <- matrix(-colMeans(xi_hat * (delta * dpi_dp01)), ncol = 1L)
-    } else {
-      D_01 <- -crossprod(xi_hat * (base_w * (p01 - z_hat)), w) / n
-    }
-
-    if (is_prop("p10")) {
-      dpi_dp10 <- sign_z * (1 - pi_star) * rho / q_i
-      D_10 <- matrix(-colMeans(xi_hat * (delta * dpi_dp10)), ncol = 1L)
-    } else {
-      D_10 <- -crossprod(xi_hat * (base_w * (1 - z_hat - p10)), w) / n
-    }
-
-    D_mat <- cbind(D_rho, D_01, D_10)
-    U <- validation$s %*% t(D_mat)
-
-    S <- S + (n / nv) * crossprod(U) / nv
-    if (!is.null(validation$index)) {
-      phi_v <- phi_mat[validation$index, , drop = FALSE]
-      phi_v <- sweep(phi_v, 2L, colMeans(phi_v))
-      cross <- crossprod(phi_v, U) / nv
-      S <- S + cross + t(cross)
-    }
-    return(S)
-  }
-
-  # Constant empirical cell probabilities B[j, l] = P(Z_hat = j-1, Z = l-1), K >= 2.
-  # For i with Z_hat_i = j-1: d mu*_i / d B[j, l] = (mu_{i,l} - mu*_i) / q_j,
-  # so d phi_i / d B[j, l] = -xi_hat_i * I(Z_hat_i = j-1) * (mu_{i,l} - mu*_i) / q_j.
-  s <- K - 1L
-  p <- length(psi)
-  gamma <- c(0, psi[seq_len(s)])
-  alpha <- psi[-seq_len(s)]
-  eta_base <- as.numeric(x %*% alpha)
-
-  mu_mat <- vapply(seq_len(K),
-                   function(ell) fam$linkinv(eta_base + gamma[ell]),
-                   numeric(n))
-  if (K == 2L && is.null(P_post)) {
-    P_post <- cbind(1 - pi_star, pi_star)
-  }
-  mu_star <- rowSums(P_post * mu_mat)
-
-  if (is.null(q_marg)) {
-    B_mat <- matrix(validation$b, K, K)
-    q_marg <- rowSums(B_mat)
-  }
-
-  D <- matrix(0, p, K * K)
-  for (j in seq_len(K)) {
-    if (q_marg[j] <= 0) next
-    idx_j <- which(z_hat == (j - 1L))
-    if (!length(idx_j)) next
-    xi_j <- xi_hat[idx_j, , drop = FALSE]
-    for (ell in seq_len(K)) {
-      col_idx <- j + K * (ell - 1L)
-      diff_mu <- mu_mat[idx_j, ell] - mu_star[idx_j]
-      D[, col_idx] <- -colSums(xi_j * diff_mu) / (n * q_marg[j])
-    }
-  }
-
-  influence <- sweep(t(D[, validation$cells, drop = FALSE]), 2L,
-                     as.numeric(D %*% validation$b))
-  S <- S + (n / nv) * crossprod(influence) / nv
-  if (!is.null(validation$index)) {
-    phi_v <- phi_mat[validation$index, , drop = FALSE]
-    phi_v <- sweep(phi_v, 2L, colMeans(phi_v))
-    cross <- crossprod(phi_v, influence) / nv
-    S <- S + cross + t(cross)
-  }
-  S
+.mcglm_fit_sub_validated <- function(psi_init, y, xi_hat, z_hat, x, K,
+                                     family, est, wt = NULL,
+                                     control = control_mc()) {
+  fam <- .normalize_family(family)
+  U_fun <- function(psi, par)
+    .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, par$Wi)$U
+  J_fun <- function(psi, par, w)
+    -crossprod(xi_hat * w,
+               .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, par$Wi)$D)
+  .mcglm_fit_validated(psi_init, est, y, x, z_hat, K, fam, U_fun, J_fun,
+                       wt = wt, control = control, label = "SUB")
 }
 
-#' Sandwich variance for subtraction-correction estimator (binary)
+#' Sandwich variance of the subtraction-corrected estimator
+#'
+#' Treats the predictive rows \code{Wi} (see \code{.mcglm_known_Wi}) as
+#' known:
+#' \eqn{J^{-1} S J^{-\top} / N} with \eqn{J = -N^{-1}\sum_i \hat\xi_i
+#' \partial\nu_i/\partial\psi^\top} and \eqn{S = N^{-1}\sum_i U_i U_i^\top}.
 #' @keywords internal
-.mcglm_vcov_sub_bin <- function(psi, y, xi_hat, z_hat, x, family,
-                                p01, p10, pi_z, wt = NULL,
-                                validation = NULL) {
-  if (any(!is.finite(psi))) return(NULL)
+.mcglm_vcov_sub <- function(psi, y, xi_hat, x, K, family, Wi,
+                            wt = NULL) {
   fam <- .normalize_family(family)
-  n   <- length(y)
-  N   <- if (is.null(wt)) n else sum(wt)
-
-  pi_star <- .sub_posterior_bin(z_hat, p01, p10, pi_z)
-  phi_mat <- .sub_phi_bin(psi, y, xi_hat, x, pi_star, fam)
-
-  if (is.null(wt)) {
-    S <- crossprod(phi_mat) / N
-  } else {
-    S <- crossprod(phi_mat * wt, phi_mat) / N
-  }
-
-  if (!is.null(validation)) {
-    S <- .mcglm_sub_validation_meat(S, phi_mat, psi, xi_hat, z_hat, x, 2L,
-                                    fam, validation, pi_star = pi_star)
-  }
-
-  J     <- .sub_jacobian_bin(psi, xi_hat, x, pi_star, fam, wt = wt)
-  J_inv <- solve(J)
-  J_inv %*% S %*% t(J_inv) / N
-}
-
-#' Sandwich variance for subtraction-correction estimator (multicategory)
-#' @keywords internal
-.mcglm_vcov_sub_multi <- function(psi, y, xi_hat, z_hat, x, K, family,
-                                  Pi, pi_z, wt = NULL,
-                                  validation = NULL) {
-  if (any(!is.finite(psi))) return(NULL)
-  fam <- .normalize_family(family)
-  n   <- length(y)
-  N   <- if (is.null(wt)) n else sum(wt)
-
-  post   <- .sub_posterior_multi(z_hat, Pi, pi_z)
-  P_post <- post$P_post
-  phi_mat <- .sub_phi_multi(psi, y, xi_hat, x, K, P_post, fam)
-
-  if (is.null(wt)) {
-    S <- crossprod(phi_mat) / N
-  } else {
-    S <- crossprod(phi_mat * wt, phi_mat) / N
-  }
-
-  if (!is.null(validation)) {
-    S <- .mcglm_sub_validation_meat(S, phi_mat, psi, xi_hat, z_hat, x, K,
-                                    fam, validation,
-                                    P_post = P_post, q_marg = post$q)
-  }
-
-  J     <- .sub_jacobian_multi(psi, xi_hat, x, K, P_post, fam, wt = wt)
+  w   <- if (is.null(wt)) rep(1, length(y)) else wt
+  N   <- sum(w)
+  parts <- .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, Wi)
+  S <- crossprod(parts$U * w, parts$U) / N
+  J <- -crossprod(xi_hat * w, parts$D) / N
   J_inv <- solve(J)
   J_inv %*% S %*% t(J_inv) / N
 }

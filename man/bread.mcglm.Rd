@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{An \code{mcglm} object.}
 
-\item{method}{Estimation method; defaults to the last fitted one.}
+\item{method}{As in \code{\link{estfun.mcglm}}.}
 
 \item{...}{Unused.}
 }
@@ -22,7 +22,9 @@ A \eqn{p \times p} matrix, such that
 \description{
 Returns the inverse of the (negated, averaged) Jacobian of the estimating
 functions in \code{\link{estfun.mcglm}}: \eqn{(\hat I + \hat M)^{-1}} for
-\code{method = "cs"} and \eqn{\hat I^{-1}} for \code{"naive"},
+\code{method = "cs"}, \eqn{\{N^{-1}\sum_i \hat\xi_i\,
+\partial\nu_i/\partial\psi^\top\}^{-1}} for \code{"sub"} (known
+probabilities only) and \eqn{\hat I^{-1}} for \code{"naive"},
 \code{"bca"}, \code{"bcm"}, each evaluated at that method's coefficients.
 }
 \seealso{

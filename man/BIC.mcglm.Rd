@@ -4,13 +4,16 @@
 \alias{BIC.mcglm}
 \title{BIC of an \code{mcglm} fit}
 \usage{
-\method{BIC}{mcglm}(object, ...)
+\method{BIC}{mcglm}(object, ..., method = NULL)
 }
 \arguments{
 \item{object}{An \code{mcglm} object.}
 
 \item{...}{Additional arguments (ignored).}
+
+\item{method}{\code{"naive"} or \code{"onestep"}; defaults to
+\code{"onestep"} when it was fitted (see \code{\link{logLik.mcglm}}).}
 }
 \description{
-BIC of an \code{mcglm} fit
+Uses \code{nobs()}, the sum of the frequency weights when there are any.
 }

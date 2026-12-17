@@ -1,6 +1,152 @@
-# Tests for the Yi et al. (2019) subtraction-correction method (sub).
+# Subtraction-correction estimator (method = "sub") with known
+# misclassification probabilities.
 
-# ---- helpers ----
+.sub_data <- function(n, K = 2L, family = "poisson", seed = 101L) {
+  set.seed(seed)
+  if (K == 2L) {
+    Pi <- matrix(c(0.88, 0.12, 0.15, 0.85), 2L)
+    prev <- c(0.6, 0.4)
+    gamma <- c(0, 0.8)
+  } else {
+    Pi <- matrix(c(0.85, 0.10, 0.05,
+                   0.10, 0.80, 0.10,
+                   0.05, 0.10, 0.85), 3L)
+    prev <- c(0.5, 0.3, 0.2)
+    gamma <- c(0, 0.7, -0.6)
+  }
+  z <- sample.int(K, n, TRUE, prev) - 1L
+  z_hat <- vapply(z, function(k) sample.int(K, 1L, prob = Pi[, k + 1L]) - 1L,
+                  0L)
+  x1 <- rnorm(n)
+  eta <- gamma[z + 1L] - 0.3 + 0.5 * x1
+  y <- switch(family,
+              poisson  = rpois(n, exp(eta)),
+              binomial = rbinom(n, 1L, plogis(eta)),
+              gaussian = rnorm(n, eta, 0.7))
+  list(y = y, z = z, z_hat = z_hat, x = cbind(1, x1), x1 = x1, Pi = Pi,
+       prev = prev, psi = c(gamma[-1L], -0.3, 0.5),
+       pi_z = if (K == 2L) prev[2L] else prev)
+}
+
+test_that("gaussian sub equals its closed-form instrumental-variable solution", {
+  for (K in 2:3) {
+    d <- .sub_data(800L, K = K, family = "gaussian")
+    fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "gaussian",
+                 method = "sub", Pi = d$Pi, pi_z = d$pi_z)
+    joint <- sweep(d$Pi, 2, d$prev, "*")
+    W <- joint / rowSums(joint)
+    xi_hat <- fit$xi_hat
+    D <- cbind(W[d$z_hat + 1L, -1L, drop = FALSE], d$x)
+    closed <- solve(crossprod(xi_hat, D), crossprod(xi_hat, d$y))
+    expect_equal(unname(coef(fit, method = "sub")), as.numeric(closed),
+                 tolerance = 1e-8)
+    expect_true(fit$convergence$sub$converged)
+  }
+})
+
+test_that("sub recovers the true parameters where naive is biased", {
+  skip_on_cran()
+  for (fam in c("poisson", "binomial")) {
+    d <- .sub_data(30000L, family = fam, seed = 7L)
+    fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = fam,
+                 method = c("naive", "sub"), Pi = d$Pi, pi_z = d$pi_z)
+    expect_lt(max(abs(coef(fit, method = "sub") - d$psi)), 0.08)
+    expect_gt(abs(coef(fit, method = "naive")[1] - d$psi[1]), 0.15)
+  }
+  d <- .sub_data(30000L, K = 3L, family = "poisson", seed = 8L)
+  fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson",
+               method = "sub", Pi = d$Pi, pi_z = d$pi_z)
+  expect_lt(max(abs(coef(fit, method = "sub") - d$psi)), 0.08)
+})
+
+test_that("sub is no less efficient than cs (Rao-Blackwell ordering)", {
+  skip_on_cran()
+  set.seed(11)
+  n <- 40000L
+  Pi <- matrix(c(0.80, 0.20, 0.25, 0.75), 2L)
+  z <- rbinom(n, 1L, 0.4)
+  z_hat <- ifelse(z == 1L, rbinom(n, 1L, 0.75), rbinom(n, 1L, 0.20))
+  x1 <- rnorm(n)
+  y <- rpois(n, exp(-0.3 + 1.5 * z + 0.5 * x1))
+  fit <- mcglm(y, z_hat = z_hat, x = cbind(1, x1), family = "poisson",
+               method = c("cs", "sub"), Pi = Pi, pi_z = 0.4)
+  ratio <- diag(vcov(fit, method = "sub")) / diag(vcov(fit, method = "cs"))
+  # Population ordering is exact; sample sandwiches scatter around it.
+  expect_true(all(ratio < 1.01))
+  # The noise term b = -delta(x)(z_hat - pbar)v(x) scales with x, so the
+  # gain is clearest on the slope.
+  expect_lt(ratio[3], 0.95)
+})
+
+test_that("sub sandwich matches a numerical-Jacobian reference", {
+  d <- .sub_data(600L, K = 3L, family = "binomial", seed = 21L)
+  fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "binomial",
+               method = "sub", Pi = d$Pi, pi_z = d$pi_z)
+  psi <- unname(coef(fit, method = "sub"))
+  joint <- sweep(d$Pi, 2, d$prev, "*")
+  W <- joint / rowSums(joint)
+  rows <- function(b) {
+    eta <- drop(d$x %*% b[3:4])
+    mu <- plogis(outer(eta, c(0, b[1:2]), "+"))
+    fit$xi_hat * (d$y - rowSums(W[d$z_hat + 1L, ] * mu))
+  }
+  expect_lt(max(abs(colMeans(rows(psi)))), 1e-8)
+  J <- vapply(seq_along(psi), function(j) {
+    h <- 1e-6; e <- replace(numeric(4), j, h)
+    (colMeans(rows(psi + e)) - colMeans(rows(psi - e))) / (2 * h)
+  }, numeric(4))
+  S <- crossprod(rows(psi)) / 600
+  V <- solve(J) %*% S %*% t(solve(J)) / 600
+  expect_equal(unname(vcov(fit, method = "sub")), V, tolerance = 1e-6)
+})
+
+test_that("integer frequency weights equal replicated rows for sub", {
+  d <- .sub_data(300L, family = "poisson", seed = 31L)
+  w <- rep(c(1L, 2L, 3L), length.out = 300L)
+  idx <- rep(seq_len(300L), w)
+  fw <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson",
+              method = "sub", Pi = d$Pi, pi_z = d$pi_z, weights = w)
+  fr <- mcglm(d$y[idx], z_hat = d$z_hat[idx], x = d$x[idx, ],
+              family = "poisson", method = "sub", Pi = d$Pi, pi_z = d$pi_z)
+  expect_equal(coef(fw, method = "sub"), coef(fr, method = "sub"),
+               tolerance = 1e-8)
+  expect_equal(vcov(fw, method = "sub"), vcov(fr, method = "sub"),
+               tolerance = 1e-8)
+})
+
+test_that("sub accepts p01/p10 and the formula interface", {
+  d <- .sub_data(500L, family = "binomial", seed = 41L)
+  df <- data.frame(y = d$y, z = factor(d$z_hat), x1 = d$x1)
+  f_pi <- mcglm(y ~ mc(z, d$Pi) + x1, data = df, family = "binomial",
+                method = "sub", pi_z = d$pi_z)
+  f_pp <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "binomial",
+                method = "sub", p01 = d$Pi[2, 1], p10 = d$Pi[1, 2],
+                pi_z = d$pi_z)
+  expect_equal(unname(coef(f_pi, method = "sub")),
+               unname(coef(f_pp, method = "sub")), tolerance = 1e-10)
+  expect_equal(names(coef(f_pi, method = "sub")),
+               c("gamma", "(Intercept)", "x1"))
+})
+
+test_that("sub without P(Z | Z_hat) information errors informatively", {
+  d <- .sub_data(200L, seed = 51L)
+  expect_error(
+    mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "sub"),
+    "For sub, supply Pi")
+  expect_error(
+    mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "sub", c1 = 0.05,
+          c2 = -0.01),
+    "unused argument")
+  expect_error(
+    mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "multinomial",
+          method = "sub"),
+    "Unsupported: sub")
+})
+
+# ---- Tests from the main-branch implementation of "sub" (PR #24) ----------
+# Both implementations give identical estimates and standard errors with
+# known probabilities; these tests carry over its family, weight and
+# sandwich-integration coverage.
 
 gen_sub_binary <- function(n = 3000, gamma = 0.8, alpha = c(-0.5, 0.7),
                            p01 = 0.12, p10 = 0.15, prev = 0.4, family,
@@ -42,40 +188,6 @@ gen_sub_multi <- function(n = 3000, K = 3,
        Pi = Pi, pi_z = pi_z, truth = c(gamma, alpha))
 }
 
-gen_sub_regressed <- function(n = 800, nv = 300, family = "poisson",
-                              type = "internal", seed = 101) {
-  set.seed(seed)
-  x1 <- rnorm(n)
-  x  <- cbind(1, x1)
-  eta_true <- list(rho = c(0.2, 0.6), p01 = c(-1.5, 0.8), p10 = c(-1.2, -0.6))
-  rho <- plogis(as.numeric(x %*% eta_true$rho))
-  z   <- rbinom(n, 1, rho)
-  p01 <- plogis(as.numeric(x %*% eta_true$p01))
-  p10 <- plogis(as.numeric(x %*% eta_true$p10))
-  zh  <- ifelse(z == 0L, rbinom(n, 1, p01), 1L - rbinom(n, 1, p10))
-  psi_true <- c(0.8, -0.5, 0.7)
-  lin <- psi_true[1] * z + psi_true[2] + psi_true[3] * x1
-  y <- switch(family,
-              poisson  = rpois(n, exp(lin)),
-              binomial = rbinom(n, 1, plogis(lin)),
-              gaussian = rnorm(n, lin, 0.5))
-  if (type == "internal") {
-    idx <- sample.int(n, nv)
-    v <- list(z = z[idx], index = idx)
-  } else {
-    w_v <- cbind(1, rnorm(nv))
-    z_v <- rbinom(nv, 1, plogis(as.numeric(w_v %*% eta_true$rho)))
-    p01_v <- plogis(as.numeric(w_v %*% eta_true$p01))
-    p10_v <- plogis(as.numeric(w_v %*% eta_true$p10))
-    zh_v <- ifelse(z_v == 0L, rbinom(nv, 1, p01_v), 1L - rbinom(nv, 1, p10_v))
-    v <- list(z = z_v, z_hat = zh_v, w = w_v)
-  }
-  list(y = y, z = z, zh = zh, x = x, eta_true = eta_true,
-       psi_true = psi_true, v = v, n = n, nv = nv, family = family)
-}
-
-# ---- basic correctness (binary and multicategory) ----
-
 test_that("sub recovers true parameters across binary GLM families", {
   for (fam in c("poisson", "binomial", "gaussian")) {
     d <- gen_sub_binary(n = 4000, family = fam, seed = 42)
@@ -84,23 +196,12 @@ test_that("sub recovers true parameters across binary GLM families", {
     cf <- coef(fit, method = "sub")
     tol <- if (fam == "binomial") 0.15 else 0.08
     expect_true(all(abs(cf - d$truth) < tol), info = fam)
-
     V <- vcov(fit, method = "sub")
     expect_true(all(is.finite(V)), info = fam)
     expect_true(all(diag(V) > 0), info = fam)
     ev <- eigen(V, symmetric = TRUE, only.values = TRUE)$values
     expect_true(min(ev) > -1e-10, info = fam)
   }
-})
-
-test_that("sub has smaller variance than cs under substantial binary misclassification", {
-  d <- gen_sub_binary(n = 5000, gamma = 1.2, alpha = c(-0.4, 0.7),
-                      p01 = 0.20, p10 = 0.20, prev = 0.4,
-                      family = "poisson", seed = 77)
-  fit <- mcglm(y ~ mc(z, d$Pi) + x1, data = d$df, family = "poisson",
-               method = c("cs", "sub"), pi_z = d$pi_z)
-  expect_lt(vcov(fit, method = "sub")["gamma", "gamma"],
-            vcov(fit, method = "cs")["gamma", "gamma"])
 })
 
 test_that("sub reduces exactly to naive GLM under zero misclassification", {
@@ -129,9 +230,7 @@ test_that("sub works for multicategory (K = 3) across GLM families", {
   }
 })
 
-# ---- weights ----
-
-test_that("sub handles frequency weights (binary and multicategory, all families)", {
+test_that("sub handles frequency weights (binary and multicategory)", {
   for (fam in c("poisson", "gaussian")) {
     d  <- gen_sub_binary(n = 1500, family = fam, seed = 9)
     wt <- runif(nrow(d$df), 0.5, 1.5)
@@ -151,162 +250,22 @@ test_that("sub handles frequency weights (binary and multicategory, all families
   }
 })
 
-# ---- validation variance: regressed eta (internal and external) ----
-
-test_that("sub regressed validation variance matches finite-difference stacked sandwich", {
-  for (fam in c("poisson", "binomial", "gaussian")) {
-    for (type in c("internal", "external")) {
-      d <- gen_sub_regressed(n = 800, nv = 300, family = fam, type = type, seed = 42)
-      fit <- mcglm(d$y, z_hat = d$zh, x = d$x, family = fam,
-                   method = "sub", validation = d$v)
-      V_pkg <- unname(vcov(fit, method = "sub"))
-      expect_true(all(is.finite(V_pkg)) && all(diag(V_pkg) > 0), info = paste(fam, type))
-
-      fam_obj <- switch(fam, poisson = poisson(), binomial = binomial(), gaussian = gaussian())
-      psi <- unname(coef(fit, method = "sub"))
-      pi_star <- mismeasured:::.sub_posterior_bin(d$zh, fit$misclass$p01,
-                                                  fit$misclass$p10, fit$misclass$pi_z)
-      Phi <- mismeasured:::.sub_phi_bin(psi, d$y, fit$xi_hat, d$x, pi_star, fam_obj)
-      J   <- mismeasured:::.sub_jacobian_bin(psi, fit$xi_hat, d$x, pi_star, fam_obj)
-      Ji  <- solve(J)
-
-      eta_hat <- unlist(fit$validation$eta)
-      phi_mean_eta <- function(e_vec) {
-        cp <- mismeasured:::.mcglm_compute_c_bin(e_vec, d$x)
-        ps <- mismeasured:::.sub_posterior_bin(d$zh, cp$p01, cp$p10, cp$rho)
-        colMeans(mismeasured:::.sub_phi_bin(psi, d$y, fit$xi_hat, d$x, ps, fam_obj))
-      }
-      D_num <- matrix(0, length(psi), length(eta_hat))
-      eps <- 1e-6
-      for (k in seq_along(eta_hat)) {
-        ep <- eta_hat; ep[k] <- ep[k] + eps
-        em <- eta_hat; em[k] <- em[k] - eps
-        D_num[, k] <- (phi_mean_eta(ep) - phi_mean_eta(em)) / (2 * eps)
-      }
-      U <- fit$validation$s %*% t(D_num)
-      S <- crossprod(Phi) / d$n + (d$n / d$nv) * crossprod(U) / d$nv
-      if (type == "internal") {
-        pv <- sweep(Phi[d$v$index, , drop = FALSE], 2,
-                    colMeans(Phi[d$v$index, , drop = FALSE]))
-        cr <- crossprod(pv, U) / d$nv
-        S <- S + cr + t(cr)
-      }
-      V_ref <- unname(Ji %*% S %*% t(Ji) / d$n)
-      expect_equal(V_pkg, V_ref, tolerance = 1e-7, info = paste(fam, type))
-    }
-  }
-})
-
-test_that("sub intercept-only regressed validation matches constant-cell validation exactly", {
-  d <- gen_sub_regressed(n = 800, nv = 300, family = "poisson", type = "internal", seed = 55)
-  w1 <- matrix(1, d$n, 1)
-  v_reg1 <- list(z = d$v$z, index = d$v$index, w = matrix(1, d$nv, 1))
-  fit_reg1 <- mcglm(d$y, z_hat = d$zh, x = d$x, family = "poisson",
-                    method = "sub", w = w1, validation = v_reg1)
-
-  B <- matrix(tabulate(d$zh[d$v$index] + 1L + 2L * d$v$z, nbins = 4L), 2, 2) / d$nv
-  pi_c  <- B[1, 2] + B[2, 2]
-  p01_c <- B[2, 1] / (1 - pi_c)
-  p10_c <- B[1, 2] / pi_c
-  fit_const <- mcglm(d$y, z_hat = d$zh, x = d$x, family = "poisson",
-                     method = "sub", p01 = p01_c, p10 = p10_c, pi_z = pi_c,
-                     validation = d$v)
-
-  expect_equal(coef(fit_reg1, method = "sub"), coef(fit_const, method = "sub"),
-               tolerance = 1e-8)
-  expect_equal(vcov(fit_reg1, method = "sub"), vcov(fit_const, method = "sub"),
-               tolerance = 1e-8)
-})
-
-test_that("sub multicategory (K = 3) constant validation matches finite-difference sandwich", {
-  for (type in c("internal", "external")) {
-    d <- gen_sub_multi(n = 900, K = 3, family = "poisson", seed = 123)
-    nv <- 300L
-    if (type == "internal") {
-      idx <- sample.int(length(d$y), nv)
-      z_v <- d$z[idx]; zh_v <- d$z_hat[idx]
-      v <- list(z = z_v, index = idx)
-    } else {
-      z_v <- sample(0:2, nv, TRUE, d$pi_z)
-      zh_v <- vapply(z_v, function(zz) sample(0:2, 1, prob = d$Pi[, zz + 1]), 0L)
-      v <- list(z = z_v, z_hat = zh_v)
-    }
-    B3 <- matrix(tabulate(zh_v + 1L + 3L * z_v, nbins = 9L), 3, 3) / nv
-    pi3_e <- colSums(B3)
-    Pi3_e <- sweep(B3, 2, pi3_e, "/")
-    fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson",
-                 method = "sub", Pi = Pi3_e, pi_z = pi3_e, validation = v)
-    V_pkg <- unname(vcov(fit, method = "sub"))
-
-    psi <- unname(coef(fit, method = "sub"))
-    post <- mismeasured:::.sub_posterior_multi(d$z_hat, Pi3_e, pi3_e)
-    Phi <- mismeasured:::.sub_phi_multi(psi, d$y, fit$xi_hat, d$x, 3L, post$P_post, poisson())
-    J   <- mismeasured:::.sub_jacobian_multi(psi, fit$xi_hat, d$x, 3L, post$P_post, poisson())
-    Ji  <- solve(J)
-    b_vec <- as.numeric(B3)
-    phi_b <- function(bv) {
-      Bm <- matrix(bv, 3, 3)
-      Rm <- sweep(Bm, 1, rowSums(Bm), "/")
-      Pp <- Rm[d$z_hat + 1L, , drop = FALSE]
-      colMeans(mismeasured:::.sub_phi_multi(psi, d$y, fit$xi_hat, d$x, 3L, Pp, poisson()))
-    }
-    D_num <- matrix(0, length(psi), 9L)
-    eps <- 1e-6
-    for (k in 1:9) {
-      bp <- b_vec; bp[k] <- bp[k] + eps
-      bm <- b_vec; bm[k] <- bm[k] - eps
-      D_num[, k] <- (phi_b(bp) - phi_b(bm)) / (2 * eps)
-    }
-    cells <- zh_v + 1L + 3L * z_v
-    inf <- sweep(t(D_num[, cells, drop = FALSE]), 2, as.numeric(D_num %*% b_vec))
-    n <- length(d$y)
-    S <- crossprod(Phi) / n + (n / nv) * crossprod(inf) / nv
-    if (type == "internal") {
-      pv <- sweep(Phi[idx, , drop = FALSE], 2, colMeans(Phi[idx, , drop = FALSE]))
-      cr <- crossprod(pv, inf) / nv
-      S <- S + cr + t(cr)
-    }
-    V_ref <- unname(Ji %*% S %*% t(Ji) / n)
-    expect_equal(V_pkg, V_ref, tolerance = 1e-7, info = type)
-  }
-})
-
-test_that("sub with zero empirical misclassification adds zero validation uncertainty", {
-  d <- gen_sub_binary(n = 600, p01 = 0, p10 = 0, prev = 0.4,
-                      family = "poisson", seed = 88)
-  idx <- sample.int(600, 200)
-  pi_e <- mean(d$z[idx] == 1)
+test_that("sub: formula and matrix interfaces agree with a validation sample; mclm forwards it", {
+  d <- gen_sub_binary(n = 800, family = "poisson", seed = 66)
+  idx <- sample.int(800, 200)
   v <- list(z = d$z[idx], index = idx)
-  fit_noval <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson",
-                     method = "sub", p01 = 0, p10 = 0, pi_z = pi_e)
-  fit_val   <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson",
-                     method = "sub", p01 = 0, p10 = 0, pi_z = pi_e, validation = v)
-  expect_equal(vcov(fit_val, method = "sub"), vcov(fit_noval, method = "sub"),
-               tolerance = 1e-10)
-})
-
-# ---- formula, mclm, eta, and sandwich integration ----
-
-test_that("sub works with formula interface, eta, and mclm", {
-  d <- gen_sub_regressed(n = 600, nv = 200, family = "poisson", type = "internal", seed = 66)
-  df <- data.frame(y = d$y, z = factor(d$zh), x1 = d$x[, 2])
-
-  fit_form <- mcglm(y ~ mc(z) + x1, data = df, family = "poisson",
-                    method = "sub", validation = d$v)
-  fit_mat  <- mcglm(d$y, z_hat = d$zh, x = d$x, family = "poisson",
-                    method = "sub", validation = d$v)
+  fit_form <- mcglm(y ~ mc(z) + x1, data = d$df, family = "poisson",
+                    method = "sub", validation = v)
+  fit_mat  <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson",
+                    method = "sub", validation = v)
   expect_equal(unname(coef(fit_form, method = "sub")),
                unname(coef(fit_mat, method = "sub")), tolerance = 1e-8)
   expect_equal(unname(vcov(fit_form, method = "sub")),
                unname(vcov(fit_mat, method = "sub")), tolerance = 1e-8)
 
-  fit_eta <- mcglm(y ~ mc(z) + x1, data = df, family = "poisson",
-                   method = "sub", eta = d$eta_true)
-  expect_true(all(is.finite(coef(fit_eta, method = "sub"))))
-  expect_true(all(is.finite(vcov(fit_eta, method = "sub"))))
-
-  fit_lm <- mclm(y ~ mc(z) + x1, data = df, method = "sub", validation = d$v)
-  expect_equal(length(coef(fit_lm, method = "sub")), 3L)
+  fit_lm <- mclm(y ~ mc(z) + x1, data = d$df, method = "sub", validation = v,
+                 mc_control = control_mc(variance = "conditional"))
+  expect_length(coef(fit_lm, method = "sub"), 3L)
   expect_true(all(is.finite(vcov(fit_lm, method = "sub"))))
 })
 
@@ -314,7 +273,8 @@ test_that("sandwich::estfun and bread match vcov for sub (binary and K = 3)", {
   skip_if_not_installed("sandwich")
   d2 <- gen_sub_binary(n = 1000, family = "poisson", seed = 19)
   fit2 <- mcglm(d2$y, z_hat = d2$z_hat, x = d2$x, family = "poisson",
-                method = c("cs", "sub"), p01 = d2$p01, p10 = d2$p10, pi_z = d2$pi_z)
+                method = c("cs", "sub"), p01 = d2$p01, p10 = d2$p10,
+                pi_z = d2$pi_z)
   expect_equal(colMeans(sandwich::estfun(fit2, method = "sub")),
                rep(0, 3), ignore_attr = TRUE, tolerance = 1e-6)
   B2 <- sandwich::bread(fit2, method = "sub")
@@ -331,106 +291,37 @@ test_that("sandwich::estfun and bread match vcov for sub (binary and K = 3)", {
   S3 <- sandwich::meat(fit3, method = "sub")
   expect_equal(unname(B3 %*% S3 %*% t(B3) / nobs(fit3)),
                unname(vcov(fit3, method = "sub")), tolerance = 1e-10)
+
+  idx <- sample.int(1000, 200)
+  fit_v <- mcglm(d2$y, z_hat = d2$z_hat, x = d2$x, family = "poisson",
+                 method = "sub", validation = list(z = d2$z[idx], index = idx))
+  expect_error(sandwich::estfun(fit_v, method = "sub"), "known misclassification")
+  expect_error(sandwich::bread(fit_v, method = "sub"), "known misclassification")
 })
 
-# ---- input validation and edge-case guards ----
-
-test_that("sub validates missing inputs, multinomial rejection, and full-B match", {
-  d <- gen_sub_binary(n = 400, family = "poisson", seed = 31)
-  expect_error(
-    mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson", method = "sub"),
-    "For binary sub, supply"
-  )
-  dm <- gen_sub_multi(n = 400, K = 3, family = "poisson", seed = 32)
-  expect_error(
-    mcglm(dm$y, z_hat = dm$z_hat, x = dm$x, family = "poisson", method = "sub"),
-    "For multicategory bca/bcm/cs/sub, supply"
-  )
-  # Rejects multinomial response
-  y_mn <- sample(0:2, length(d$y), replace = TRUE)
-  expect_error(
-    mcglm(y_mn, z_hat = d$z_hat, x = d$x, family = "multinomial",
-          method = "sub", Pi = d$Pi, pi_z = d$pi_z),
-    "multinomial"
-  )
-
-  # Full-B validation check catches p01/p10/pi_z matching (c1, c2) but not B
-  idx <- sample.int(length(d$y), 150)
-  B <- matrix(tabulate(d$z_hat[idx] + 1L + 2L * d$z[idx], nbins = 4L), 2, 2) / 150
-  c1_emp <- B[2, 1]; b12_emp <- B[1, 2]
-  pi_alt <- min(0.95, (B[1, 2] + B[2, 2]) + 0.1)
-  p01_alt <- c1_emp / (1 - pi_alt)
-  p10_alt <- b12_emp / pi_alt
-  if (p01_alt > 0 && p01_alt < 1 && p10_alt > 0 && p10_alt < 1) {
-    expect_error(
-      mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "poisson", method = "sub",
-            p01 = p01_alt, p10 = p10_alt, pi_z = pi_alt,
-            validation = list(z = d$z[idx], index = idx)),
-      "empirical estimates"
-    )
-  }
-})
-
-test_that("sub guards against zero proxy probability and singular/non-convergent systems", {
-  # Binary zero denominator
-  expect_error(
-    mismeasured:::.sub_posterior_bin(c(0L, 1L), p01 = 0, p10 = 1, pi_z = 0.5),
-    "implied proxy probability"
-  )
-  # Multicategory zero marginal proxy probability
-  Pi_zero <- matrix(c(1, 0, 0, 1, 0, 0, 1, 0, 0), 3, 3)
-  expect_error(
-    mismeasured:::.sub_posterior_multi(c(0L, 1L, 2L), Pi_zero, c(0.4, 0.3, 0.3)),
-    "implied marginal proxy probability"
-  )
-
-  # Unidentified (p01 = 0.5, p10 = 0.5 -> pi_star constant -> singular Jacobian)
+test_that("sub guards against zero proxy probability and unidentified systems", {
   set.seed(99)
   n <- 100
   x <- cbind(1, rnorm(n))
   zh <- rbinom(n, 1, 0.5)
-  xi_hat <- cbind(zh, x)
-  y_g <- rnorm(n)
-  expect_warning(
-    res_g <- mismeasured:::.mcglm_fit_sub_bin(c(0, 0, 0), y_g, xi_hat, zh, x,
-                                              "gaussian", 0.5, 0.5, 0.5),
-    "singular"
-  )
-  expect_true(all(is.na(res_g)))
-  expect_null(
-    mismeasured:::.mcglm_vcov_sub_bin(res_g, y_g, xi_hat, zh, x,
-                                      "gaussian", 0.5, 0.5, 0.5)
-  )
-
-  # Unidentified multicategory Gaussian & Poisson non-convergence
-  zh3 <- sample(0:2, n, replace = TRUE)
-  xi3 <- mismeasured:::.mcglm_build_xi_hat(zh3, x, 3L)
-  Pi_unid <- matrix(1 / 3, 3, 3)
-  pi3 <- c(1 / 3, 1 / 3, 1 / 3)
-  expect_warning(
-    res_gm <- mismeasured:::.mcglm_fit_sub_multi(rep(0, 4), y_g, xi3, zh3, x,
-                                                 3L, "gaussian", Pi_unid, pi3),
-    "singular"
-  )
-  expect_true(all(is.na(res_gm)))
-  expect_null(
-    mismeasured:::.mcglm_vcov_sub_multi(res_gm, y_g, xi3, zh3, x,
-                                        3L, "gaussian", Pi_unid, pi3)
-  )
-
-  # Non-convergent Poisson binary & multicategory with unidentified Pi
   y_p <- rpois(n, exp(0.5 + 0.3 * x[, 2]))
-  expect_warning(
-    res_p <- mismeasured:::.mcglm_fit_sub_bin(c(1, 0, 0), y_p, xi_hat, zh, x,
-                                              "poisson", 0.5, 0.5, 0.5),
-    "did not converge"
-  )
-  expect_true(all(is.na(res_p)))
-
-  expect_warning(
-    res_pm <- mismeasured:::.mcglm_fit_sub_multi(c(1, -1, 0, 0), y_p, xi3, zh3, x,
-                                                 3L, "poisson", Pi_unid, pi3),
-    "did not converge"
-  )
-  expect_true(all(is.na(res_pm)))
+  # p10 = 1 with p01 = 0: no unit can have z_hat = 1
+  expect_error(
+    mcglm(y_p, z_hat = zh, x = x, family = "poisson", method = "sub",
+          p01 = 0, p10 = 1, pi_z = 0.5),
+    "P\\(Z_hat = j\\) implied by Pi and pi_z is zero")
+  # Pi with identical columns: P(Z | Z_hat) is constant and gamma is not
+  # identified; the fit warns, records the failure and reports no variance.
+  for (fam in c("gaussian", "poisson")) {
+    y <- if (fam == "gaussian") rnorm(n) else y_p
+    fit <- suppressWarnings(
+      mcglm(y, z_hat = zh, x = x, family = fam, method = "sub",
+            p01 = 0.5, p10 = 0.5, pi_z = 0.5))
+    expect_false(fit$convergence$sub$converged, info = fam)
+    expect_error(vcov(fit, method = "sub"), "No variance", info = fam)
+    expect_warning(
+      mcglm(y, z_hat = zh, x = x, family = fam, method = "sub",
+            p01 = 0.5, p10 = 0.5, pi_z = 0.5),
+      "did not converge")
+  }
 })

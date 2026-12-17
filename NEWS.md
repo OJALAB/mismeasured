@@ -1,35 +1,256 @@
 # mismeasured (development version)
 
-## New features
-
-* **Subtraction-correction estimator (`method = "sub"`).** Implements the
-  subtraction-correction method of Yi, Yan, Liao and Spiegelman (2019,
-  doi:10.1515/ijb-2017-0002) in `mcglm()` and `mclm()` for binary (`K = 2`)
-  and multicategory (`K >= 3`) misclassified covariates across Gaussian,
-  Poisson, and Binomial families. By conditioning the subtracted expectation
-  on both the surrogate and error-free covariates, `"sub"` achieves lower
-  asymptotic variance than `"cs"` while preserving the numerical stability of
-  corrected-score estimating equations. Includes exact analytical sandwich
-  variance estimators (with constant-cell and regressed-`eta` external and
-  internal validation adjustments), frequency weights, and `sandwich::estfun()`
-  / `sandwich::bread()` support.
-* **Covariate-dependent misclassification (`eta`, `w`, `validation`).**
-  `mcglm()` and `mclm()` support covariate-dependent prevalence and
-  misclassification logistic models for binary covariates in `"cs"`,
-  `"cs_akn"`, and `"sub"`, estimated from internal or external validation data
-  or supplied directly via `eta` and `w`, with exact validation-adjusted
-  sandwich covariance matrices. Whenever any block of the validation Hessian
-  `H_eta` (`rho`, `p01`, or `p10`) is singular or near-singular (e.g., exact
-  classification with `p01 = 0` or `p10 = 0`, separation, or rank deficiency),
-  that block automatically falls back to the standard sample proportion
-  estimator with its exact influence function, keeping estimation and variance
-  computation finite and convergent.
-
 ## Breaking changes
 
-* Removed the legacy `c1` and `c2` user-facing arguments from `mcglm()` and
-  `mclm()`. Supply `p01`/`p10`/`pi_z`, `Pi`, `eta`, or `validation` directly;
-  drift constants are derived internally.
+* **Latent prevalence from proxy frequencies** (when `pi_z` is not supplied)
+  is now the maximum-likelihood (EM) estimate of Saerens, Latinne and
+  Decaestecker (2002). It equals `Pi^{-1} p` when that is a valid
+  probability vector, as before; otherwise it returns the boundary estimate
+  with a warning instead of clamping to `[0.01, 0.99]`.
+* **`mcglm()` and `mclm()` now fit `method = c("naive", "bca", "bcm", "sub")`
+  by default** instead of `c("naive", "bca", "bcm", "cs")`. Request `"cs"`
+  explicitly to keep the previous corrected estimator.
+* **The `c1` and `c2` arguments of `mcglm()` and `mclm()` are removed.** The
+  drift constants are always derived from `p01`, `p10` and `pi_z` (or `Pi`).
+  They cannot determine `P(Z | Z_hat)`, which `"sub"`, `"ec"` and `"il"`
+  need, and supplying them bypassed the input checks.
+
+## New features
+
+* **Covariate-dependent misclassification with known probabilities
+  (K = 2).** `p01`, `p10` and `pi_z` accept one value per observation,
+  `p01(x_i)`, `p10(x_i)` and `P(Z_i = 1 | x_i)`, for example predictions
+  from a model fitted elsewhere. `"bca"`, `"bcm"` and `"cs"` use the drift
+  with `c1(x_i) = p01(x_i) {1 - rho(x_i)}` and
+  `c2(x_i) = c1(x_i) - p10(x_i) rho(x_i)`; `"sub"`, `"ec"` and `"il"` use
+  `P(Z_i | Z_hat_i, x_i)` row by row; `"cs_akn"` uses the surrogate
+  `(Z_hat_i - p01(x_i)) / (1 - p01(x_i) - p10(x_i))`. With a constant
+  prevalence these methods (except `"cs_akn"`) are biased when `Z` depends
+  on `x`; the per-observation prevalence removes that bias. Not available
+  for `"onestep"` or the multinomial family; with `validation` the
+  probabilities are estimated through `misclass_formula` and
+  `prevalence_formula` instead.
+* **Subtraction correction (`method = "sub"`)** following Yi, Yan, Liao and
+  Spiegelman (2019, *Int. J. Biostat.*, doi:10.1515/ijb-2017-0002, Section
+  3.2). It solves `sum_i xi_hat_i {Y_i - nu_i(psi)} = 0`, where `nu_i` averages
+  the class means over `P(Z | Z_hat_i)`, for any K, the poisson/binomial/
+  gaussian families and frequency weights. `"cs"` subtracts the conditional
+  expectation of the naive score given `x` only; `"sub"` conditions on
+  `(Z_hat, x)`, has the same Jacobian and a smaller middle matrix, and is
+  therefore at least as efficient. Solver status is stored in
+  `fit$convergence`. `sandwich::estfun()` and `sandwich::bread()` support
+  `"sub"` with known probabilities.
+* **Expectation correction (`method = "ec"`) and induced likelihood
+  (`method = "il"`)** following Yi et al. (2019, Sections 3.1, 3.3 and 4).
+  Both use the full response distribution (Poisson, Bernoulli, or normal
+  with a jointly estimated sigma; `fit$nuisance$<method>$sigma`). The EC
+  estimating function is the posterior mean of the complete-data score and
+  equals the induced-likelihood score, so with known probabilities the two
+  coincide (and equal `onestep` with `fix_omega = TRUE`, without needing
+  RTMB). With a validation sample, `"ec"` plugs in the estimated
+  probabilities (two-stage, stacked sandwich, design weights and both
+  beta equations as for `"sub"`), whereas `"il"` maximises the joint
+  likelihood of the main study and the validation sample over the
+  regression and misclassification parameters (EM followed by Newton
+  steps; sandwich variance). For internal audits `"il"` needs no design
+  weights when selection depends on the observed outcome, proxy and
+  covariates.
+* **Sparse validation samples.** `control_mc(estimator = "eb")` shrinks
+  each column of the estimated misclassification matrix towards a target,
+  `Pi[, l] = (C[, l] + c T[, l]) / (n_l + c)` (Dirichlet posterior mean),
+  with targets `"pooled"`, `"groups"` (`groups =`, e.g. ISCO major groups),
+  `"loglinear"` (Poisson quasi-independence fit of the table) or
+  `"matrix"` (`target_matrix =`), and the concentration `c` fixed or chosen
+  by the Dirichlet-multinomial marginal likelihood (`concentration = "ml"`).
+  Ill-conditioned targets are refused. `"dirichlet"` adds `alpha` to every
+  cell. Inference uses the estimating function `C + c T - Pi (n + c)`,
+  zero at the shrunk estimate, in the stacked sandwich; `"il"` adds the
+  matching Dirichlet log-prior. `control_mc(on_ill = "regularize")`
+  switches to `"eb"` when `diagnose_mc()` flags the MLE.
+* **`suggest_merge()` and `merge_levels()`.** When the classifier cannot
+  separate two categories, shrinkage cannot help. `suggest_merge()` takes an
+  `estimate_mc()` result and proposes merges greedily. Each merge collapses
+  `Pi` exactly: proxy rows are summed and true columns are averaged with the
+  prevalences. The pair chosen is the one whose merge gives the largest
+  smallest singular value (`criterion = "sigma_min"`, recommended) or the
+  smallest condition number (`"kappa"`), restricted to `groups` when given.
+  Merging continues while the `diagnose_mc()` thresholds fail or the pair's
+  proxy distributions are not significantly different (likelihood-ratio
+  homogeneity test, `alpha`). The second rule matters because sampling
+  noise makes nearly identical columns of the estimated `Pi` look
+  separated. It only suggests. `merge_levels()` applies a mapping to the
+  data's proxy and to a `validation_sample()`, including z_hat stratum
+  sizes, keeping the baseline category first.
+* **`simex()` accepts `estimate_mc()` results in `mc()`.** `mc(z,
+  estimate)` and `mc(y, estimate)` (response misclassification) use the
+  estimated matrix; categories are matched to the levels of the variable
+  and an estimate built from the main study's proxies must match the rows.
+  Matrices without valid fractional powers are replaced by
+  `build.mc.matrix()` with a warning. The improved method takes the
+  prevalence from the estimate. The new `mc_variance = "draws"` (default)
+  propagates the estimation uncertainty: the misclassification parameters
+  are drawn `mc_draws` times from their estimated sampling distribution,
+  SIMEX is rerun with common random numbers, and the results are combined
+  by Rubin's rule (`fit$vcov.conditional` keeps the conditional
+  covariance). In simulations the propagated standard errors are
+  calibrated (SE/SD 0.96) while the conditional ones understate (0.79).
+* The improved MC-SIMEX prevalence from proxy frequencies is now the EM
+  (maximum-likelihood) estimate, with a warning at the boundary instead of
+  a silent floor.
+* **Bootstrap and posterior variances.** `control_mc(variance =
+  "bootstrap")` resamples the regression rows (keeping internal-audit
+  membership) and external audits within strata and refits `B` times;
+  `variance = "posterior"` (external audits, constant prevalence) draws
+  `Pi` from its Dirichlet posterior and combines refits by Rubin's rule
+  (`"il"`, `"bca"` and `"bcm"` keep the delta-method covariance).
+  `control_mc(seed = )` makes both reproducible without changing the
+  global random-number state; `fit$replicates` holds the replicates.
+* `"ec"` posterior weights are computed on the probability scale, so an
+  empty cell in the estimated `Pi` no longer produces non-finite standard
+  errors.
+* **Estimated probabilities propagated for every plug-in method.** With a
+  validation sample, `"cs"`, `"bca"`, `"bcm"` and `"onestep"`
+  (`fix_omega = TRUE`) keep their point estimates but their covariance now
+  includes the uncertainty of the estimated probabilities, through the
+  stacked estimating functions of `estimate_mc()` (column-conditional `Pi`
+  and the prevalence). `"bca"` and `"bcm"` are written as estimating
+  equations stacked with the naive score, so the sampling variability of
+  every average they use is included; previously their variance treated the
+  probabilities as known and understated the standard errors (by up to 40%
+  in simulations). `control_mc(variance = "conditional")` restores the
+  conditional covariances.
+* **`"cs"` validation covariance re-implemented.** The joint-cell formula
+  (`(n/n_V) D Sigma_eta D'` plus the internal overlap terms) is replaced by
+  the stacked sandwich. For an unweighted audit with the prevalence taken
+  from it, the two are exact reparametrisations and give the same standard
+  errors; in addition `"cs"` now accepts design weights, strata,
+  Horvitz-Thompson prevalence, `prevalence = "em"` and frequency weights.
+  Probabilities supplied together with a validation sample must equal the
+  audit's estimates (checked against the estimate object instead of the
+  joint cells).
+* **Covariate-dependent prevalence.** `mcglm()`, `mclm()` and
+  `estimate_mc()` gain `prevalence_formula = ~ x1 + region`, which replaces
+  the constant prevalence by a multinomial logit `P(Z | x)` (Yi et al.,
+  2019, Section 4.3), fitted with `nnet::multinom` (now in Imports): on the
+  validation sample (`prevalence = "validation"`, design-weighted; external
+  audits supply covariates through `validation_sample(data = )`), by
+  maximum likelihood from the main study's proxies given `Pi`
+  (`prevalence = "em"`), or jointly in `"il"`. Its coefficients enter the
+  stacked sandwich. For K = 2 every corrected method except `"onestep"`
+  accepts it; for K > 2, `"sub"`, `"ec"`, `"il"` and `"cs_akn"`.
+  `estimate_mc()` gains a `data` argument for the model's variables.
+* **Covariate-dependent misclassification estimated from an audit
+  (K = 2).** `misclass_formula = ~ x1` fits logits of `p01(v)` and
+  `p10(v)` on the audited units of each true category (design-weighted),
+  and the methods use the per-observation rates as with known `p01`/`p10`.
+  Without `prevalence_formula`, the prevalence is the audit's
+  (intercept-only model). The coefficients enter the stacked sandwich
+  (internal and external audits, strata, design and frequency weights,
+  `prevalence = "em"`, bootstrap). Not yet available for `"il"`,
+  `"onestep"`, shrinkage estimators, `variance = "posterior"` or
+  `simex()`.
+* **Checks of the constant-probability assumptions.** With an internal
+  audit without design weights, `mcglm()` runs likelihood-ratio tests of
+  `Z ~ x` (when a method needs the prevalence and there is no prevalence
+  model) and of `Z_hat ~ x` within each true category (when there is no
+  misclassification model), and warns at `p < 0.01`. The table is
+  `fit$covariate_tests` and is printed by `summary()`;
+  `control_mc(covariate_check = "warn"/"error"/"none")` sets the action.
+  In a `z_hat`-stratified audit the prevalence test is not interpretable
+  when the misclassification check fails, and its warning is withheld.
+* **`"cs_akn"` with validation samples.** The corrected score of
+  Akazawa, Kinukawa and Nakamura (Yi et al., 2019, eq. 17) estimates `Pi`
+  from an internal or external audit and propagates its uncertainty
+  through the stacked sandwich (design weights and both beta equations as
+  for `"sub"`). It needs only `Pi`, so it remains consistent when the latent
+  category depends on the covariates, where `"cs"`, `"sub"`, `"ec"` and
+  `"il"` are biased. The ill-conditioning warning for its matrix `Q`, which
+  fired only above a condition number of 1e8, is replaced by the
+  `control_mc()` thresholds (`kappa_max`, or `sigma_min` for
+  `|1 - p01 - p10|` when K = 2) and `on_ill`.
+* **Validation samples for `"sub"`.** With a validation sample, `"sub"`
+  estimates `Pi` and `pi_z` from it; internal validation rows enter through
+  their true category. Standard errors come from a stacked sandwich over the
+  regression and misclassification parameters; the latter are returned in
+  `fit$nuisance$sub` and `fit$mc_estimate`, and `fit$validation_design`
+  records the design. Supplying `Pi` (also inside `mc()`), `p01`, `p10` or
+  `pi_z` together with a validation sample is an error for `"sub"`; use
+  `mc(z)` without a matrix, or `mc(z, estimate)`.
+* **Estimated misclassification matrices as objects.**
+  `validation_sample()` describes an internal (`index`) or external
+  (`z_hat`) audit sample with optional design weights (inverse inclusion
+  probabilities, e.g. an audit subsample of a nonprobability sample), strata
+  (`strata = "z_hat"` for audits stratified by the predicted class) and a
+  Hajek or Horvitz-Thompson estimator. `estimate_mc()` estimates `Pi`, the
+  prevalence and `P(Z | Z_hat)` with a sandwich covariance; `diagnose_mc()`
+  flags ill-conditioned or thinly validated matrices. Pass the result as
+  `mc(z, estimate)` or `validation = estimate`; the old list form is still
+  accepted (`as_validation_sample()`). Audit categories may be factors,
+  character vectors or numbers and are matched to the levels of the `mc()`
+  variable by label, never by position; numeric codes for a model with
+  non-numeric labels, and labels that are not categories of the model, are
+  errors. Estimated matrices and prevalences are labelled by category.
+* **`mc_control = control_mc()`** controls the prevalence source
+  (`"validation"`, `"em"` from the main study's proxies, `"inverse"`),
+  whether the nuisance uncertainty is propagated (`variance = "delta"`) or
+  conditioned on, and the regression equation for internal audits
+  (`beta_equation`: Yi et al.'s true-score swap, or a design-weighted
+  augmentation that stays unbiased for any known inclusion probabilities;
+  the default picks the latter when design weights are given).
+* **Documentation.** The mcglm vignette is rewritten for the full set of
+  estimators: their estimating functions, what each needs and assumes, how
+  they relate (`"sub"` dominates `"cs"`; `"ec"` and `"il"` coincide with
+  known probabilities; structural versus functional methods), and how to
+  choose. Two new vignettes cover validation samples and sparse audits,
+  and `vignette("cheatsheet")` compares the estimators side by side: what
+  each conditions on, what it needs and what it costs.
+  `"cs"` is no longer described as a corrected score, nor as
+  population-equivalent to `"cs_akn"`; the Akazawa, Kinukawa and Nakamura
+  (1998) reference (doi:10.14490/jjss1995.28.115) is attributed to
+  `"cs_akn"`. README and DESCRIPTION describe the new methods.
+* When a validation sample is given without probabilities, `"bca"`, `"bcm"`
+  and `"cs"` use the validation-sample proportions (for `"cs"` these are the
+  empirical probabilities its validation covariance requires).
+* `mclm()` gains `validation` and `mc_control`, forwarded to `mcglm()`.
+* `"cs"` and `"cs_akn"` with known probabilities record their solver
+  status in `fit$convergence`, as `"sub"`, `"ec"` and `"il"` do.
+
+## Bug fixes
+
+* **Frequency weights.** When `pi_z` is estimated from the proxy
+  frequencies it now uses the weighted frequencies (the weights were
+  ignored). `nobs()` returns the sum of the weights, so `BIC()` equals that
+  of the expanded data; the naive Gaussian `logLik()` treats the weights as
+  frequencies (`glm()` reads them as precisions); `print()` and `summary()`
+  report the degrees of freedom of the expanded data. Coefficients and
+  `vcov()` of every method already equalled those of the expanded data.
+* Internal validation stratified by the proxy (`strata = "z_hat"`) with
+  main-study frequency weights: the default stratum weights `N_h / n_h`
+  now count the validated units with their frequency weights, as `N_h`
+  does; `n_h` counted rows, which biased the estimated `Pi` used by
+  `"bca"`, `"bcm"`, `"cs"` and `"cs_akn"` (`"sub"`, `"ec"` and `"il"` were
+  unaffected).
+* The likelihood-ratio test of association between the true category and
+  the covariates in an internal validation sample counts the validated
+  rows with their frequency weights.
+* `AIC()` and `BIC()` gain `method`. A `method` argument was ignored
+  before, and the one-step likelihood was used whenever it had been fitted.
+* `estfun()` and `bread()` default to the last fitted method they support
+  instead of failing when the last fitted method is, e.g., `"il"`.
+
+# mismeasured 0.7.1
+
+## New features
+
+* **Estimated misclassification probabilities for the corrected score.**
+  `mcglm()` gains a `validation` argument describing the sample used to
+  estimate `Pi`/`pi_z` for `method = "cs"`: `list(z = , z_hat = )` for an
+  independent external validation sample or `list(z = , index = )` for an
+  internal simple random subsample of the regression rows. The CS sandwich
+  then adds the validation term `(n / n_V) D Sigma_eta D'` and, for internal
+  validation, the overlap terms `Gamma D' + D Gamma'`; point estimates and
+  the other methods are unchanged. The supplied probabilities must be the
+  empirical proportions from the validation sample.
 
 # mismeasured 0.7.0
 
@@ -183,7 +404,7 @@
 
 * **References updated**: `mcglm()` now cites Nakamura (1990), Akazawa,
   Kinukawa & Nakamura (1998), Battaglia et al. (2025), and the package
-  theory note (Warmuz & Beresewicz, 2026).
+  theory note (Warmuz & Beręsewicz, 2026).
 
 # mismeasured 0.5.4
 

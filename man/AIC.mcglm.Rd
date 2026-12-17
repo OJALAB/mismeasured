@@ -4,7 +4,7 @@
 \alias{AIC.mcglm}
 \title{AIC of an \code{mcglm} fit}
 \usage{
-\method{AIC}{mcglm}(object, ..., k = 2)
+\method{AIC}{mcglm}(object, ..., k = 2, method = NULL)
 }
 \arguments{
 \item{object}{An \code{mcglm} object.}
@@ -12,6 +12,9 @@
 \item{...}{Additional arguments (ignored).}
 
 \item{k}{Penalty per parameter (default 2).}
+
+\item{method}{\code{"naive"} or \code{"onestep"}; defaults to
+\code{"onestep"} when it was fitted (see \code{\link{logLik.mcglm}}).}
 }
 \description{
 AIC of an \code{mcglm} fit

@@ -11,7 +11,8 @@
 
 \item{method}{Optional character: which estimator to extract
 (\code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"},
-\code{"cs_akn"}, \code{"sub"}, \code{"onestep"}). If \code{NULL}, returns the coefficients of the
+\code{"cs_akn"}, \code{"sub"}, \code{"ec"}, \code{"il"},
+\code{"onestep"}). If \code{NULL}, returns the coefficients of the
 default method (the last one fit), consistently with
 \code{\link{vcov.mcglm}} and \code{\link{predict.mcglm}} -- and as
 required by downstream tools such as \code{lmtest::coeftest} and

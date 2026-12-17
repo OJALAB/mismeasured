@@ -30,10 +30,9 @@
 #'
 #' @export
 mclm <- function(formula, data = NULL,
-                 method = c("naive", "bca", "bcm", "cs"),
+                 method = c("naive", "bca", "bcm", "sub"),
                  p01 = NULL, p10 = NULL, pi_z = NULL,
                  Pi = NULL, K = NULL,
-                 eta = NULL, w = NULL,
                  iterate = FALSE,
                  jacobian = c("analytical", "numerical"),
                  fix_omega = FALSE,
@@ -41,8 +40,10 @@ mclm <- function(formula, data = NULL,
                  weights = NULL,
                  J = NULL,
                  homoskedastic = TRUE,
-                 optim_control = list(), validation = NULL,
-                 z_hat = NULL, x = NULL) {
+                 optim_control = list(),
+                 z_hat = NULL, x = NULL, validation = NULL,
+                 misclass_formula = NULL, prevalence_formula = NULL,
+                 mc_control = control_mc()) {
 
   cl <- match.call()
   mcall <- cl

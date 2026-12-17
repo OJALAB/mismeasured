@@ -5,46 +5,43 @@
 
 #' Estimate pi_z (true prevalence) from observed proxy and Pi
 #'
-#' Uses Bayesian inversion: if pi_obs = Pi %*% pi_z, then
-#' pi_z = solve(Pi) %*% pi_obs. Clamps to [0.01, 0.99] for stability.
+#' Maximum-likelihood estimate of the latent prevalence from the proxy
+#' frequencies (EM, \code{.mc_prevalence_em}). It equals
+#' \eqn{\Pi^{-1}\hat p} when that is a valid probability vector and the
+#' boundary MLE otherwise (with a warning) -- no clamping.
 #' @param z_hat Integer vector of observed proxy values (0-based).
 #' @param Pi K x K misclassification matrix.
-#' @return Numeric vector of length K (estimated true prevalences).
+#' @return Numeric vector of length K (estimated true prevalences); a
+#'   scalar \eqn{\Pr(Z = 1)} when K = 2.
 #' @keywords internal
-.mcglm_estimate_pi_z <- function(z_hat, Pi) {
+.mcglm_estimate_pi_z <- function(z_hat, Pi, w = NULL) {
   K <- nrow(Pi)
   # Coding errors must surface as such, not as empty-category errors
   if (any(z_hat < 0L) || any(z_hat >= K))
     stop("z_hat must be coded 0, ..., K-1 (K = ", K, "); got values in [",
          min(z_hat), ", ", max(z_hat), "].", call. = FALSE)
-  # Observed proportions
   tab <- tabulate(z_hat + 1L, nbins = K)
   if (any(tab == 0L))
     stop("Cannot estimate pi_z: proxy category ",
          paste(which(tab == 0L) - 1L, collapse = ", "),
          " has no observations in z_hat (K = ", K, " from Pi). ",
-         "Clamping would fabricate a prevalence for it. Supply pi_z ",
-         "directly, or collapse Pi to the observed categories.",
+         "Supply pi_z directly, or collapse Pi to the observed categories.",
          call. = FALSE)
-  pi_obs <- tab / sum(tab)
-  # Invert: pi_z = Pi^{-1} %*% pi_obs
-  pi_raw <- tryCatch(
-    as.numeric(solve(Pi, pi_obs)),
-    error = function(e)
-      stop("Cannot estimate pi_z: the misclassification matrix Pi is ",
-           "singular. Supply pi_z directly.", call. = FALSE)
-  )
-  # Clamp to valid range (two-sided) and renormalize
-  pi_z <- pmin(pmax(pi_raw, 0.01), 0.99)
-  pi_z <- pi_z / sum(pi_z)
-  if (max(abs(pi_z - pi_raw)) > 0.01)
-    warning("Estimated pi_z required clamping to [0.01, 0.99]: ",
-            "Pi-inversion gave (", paste(round(pi_raw, 4), collapse = ", "),
-            "), using (", paste(round(pi_z, 4), collapse = ", "), "). ",
-            "The observed proxy frequencies are barely consistent with ",
-            "Pi; consider supplying pi_z directly.", call. = FALSE)
-  if (K == 2L) return(pi_z[2])  # scalar for binary case
-  pi_z
+  tryCatch(solve(Pi),
+           error = function(e)
+             stop("Cannot estimate pi_z: the misclassification matrix Pi is ",
+                  "singular. Supply pi_z directly.", call. = FALSE))
+  freq <- if (is.null(w)) tab else
+    vapply(seq_len(K), function(k) sum(w[z_hat == k - 1L]), numeric(1))
+  em <- .mc_prevalence_em(freq / sum(freq), Pi)
+  if (em$boundary)
+    warning("Estimated pi_z lies on the boundary of the probability ",
+            "simplex (", paste(round(em$pi, 4), collapse = ", "), "): Pi^{-1} ",
+            "applied to the proxy frequencies is not a valid prevalence. ",
+            "The observed proxies are barely consistent with Pi; consider ",
+            "supplying pi_z directly.", call. = FALSE)
+  if (K == 2L) return(em$pi[2])  # scalar for binary case
+  em$pi
 }
 
 #' Build xi_hat design matrix for mcglm
@@ -141,70 +138,6 @@
   }
 
   M
-}
-
-#' Normalize eta argument into a list of three length-q vectors
-#' @keywords internal
-.mcglm_normalize_eta <- function(eta, q) {
-  extract_coef <- function(val, name) {
-    if (inherits(val, "glm") || inherits(val, "lm"))
-      val <- stats::coef(val)
-    if (!is.numeric(val) || any(!is.finite(val)))
-      stop("eta$", name, " must be numeric and finite.", call. = FALSE)
-    val <- unname(as.numeric(val))
-    if (length(val) != q)
-      stop("eta$", name, " has length ", length(val), ", but w has ", q,
-           " columns.", call. = FALSE)
-    val
-  }
-  if (is.list(eta)) {
-    if (!all(c("rho", "p01", "p10") %in% names(eta)))
-      stop("When eta is a list, it must contain 'rho', 'p01', and 'p10'.",
-           call. = FALSE)
-    list(
-      rho = extract_coef(eta$rho, "rho"),
-      p01 = extract_coef(eta$p01, "p01"),
-      p10 = extract_coef(eta$p10, "p10")
-    )
-  } else if (is.numeric(eta)) {
-    if (length(eta) != 3L * q || any(!is.finite(eta)))
-      stop("When eta is a numeric vector, it must have length 3 * ncol(w) = ",
-           3L * q, ".", call. = FALSE)
-    eta <- unname(as.numeric(eta))
-    list(
-      rho = eta[seq_len(q)],
-      p01 = eta[q + seq_len(q)],
-      p10 = eta[2L * q + seq_len(q)]
-    )
-  } else {
-    stop("eta must be a named list with 'rho', 'p01', 'p10' or a numeric vector.",
-         call. = FALSE)
-  }
-}
-
-#' Compute c1 and c2 from regressed parameters eta and covariates w
-#'
-#' Evaluates rho(x; eta_rho) = expit(w' eta_rho),
-#' p01(x; eta_01) = expit(w' eta_01), and
-#' p10(x; eta_10) = expit(w' eta_10), and computes
-#' c1(x) = p01(x) * (1 - rho(x)) and
-#' c2(x) = c1(x) - p10(x) * rho(x).
-#'
-#' @param eta Named list with elements 'rho', 'p01', 'p10' or numeric vector
-#'   of length 3 * ncol(w).
-#' @param w Covariate matrix (n x q).
-#' @return List with components c1, c2, rho, p01, p10, eta.
-#' @keywords internal
-.mcglm_compute_c_bin <- function(eta, w) {
-  w <- as.matrix(w)
-  q <- ncol(w)
-  eta_norm <- .mcglm_normalize_eta(eta, q)
-  rho <- as.numeric(stats::plogis(w %*% eta_norm$rho))
-  p01 <- as.numeric(stats::plogis(w %*% eta_norm$p01))
-  p10 <- as.numeric(stats::plogis(w %*% eta_norm$p10))
-  c1 <- p01 * (1 - rho)
-  c2 <- c1 - p10 * rho
-  list(c1 = c1, c2 = c2, rho = rho, p01 = p01, p10 = p10, eta = eta_norm)
 }
 
 # ---- Multicategory misclassification helpers ----

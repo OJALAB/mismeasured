@@ -35,16 +35,59 @@
   P_mat <- Pi[-1, , drop = FALSE]               # (K-1) x K
   p0    <- P_mat[, 1]                            # length K-1
   Q     <- P_mat[, -1, drop = FALSE] - p0        # (K-1) x (K-1)
-  cond_Q <- tryCatch(kappa(Q, exact = FALSE),
-                     error = function(e) Inf)
-  if (!is.finite(cond_Q) || cond_Q > 1e8)
-    warning("cs_akn: Q is near-singular (condition number ",
-            signif(cond_Q, 3), "); estimates may be unstable.")
   Q_inv <- tryCatch(solve(Q),
                     error = function(e)
                       stop("cs_akn: Q matrix [p_1 - p_0, ..., p_{K-1} - p_0] ",
                            "is singular; AKN98 surrogate is not identified."))
   list(Q_inv = Q_inv, p0 = p0)
+}
+
+#' Guard against an ill-conditioned AKN transform
+#'
+#' The corrected score inverts \eqn{Q = [p_1 - p_0, \dots, p_{K-1} - p_0]};
+#' when it is close to singular the estimates are unstable. Flags
+#' \eqn{|1 - p_{01} - p_{10}|} below \code{control$sigma_min} for
+#' \eqn{K = 2} and the condition number of \eqn{Q} above
+#' \code{control$kappa_max} for \eqn{K > 2}, then warns or errors as set by
+#' \code{control$on_ill}.
+#' @keywords internal
+.akn_check_Q <- function(Pi, K, control = control_mc()) {
+  Pi <- as.matrix(Pi)
+  if (K == 2L) {
+    v <- abs(1 - Pi[2L, 1L] - Pi[1L, 2L])
+    if (v >= control$sigma_min) return(invisible(TRUE))
+    msg <- sprintf("|1 - p01 - p10| = %.3g is below %g", v, control$sigma_min)
+  } else {
+    Q <- Pi[-1L, -1L, drop = FALSE] - Pi[-1L, 1L]
+    v <- tryCatch(kappa(Q, exact = TRUE), error = function(e) Inf)
+    if (is.finite(v) && v <= control$kappa_max) return(invisible(TRUE))
+    msg <- sprintf("the condition number of Q is %.3g, above %g", v,
+                   control$kappa_max)
+  }
+  .akn_flag(msg, control)
+}
+
+#' Guard against near-singular per-observation AKN transforms (K = 2)
+#'
+#' With per-observation \code{p01} and \code{p10} the surrogate divides by
+#' \eqn{1 - p_{01}(x_i) - p_{10}(x_i)}; flags its smallest absolute value
+#' below \code{control$sigma_min}.
+#' @keywords internal
+.akn_check_rates <- function(p01, p10, control = control_mc()) {
+  v <- min(abs(1 - p01 - p10))
+  if (v >= control$sigma_min) return(invisible(TRUE))
+  .akn_flag(sprintf("min |1 - p01 - p10| over the observations = %.3g is below %g",
+                    v, control$sigma_min), control)
+}
+
+#' Warn or stop for an ill-conditioned AKN transform, per control$on_ill
+#' @keywords internal
+.akn_flag <- function(msg, control) {
+  msg <- paste0("cs_akn: ", msg, "; the corrected score inverts Q and its ",
+                "estimates are unstable (see control_mc()).")
+  if (control$on_ill == "error") stop(msg, call. = FALSE)
+  if (control$on_ill %in% c("warn", "regularize")) warning(msg, call. = FALSE)
+  invisible(FALSE)
 }
 
 #' Build AKN98 unbiased surrogate
@@ -177,7 +220,9 @@
   fam_str <- fam$family
 
   if (identical(fam_str, "gaussian"))
-    return(.akn_fit_gaussian_closed(y, x_akn, x, K, wt = wt))
+    return(list(coefficients = .akn_fit_gaussian_closed(y, x_akn, x, K,
+                                                        wt = wt),
+                converged = TRUE, termcd = 1L, iterations = 0L))
 
   score_mean <- function(psi) {
     Phi <- .akn_phi(psi, y, x_akn, x, K, fam)
@@ -188,18 +233,16 @@
   }
   sol <- nleqslv::nleqslv(psi_init, score_mean, jac = score_jac,
                           control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2) {
-    warning("cs_akn solver did not converge (termcd = ", sol$termcd, ")", call. = FALSE)
-    return(rep(NA_real_, length(psi_init)))
-  }
-  sol$x
+  if (sol$termcd > 2)
+    warning("cs_akn solver did not converge (termcd = ", sol$termcd, ")",
+            call. = FALSE)
+  list(coefficients = sol$x, converged = sol$termcd <= 2,
+       termcd = sol$termcd, iterations = sol$iter)
 }
 
 #' Sandwich variance for cs_akn
 #' @keywords internal
-.mcglm_vcov_cs_akn <- function(psi, y, x_akn, x, K, family, wt = NULL,
-                               validation = NULL, w = NULL,
-                               p01 = NULL, p10 = NULL, z_hat = NULL) {
+.mcglm_vcov_cs_akn <- function(psi, y, x_akn, x, K, family, wt = NULL) {
   fam <- .normalize_family(family)
   n   <- length(y)
   N   <- if (is.null(wt)) n else sum(wt)
@@ -210,91 +253,52 @@
   } else {
     S <- crossprod(Phi * wt, Phi) / N
   }
-
-  if (!is.null(validation)) {
-    nv <- validation$n
-    if (isTRUE(validation$regressed) && K == 2L) {
-      p <- length(psi)
-      w_use <- if (!is.null(validation$w)) as.matrix(validation$w) else if (!is.null(w)) as.matrix(w) else as.matrix(x)
-      q <- ncol(w_use)
-
-      gamma <- psi[1L]
-      alpha <- psi[-1L]
-      alpha_lin <- as.numeric(x %*% alpha)
-      mu1 <- fam$linkinv(gamma + alpha_lin)
-      mu0 <- fam$linkinv(alpha_lin)
-      delta <- mu1 - mu0
-
-      p01_v <- if (!is.null(validation$p01)) validation$p01 else p01
-      p10_v <- if (!is.null(validation$p10)) validation$p10 else p10
-      Delta <- 1 - p01_v - p10_v
-      Delta <- ifelse(abs(Delta) < 0.001, ifelse(Delta >= 0, 0.001, -0.001), Delta)
-      bt <- validation$block_type
-      is_prop <- function(nm) !is.null(bt) && identical(unname(bt[[nm]]), "proportion")
-
-      D_rho <- matrix(0, p, if (is_prop("rho")) 1L else q)
-
-      if (is_prop("p01")) {
-        D_01 <- matrix(0, p, 1L)
-        weight_01 <- (1 - p10_v - z_hat) / (Delta^2)
-        if (is.null(wt)) {
-          D_01[1L, 1L]  <- -mean((y - mu1) * weight_01)
-          D_01[-1L, 1L] <- colMeans(x * (delta * weight_01))
-        } else {
-          D_01[1L, 1L]  <- -sum(wt * (y - mu1) * weight_01) / N
-          D_01[-1L, 1L] <- colSums(x * (wt * delta * weight_01)) / N
-        }
-      } else {
-        v01 <- p01_v * (1 - p01_v)
-        D_01 <- matrix(0, p, q)
-        weight_01 <- (1 - p10_v - z_hat) / (Delta^2) * v01
-        if (is.null(wt)) {
-          D_01[1L, ]  <- -colMeans((y - mu1) * weight_01 * w_use)
-          D_01[-1L, ] <- crossprod(x * (delta * weight_01), w_use) / n
-        } else {
-          D_01[1L, ]  <- -colSums(wt * (y - mu1) * weight_01 * w_use) / N
-          D_01[-1L, ] <- crossprod(x * (wt * delta * weight_01), w_use) / N
-        }
-      }
-
-      if (is_prop("p10")) {
-        D_10 <- matrix(0, p, 1L)
-        weight_10 <- (z_hat - p01_v) / (Delta^2)
-        if (is.null(wt)) {
-          D_10[1L, 1L]  <- mean((y - mu1) * weight_10)
-          D_10[-1L, 1L] <- -colMeans(x * (delta * weight_10))
-        } else {
-          D_10[1L, 1L]  <- sum(wt * (y - mu1) * weight_10) / N
-          D_10[-1L, 1L] <- -colSums(x * (wt * delta * weight_10)) / N
-        }
-      } else {
-        v10 <- p10_v * (1 - p10_v)
-        D_10 <- matrix(0, p, q)
-        weight_10 <- (z_hat - p01_v) / (Delta^2) * v10
-        if (is.null(wt)) {
-          D_10[1L, ]  <- colMeans((y - mu1) * weight_10 * w_use)
-          D_10[-1L, ] <- -crossprod(x * (delta * weight_10), w_use) / n
-        } else {
-          D_10[1L, ]  <- colSums(wt * (y - mu1) * weight_10 * w_use) / N
-          D_10[-1L, ] <- -crossprod(x * (wt * delta * weight_10), w_use) / N
-        }
-      }
-
-      D_mat <- cbind(D_rho, D_01, D_10)
-      U <- validation$s %*% t(D_mat)
-
-      S <- S + (n / nv) * crossprod(U) / nv
-      if (!is.null(validation$index)) {
-        phi_v <- Phi[validation$index, , drop = FALSE]
-        phi_v <- sweep(phi_v, 2, colMeans(phi_v))
-        cross <- crossprod(phi_v, U) / nv
-        S <- S + cross + t(cross)
-      }
-    }
-  }
-
   I_akn <- .akn_information(psi, y, x_akn, x, K, fam, wt = wt)
   J     <- -I_akn
-  J_inv <- tryCatch(solve(J), error = function(e) MASS::ginv(J))
+  J_inv <- solve(J)
   J_inv %*% S %*% t(J_inv) / N
+}
+
+#' AKN98 corrected score with a validation sample
+#'
+#' Rebuilds the unbiased surrogate from the misclassification matrix of an
+#' \code{\link{estimate_mc}} object (from the per-row rates of its
+#' misclassification model, K = 2) and solves the corrected score with
+#' \code{.mcglm_fit_validated} (score at the true category on internal
+#' validation rows; stacked sandwich). Only \eqn{\Pi} enters the
+#' estimating function, so the prevalence part of the estimate does not
+#' affect the regression estimates or their covariance.
+#' @keywords internal
+.mcglm_fit_cs_akn_validated <- function(psi_init, y, x, z_hat, K, family,
+                                        est, wt = NULL,
+                                        control = control_mc()) {
+  fam <- .normalize_family(family)
+  by_row <- !is.null(est$misclass$model)
+  if (by_row) {
+    par0 <- .mc_with_rows(est$map(est$eta), z_hat, est)
+    .akn_check_rates(par0$p01_i, par0$p10_i, control)
+  } else {
+    .akn_check_Q(unname(est$Pi), K, control)
+  }
+  # With a misclassification model (K = 2) the surrogate uses the per-row
+  # rates, (z_hat_i - p01_i) / (1 - p01_i - p10_i).
+  surrogate <- function(par) {
+    if (by_row)
+      return(matrix((z_hat - par$p01_i) / (1 - par$p01_i - par$p10_i),
+                    ncol = 1L))
+    Q_pack <- .akn_build_Q(par$Pi, K)
+    .akn_unbiased_surrogate(z_hat, Q_pack$Q_inv, Q_pack$p0, K)
+  }
+  U_fun <- function(psi, par) .akn_phi(psi, y, surrogate(par), x, K, fam)
+  J_fun <- function(psi, par, w)
+    -sum(w) * .akn_information(psi, y, surrogate(par), x, K, fam, wt = w)
+  fit <- .mcglm_fit_validated(psi_init, est, y, x, z_hat, K, fam, U_fun,
+                              J_fun, wt = wt, control = control,
+                              label = "cs_akn")
+  keep <- est$blocks$Pi
+  fit$nuisance <- list(eta = est$eta[keep],
+                       vcov = est$vcov[keep, keep, drop = FALSE],
+                       Pi = est$Pi, variance = control$variance,
+                       beta_equation = fit$nuisance$beta_equation)
+  fit
 }

@@ -36,16 +36,15 @@ The `mismeasured` package provides two complementary approaches for correcting b
 - C++ simulation engine via Rcpp/RcppEigen (100--300x faster than pure-R implementations)
 - Standard and improved MC-SIMEX (Sevilimedu & Yu, 2026) with closed-form fixed-matrix correction (exact for identity-link linear models)
 
-**`mcglm()`** --- Analytical bias correction for GLMs with misclassified covariates (Battaglia, Christensen, Hansen & Sacher, 2025):
+**`mcglm()`** --- Analytical bias correction for GLMs with misclassified covariates (Yi, Yan, Liao & Spiegelman, 2019; Battaglia, Christensen, Hansen & Sacher, 2025):
 
-- **Naive** --- uncorrected GLM on the proxy covariate
-- **BCA** --- additive bias correction
-- **BCM** --- multiplicative bias correction (iterated BCM converges to CS)
-- **CS** --- drift corrected-score estimator
-- **CS-AKN** --- Akazawa--Kinukawa--Nakamura (1998) unbiased-surrogate corrected-score estimator
-- **SUB** --- subtraction-correction estimator (Yi, Yan, Liao & Spiegelman, 2019), conditioning on both the surrogate and cleanly measured covariates for lower variance
+- **SUB** (default) --- subtraction correction; **EC** --- expectation correction; **IL** --- induced likelihood
+- **CS-AKN** --- corrected score of Akazawa, Kinukawa & Nakamura (1998); needs only the misclassification matrix and allows the true category to depend on the covariates
+- **CS** --- drift-corrected score; **BCA** / **BCM** --- additive and multiplicative bias corrections
 - **One-step** --- joint mixture-likelihood via automatic differentiation (RTMB)
-- Supports binary and multicategory misclassified covariates, covariate-dependent misclassification via internal or external validation data (`validation`, `eta`, `w`), Poisson/Binomial/Gaussian families, and multinomial response models
+- **Covariate-dependent misclassification** (binary): `p01`, `p10` and `pi_z` given per observation, or estimated from an audit with `misclass_formula = ~ x` and `prevalence_formula = ~ x`
+- **Validation samples**: misclassification probabilities estimated from internal or external audits (`validation_sample()`, `estimate_mc()`), with design weights, strata, covariate-dependent prevalence and error rates, shrinkage for sparse audits, checks of the constant-probability assumptions, and their uncertainty propagated into the standard errors
+- Supports binary and multicategory misclassified covariates, Poisson/Binomial/Gaussian families, and multinomial response models
 - Asymptotic inference (sandwich SE, Wald CIs) and the usual glm-style
   S3 methods (`summary`, `vcov`, `confint`, `fitted`, `predict`,
   `residuals`, `logLik`, `AIC`, ...) are provided for every method
@@ -93,7 +92,10 @@ summary(fit_mc)
 
 ### Bias-corrected GLM (mcglm)
 
-For analytical bias corrections when misclassification rates are known:
+For analytical bias corrections when misclassification rates are known
+(see `vignette("validation", "mismeasured")` when they are estimated from an
+audit, and `vignette("cheatsheet", "mismeasured")` for how the methods
+differ):
 
 ```{r mcglm-example}
 set.seed(42)
@@ -112,54 +114,28 @@ Pi <- matrix(c(1 - p01, p01, p10, 1 - p10), 2, 2)
 df3 <- data.frame(y = y, z = factor(z_hat), x1 = x1)
 
 fit <- mcglm(y ~ mc(z, Pi) + x1, data = df3, family = "poisson",
-             method = c("naive", "bca", "bcm", "cs", "sub"), pi_z = 0.4)
+             method = c("naive", "sub", "il", "cs_akn"), pi_z = 0.4)
 fit
-```
-
-#### Covariate-dependent misclassification with validation data
-
-When misclassification rates and prevalence depend on covariates $x$ and a
-validation subsample (internal or external) is available, omit `Pi`/`p01`/`p10`/`pi_z`
-and supply `validation`. Logistic models for prevalence and misclassification
-are estimated automatically and their uncertainty is propagated into the
-sandwich standard errors for `"cs"`, `"cs_akn"`, and `"sub"`:
-
-```{r mcglm-validation}
-set.seed(42)
-n <- 1000; nv <- 300
-x1 <- rnorm(n)
-z_true <- rbinom(n, 1, plogis(0.2 + 0.6 * x1))
-p01 <- plogis(-1.5 + 0.8 * x1)
-p10 <- plogis(-1.2 - 0.6 * x1)
-z_hat <- ifelse(z_true == 0L, rbinom(n, 1, p01), 1L - rbinom(n, 1, p10))
-y <- rpois(n, exp(0.8 * z_true - 0.5 + 0.7 * x1))
-
-idx <- sample.int(n, nv)
-df_val <- data.frame(y = y, z = factor(z_hat), x1 = x1)
-fit_val <- mcglm(y ~ mc(z) + x1, data = df_val, family = "poisson",
-                 method = c("naive", "cs", "sub"),
-                 validation = list(z = z_true[idx], index = idx))
-summary(fit_val)
 ```
 
 #### Inference and glm-style methods
 
-`mcglm()` returns asymptotic standard errors for every fitted method
-(sandwich estimators from Battaglia et al., 2025). All the usual GLM
-S3 methods are available; pass `method =` to select an estimator.
+`mcglm()` returns asymptotic standard errors for every fitted method.
+All the usual GLM S3 methods are available; pass `method =` to select an
+estimator.
 
 ```{r mcglm-inference}
 # Wald table per method (estimate, SE, z, p)
 summary(fit)
 
-# Variance-covariance matrix and confidence intervals for the CS estimator
-vcov(fit, method = "cs")
-confint(fit, method = "cs", level = 0.95)
+# Variance-covariance matrix and confidence intervals for SUB
+vcov(fit, method = "sub")
+confint(fit, method = "sub", level = 0.95)
 
 # Standard glm helpers, dispatched per-method
-coef(fit, method = "bca")
-head(fitted(fit, method = "cs"))
-head(residuals(fit, method = "cs", type = "pearson"))
+coef(fit, method = "il")
+head(fitted(fit, method = "sub"))
+head(residuals(fit, method = "sub", type = "pearson"))
 AIC(fit)         # naive log-likelihood when no onestep was fit
 nobs(fit); family(fit)$family
 ```
@@ -174,9 +150,9 @@ nobs(fit); family(fit)$family
 
 ## References
 
-- Akazawa, K., Kinukawa, N. and Nakamura, T. (1998). A note on the corrected score function adjusting for misclassification. *Journal of the Japan Statistical Society*, 28(1), 115--123.
+- Akazawa, K., Kinukawa, N. and Nakamura, T. (1998). A note on the corrected score function adjusting for misclassification. *Journal of the Japan Statistical Society*, 28(1), 115--123. <https://doi.org/10.14490/jjss1995.28.115>.
 - Battaglia, L., Christensen, T., Hansen, S. and Sacher, S. (2025). Inference for regression with variables generated by AI or machine learning. *arXiv preprint arXiv:2402.15585*.
-- Cook, J.R. and Stefanski, L.A. (1994). Simulation-extrapolation estimation in parametric measurement error models. *JASA*, 89, 1314--1328.
-- Kuechenhoff, H., Mwalili, S.M. and Lesaffre, E. (2006). A general method for dealing with misclassification in regression: The misclassification SIMEX. *Biometrics*, 62(1), 85--96.
-- Sevilimedu, V. and Yu, L. (2026). An improved misclassification simulation extrapolation (MC-SIMEX) algorithm. *Statistics in Medicine*, 45, e70418.
+- Cook, J.R. and Stefanski, L.A. (1994). Simulation-extrapolation estimation in parametric measurement error models. *JASA*, 89, 1314--1328. <https://doi.org/10.1080/01621459.1994.10476871>.
+- Kuechenhoff, H., Mwalili, S.M. and Lesaffre, E. (2006). A general method for dealing with misclassification in regression: The misclassification SIMEX. *Biometrics*, 62(1), 85--96. <https://doi.org/10.1111/j.1541-0420.2005.00396.x>.
+- Sevilimedu, V. and Yu, L. (2026). An improved misclassification simulation extrapolation (MC-SIMEX) algorithm. *Statistics in Medicine*, 45, e70418. <https://doi.org/10.1002/sim.70418>.
 - Yi, G.Y., Yan, Y., Liao, X. and Spiegelman, D. (2019). Parametric regression analysis with covariate misclassification in main study/validation study designs. *The International Journal of Biostatistics*, 15(1), 20170002. <https://doi.org/10.1515/ijb-2017-0002>.

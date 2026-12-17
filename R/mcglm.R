@@ -1,15 +1,19 @@
 #' Bias-Corrected GLM Estimation with Misclassified Covariates
 #'
 #' Fits a GLM in which one covariate is observed through a misclassified
-#' proxy and applies bias-correction estimators following Battaglia,
-#' Christensen, Hansen and Sacher (2025), Akazawa, Kinukawa and Nakamura
-#' (1998), and Yi, Yan, Liao and Spiegelman (2019). Estimators available are:
-#' \emph{naive} (uncorrected proxy-score), \emph{BCA} (additive bias
-#' correction), \emph{BCM} (multiplicative bias correction), \emph{CS}
-#' (drift corrected score), \emph{CS-AKN} (unbiased-surrogate corrected score),
-#' \emph{SUB} (subtraction correction), and \emph{one-step} (joint mixture
-#' likelihood via \pkg{RTMB}). Both binary and multicategory latent regressors
-#' are supported.
+#' proxy and applies the bias-correction estimators of Battaglia,
+#' Christensen, Hansen and Sacher (2025) and Yi, Yan, Liao and Spiegelman
+#' (2019). The estimators are \emph{naive} (uncorrected proxy-score),
+#' \emph{BCA} (additive bias correction), \emph{BCM} (multiplicative bias
+#' correction), \emph{CS} (drift-corrected score), \emph{CS-AKN}
+#' (Akazawa--Kinukawa--Nakamura corrected score), \emph{SUB} (subtraction
+#' correction, the default corrected estimator), \emph{EC} (expectation
+#' correction), \emph{IL} (induced likelihood) and \emph{one-step} (joint
+#' mixture likelihood via \pkg{RTMB}). Both binary and multicategory latent
+#' regressors are supported. Misclassification probabilities are either
+#' supplied or, for SUB, EC, IL and CS-AKN, estimated from an internal or
+#' external validation sample (argument \code{validation}; see
+#' \code{vignette("validation", "mismeasured")}).
 #'
 #' @section Model and notation:
 #' Let \eqn{Y_i} denote a scalar response, \eqn{x_i \in \mathbb{R}^r} a
@@ -38,6 +42,19 @@
 #' \eqn{(\pi_0, \dots, \pi_{K-1})}. Misclassification is assumed
 #' nondifferential: \eqn{\hat Z \perp\!\!\!\perp (Y, x) \mid Z}.
 #'
+#' \emph{Prevalence and covariates.} BCA, BCM, CS, SUB, EC and IL use
+#' \eqn{\Pr(Z = \ell)} and assume that \eqn{Z} is independent of \eqn{x};
+#' when the latent category depends on the covariates they are biased (Yi
+#' et al., 2019, Sections 3.5 and 4.3). All methods, CS-AKN included,
+#' also assume misclassification probabilities that do not depend on
+#' \eqn{x}. With a validation sample, \code{prevalence_formula} and
+#' \code{misclass_formula} model both on covariates (see
+#' \emph{Covariate-dependent misclassification}); with known
+#' probabilities, \code{p01}, \code{p10} and \code{pi_z} can be given per
+#' observation. For an internal validation sample, \code{mcglm} tests both
+#' assumptions in the audit (\code{$covariate_tests}) and warns when
+#' \eqn{p < 0.01}; see \code{\link{control_mc}(covariate_check = )}.
+#'
 #' \emph{Estimators.}
 #' Let \eqn{\hat\psi} solve the proxy score
 #' \eqn{\hat U_n(\psi) = n^{-1} \sum_i \hat\xi_i \{Y_i - \mu(\psi^\top \hat\xi_i)\} = 0}
@@ -54,10 +71,31 @@
 #'   \item{BCM:}{\eqn{\hat\psi_{\mathrm{bcm}} = \hat\psi - (\hat I(\hat\psi) + \hat M(\hat\psi))^{-1} \hat m(\hat\psi)}}
 #'   \item{CS:}{solves \eqn{n^{-1} \sum_i \phi_i(\psi) = 0} with
 #'     \eqn{\phi_i(\psi) = \hat\xi_i \{Y_i - \mu(\psi^\top \hat\xi_i)\} - m_i(\psi)}}
-#'   \item{SUB:}{subtraction correction (Yi et al., 2019), subtracting the
-#'     conditional expectation of the proxy score given \eqn{(\hat Z_i, x_i)},
-#'     which simplifies to solving \eqn{n^{-1} \sum_i \hat\xi_i \{Y_i - E[Y_i \mid \hat Z_i, x_i]\} = 0}
-#'     with \eqn{E[Y_i \mid \hat Z_i, x_i] = \sum_\ell \Pr(Z_i = \ell \mid \hat Z_i, x_i)\,\mu(\gamma_\ell + \alpha^\top x_i)}.}
+#'   \item{SUB:}{solves \eqn{n^{-1} \sum_i \hat\xi_i \{Y_i - \nu_i(\psi)\} = 0}
+#'     with \eqn{\nu_i(\psi) = \sum_\ell \Pr(Z = \ell \mid \hat Z_i)\,
+#'     \mu(\gamma_\ell + \alpha^\top x_i)}. Since
+#'     \eqn{m_i(\psi) = E_\psi[\hat\xi_i\{Y_i - \mu(\psi^\top\hat\xi_i)\} \mid x_i]},
+#'     CS subtracts the conditional expectation of the naive score given
+#'     \eqn{x_i}, whereas SUB subtracts it given \eqn{(\hat Z_i, x_i)};
+#'     both have the same Jacobian and SUB has the smaller middle matrix,
+#'     so SUB is at least as efficient as CS (Yi et al., 2019, Section
+#'     3.2).}
+#'   \item{EC:}{solves \eqn{\sum_i \sum_\ell \omega_{i\ell}(\psi)\,
+#'     S_{i\ell}(\psi) = 0}, the posterior mean of the complete-data score
+#'     \eqn{S_{i\ell}} at \eqn{Z_i = \ell}, with weights
+#'     \eqn{\omega_{i\ell} \propto \Pr(Z = \ell \mid \hat Z_i)\,
+#'     f(Y_i \mid Z = \ell, x_i; \psi)} (Yi et al., 2019, Section 3.3). It
+#'     uses the full response distribution (Poisson, Bernoulli, or normal
+#'     with a jointly estimated \eqn{\sigma}).}
+#'   \item{IL:}{maximises the induced likelihood
+#'     \eqn{\prod_i \sum_\ell \Pr(Z = \ell \mid \hat Z_i)\,
+#'     f(Y_i \mid Z = \ell, x_i; \psi)}. Its score is the EC estimating
+#'     function, so with known probabilities EC and IL coincide (and equal
+#'     one-step with \code{fix_omega = TRUE}); they are the efficient
+#'     estimators for a correctly specified response distribution. With a
+#'     validation sample, EC plugs in the estimated probabilities while IL
+#'     estimates them jointly with \eqn{\psi} from the main study and the
+#'     validation sample (Yi et al., 2019, Section 4.1).}
 #'   \item{one-step:}{maximizes the integrated mixture likelihood
 #'     \eqn{\prod_i \sum_\ell \pi_\ell\, \Pi_{\hat z_i+1, \ell+1}\, f(Y_i \mid Z = \ell, \psi)}
 #'     by automatic differentiation (\pkg{RTMB}).}
@@ -71,12 +109,15 @@
 #' All estimators report an asymptotic variance through
 #' \code{\link{vcov.mcglm}}: \eqn{A^{-1} C A^{-1}} for naive / BCA / BCM
 #' (Theorems on the two-step expansion and on bias-corrected estimators
-#' under drifting misclassification), \eqn{J^{-1} S J^{-\top}} for CS,
-#' CS-AKN, and SUB (Z-estimator sandwich, accounting for validation-sample
-#' estimation uncertainty when \code{validation} is supplied), and the
-#' inverse Hessian of the integrated log-likelihood for one-step. See
-#' \code{vcov_corrected} below for an alternative, more conservative BCA/BCM
-#' sandwich.
+#' under drifting misclassification), \eqn{J^{-1} S J^{-\top}} for CS
+#' (Z-estimator sandwich, with \eqn{J = -(\hat I + \hat M)},
+#' \eqn{S = E[\phi_i \phi_i^\top]}), and the inverse Hessian of the
+#' integrated log-likelihood for one-step. SUB and EC use the Z-estimator
+#' sandwich \eqn{J^{-1} S J^{-\top}} (EC with the Louis-identity Jacobian),
+#' or, with a validation sample, the stacked sandwich for the regression
+#' and misclassification parameters (Yi et al., 2019, Section 4.2). IL with
+#' a validation sample uses the sandwich of its joint (pseudo-)likelihood. See \code{vcov_corrected} below for an
+#' alternative, more conservative BCA/BCM sandwich.
 #'
 #' @section Required inputs by method:
 #' Only the chosen \code{method}s' inputs are validated; you do not have
@@ -85,8 +126,9 @@
 #' \tabular{lll}{
 #'   \strong{Method}    \tab \strong{Binary (K = 2)}                    \tab \strong{Multicategory (K > 2)} \cr
 #'   \code{"naive"}    \tab \emph{none}                                 \tab \emph{none} \cr
-#'   \code{"bca"}, \code{"bcm"}, \code{"cs"}, \code{"sub"} \tab \code{p01}/\code{p10}/\code{pi_z}, or \code{Pi} (or \code{eta}, or \code{validation}) \tab \code{Pi} and \code{pi_z} \cr
-#'   \code{"cs_akn"} \tab \code{Pi}, or \code{p01}/\code{p10} (or \code{eta}, or \code{validation}) \tab \code{Pi} \cr
+#'   \code{"bca"}, \code{"bcm"}, \code{"cs"} \tab \code{p01}/\code{p10}/\code{pi_z}, or \code{Pi}, or \code{validation} \tab \code{Pi} and \code{pi_z}, or \code{validation} \cr
+#'   \code{"cs_akn"} \tab \code{Pi} or \code{p01}/\code{p10}, or \code{validation} \tab \code{Pi}, or \code{validation} \cr
+#'   \code{"sub"}, \code{"ec"}, \code{"il"} \tab \code{p01}/\code{p10}/\code{pi_z} or \code{Pi} (+ \code{pi_z}), or \code{validation} \tab \code{Pi} (+ \code{pi_z}), or \code{validation} \cr
 #'   \code{"onestep"} (\code{fix_omega = FALSE}) \tab \emph{none} (mixture weights estimated) \tab \emph{none} \cr
 #'   \code{"onestep"} (\code{fix_omega = TRUE})  \tab \code{p01}, \code{p10}, \code{pi_z} \tab \code{Pi}, \code{pi_z}
 #' }
@@ -96,15 +138,55 @@
 #'   \item If \code{Pi} is supplied with \code{nrow(Pi) == 2},
 #'     \code{p01 = Pi[2, 1]} and \code{p10 = Pi[1, 2]} are extracted.
 #'   \item If \code{Pi} and \code{z_hat} are available but \code{pi_z}
-#'     is not, \code{pi_z} is estimated by Bayesian inversion of the
+#'     is not, \code{pi_z} is estimated by maximum likelihood from the
 #'     observed proxy frequencies (\code{.mcglm_estimate_pi_z}).
 #'   \item From \code{p01}, \code{p10}, and \code{pi_z}, the drift parameters
 #'     \eqn{c_1 = p_{01}(1 - \pi)} and \eqn{c_2 = c_1 - p_{10}\pi} are computed
 #'     automatically.
 #' }
+#'
 #' The formula interface
 #' (\code{y ~ mc(z, Pi) + ...}) extracts \code{Pi} automatically and is
 #' the recommended entry point.
+#'
+#' @section Covariate-dependent misclassification:
+#' \emph{Known probabilities (K = 2).} \code{p01}, \code{p10} and
+#' \code{pi_z} may be given as one value per observation,
+#' \eqn{p_{01}(x_i)}, \eqn{p_{10}(x_i)} and
+#' \eqn{\rho(x_i) = \Pr(Z_i = 1 \mid x_i)}, for example predictions from a
+#' model fitted elsewhere; scalars and vectors can be mixed. Each method
+#' then uses them row by row: \code{"bca"}, \code{"bcm"} and \code{"cs"}
+#' the drift with \eqn{c_1(x_i) = p_{01}(x_i)\{1 - \rho(x_i)\}} and
+#' \eqn{c_2(x_i) = c_1(x_i) - p_{10}(x_i)\rho(x_i)}, which is the
+#' conditional mean of the naive score given \eqn{x_i} under
+#' nondifferential misclassification; \code{"sub"}, \code{"ec"} and
+#' \code{"il"} the predictive probabilities
+#' \eqn{\Pr(Z_i = \ell \mid \hat Z_i, x_i)}; and \code{"cs_akn"} the surrogate
+#' \eqn{(\hat Z_i - p_{01}(x_i)) / (1 - p_{01}(x_i) - p_{10}(x_i))}, which needs
+#' only the two rates. With a constant prevalence these methods (except
+#' \code{"cs_akn"}) are biased when \eqn{Z} depends on \eqn{x}; supplying
+#' \eqn{\rho(x_i)} removes that bias. The probabilities are treated as
+#' known: the standard errors do not include their estimation
+#' uncertainty. Not available for \code{"onestep"} (use \code{"il"}) or
+#' for \code{family = "multinomial"}; per-observation rates cannot be
+#' combined with \code{Pi}, and with \code{validation} they are estimated
+#' instead (below).
+#'
+#' \emph{Estimated probabilities.} With \code{validation},
+#' \code{misclass_formula = ~ v} fits logits of \eqn{p_{01}(v)} and
+#' \eqn{p_{10}(v)} on the validation rows with \eqn{Z = 0} and \eqn{Z = 1}
+#' (K = 2), and \code{prevalence_formula = ~ v} a multinomial logit of
+#' \eqn{\Pr(Z = \ell \mid v)} (any K). Both use the audit's design weights,
+#' which matter when the audit is stratified on \eqn{\hat Z}. The methods
+#' then use the per-row probabilities as above, and the coefficients of
+#' both models enter the stacked sandwich (\code{variance = "bootstrap"}
+#' refits them). The covariates \eqn{v} may include variables outside the
+#' outcome model; this assumes \eqn{Y \perp v \mid (Z, x)} and
+#' misclassification that is nondifferential given \eqn{(Z, x, v)}.
+#' Supported: \code{"bca"}, \code{"bcm"}, \code{"cs"} (K = 2),
+#' \code{"sub"}, \code{"ec"} and \code{"cs_akn"} (the prevalence model is
+#' not used by \code{"cs_akn"}), and \code{"il"} with
+#' \code{prevalence_formula} only. Not available for \code{"onestep"}.
 #'
 #' @param formula Either a formula of the form
 #'   \code{y ~ mc(z, Pi) + x1 + x2}, where \code{\link{mc}()} marks the
@@ -119,43 +201,54 @@
 #'   (any \eqn{K}, all methods), or \code{"multinomial"}
 #'   (\code{naive} and \code{onestep} only).
 #' @param method Character vector of estimators to fit. Any subset of
-#'   \code{c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "onestep")}; the
-#'   default is the four analytical estimators
-#'   \code{c("naive", "bca", "bcm", "cs")}. The \code{"cs_akn"} entry
-#'   selects the Akazawa--Kinukawa--Nakamura (1998) corrected-score
-#'   construction (an alternative formulation of \code{"cs"} based on
-#'   the unbiased-surrogate transform \eqn{x = Q^{-1}(u - p_0)}); it
-#'   needs only \eqn{\Pi} (not \eqn{\pi_z}). The \code{"sub"} entry
-#'   selects the subtraction-correction estimator of Yi et al. (2019),
-#'   which subtracts \eqn{E[S_i \mid \hat Z_i, x_i]} rather than
-#'   \eqn{E[S_i \mid x_i]}, generally achieving lower variance than
-#'   \code{"cs"} at the expense of requiring the prevalence model
-#'   \eqn{\Pr(Z \mid x)}. Both \code{"cs_akn"} and \code{"sub"} are
-#'   unsupported for \code{family = "multinomial"}.
+#'   \code{c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "ec", "il",
+#'   "onestep")}; the
+#'   default is \code{c("naive", "bca", "bcm", "sub")} (version 0.7.1 and
+#'   earlier used \code{c("naive", "bca", "bcm", "cs")}). The \code{"sub"}
+#'   entry selects
+#'   the subtraction correction of Yi et al. (2019), which solves
+#'   \eqn{\sum_i \hat\xi_i\{Y_i - \nu(\hat Z_i, x_i; \psi)\} = 0} with
+#'   \eqn{\nu(j, x; \psi) = \sum_\ell \Pr(Z = \ell \mid \hat Z = j)\,
+#'   \mu(\gamma_\ell + \alpha^\top x)}; it needs \eqn{\Pi} and
+#'   \eqn{\pi_z} (or \eqn{p_{01}, p_{10}, \pi_z}). \code{"ec"} and
+#'   \code{"il"} select the expectation correction and the induced
+#'   likelihood of Yi et al. (2019), which use the full response
+#'   distribution (count response for poisson, 0/1 for binomial) and need
+#'   the same inputs as \code{"sub"}. The \code{"cs_akn"} entry
+#'   selects the corrected score of Akazawa, Kinukawa and Nakamura (1998),
+#'   built on the unbiased surrogate \eqn{x = Q^{-1}(u - p_0)}; it is a
+#'   different estimator from \code{"cs"} (a corrected score in the sense
+#'   of Nakamura, 1990, whereas \code{"cs"} subtracts the conditional
+#'   expectation of the naive score given \eqn{x}). It needs only
+#'   \eqn{\Pi} (not \eqn{\pi_z}) and is unsupported for
+#'   \code{family = "multinomial"}. It is the corrected score of Yi et
+#'   al. (2019, eq. 17) and, unlike \code{"cs"}, \code{"sub"},
+#'   \code{"ec"} and \code{"il"}, does not assume that \eqn{Z} is
+#'   independent of \eqn{x}; the price is a larger variance. A nearly
+#'   singular \eqn{Q} is flagged according to \code{mc_control}
+#'   (\code{kappa_max} for \eqn{K > 2}, \code{sigma_min} for
+#'   \eqn{|1 - p_{01} - p_{10}|} when \eqn{K = 2}).
 #' @param p01 False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
-#'   (\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.
+#'   (\code{K = 2} only): one value, or one per observation (see
+#'   \emph{Covariate-dependent misclassification}). Auto-extracted from
+#'   \code{Pi} when supplied.
 #' @param p10 False-negative rate \eqn{p_{10} = \Pr(\hat Z = 0 \mid Z = 1)}
-#'   (\code{K = 2} only). Auto-extracted from \code{Pi} when supplied.
+#'   (\code{K = 2} only): one value, or one per observation.
+#'   Auto-extracted from \code{Pi} when supplied.
 #' @param pi_z Latent prevalence: a scalar
-#'   \eqn{\pi = \Pr(Z = 1)} (\code{K = 2}) or a \eqn{K}-vector
+#'   \eqn{\pi = \Pr(Z = 1)} or one value \eqn{\Pr(Z_i = 1 \mid x_i)} per
+#'   observation (\code{K = 2}), or a \eqn{K}-vector
 #'   \eqn{(\pi_0, \dots, \pi_{K-1})} of class probabilities. If
 #'   \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
-#'   \code{Pi} via \eqn{\hat\pi = \Pi^{-1} \hat\pi_{\text{obs}}}
-#'   (clamped to \eqn{[0.01, 0.99]}).
+#'   \code{Pi} by maximum likelihood (EM; equal to
+#'   \eqn{\Pi^{-1} \hat\pi_{\text{obs}}} when that is a valid probability
+#'   vector, the boundary estimate with a warning otherwise).
 #' @param Pi The \eqn{K \times K} misclassification matrix
 #'   \eqn{\Pi_{j\ell} = \Pr(\hat Z = j - 1 \mid Z = \ell - 1)}; columns
 #'   must sum to 1. Extracted automatically from the \code{mc()} term
 #'   when using the formula interface.
 #' @param K Number of latent categories. Auto-detected from \code{Pi}
 #'   or, failing that, from the levels of \code{z_hat}.
-#' @param eta Optional regressed misclassification/prevalence parameters
-#'   \eqn{\hat\eta = (\hat\eta_\rho^\top, \hat\eta_{01}^\top, \hat\eta_{10}^\top)^\top}
-#'   for binary misclassification. Either a named list with components
-#'   \code{rho}, \code{p01}, \code{p10} (each a coefficient vector or fitted
-#'   \code{glm} object), or a numeric vector of length \eqn{3 \times \text{ncol}(w)}.
-#' @param w Optional covariate matrix (or one-sided formula) for the
-#'   misclassification and prevalence models \eqn{\expit(w^\top \eta)}.
-#'   Defaults to the regression covariates \eqn{x}.
 #' @param iterate Logical. If \code{TRUE}, iterate the BCA/BCM updates
 #'   to convergence (the iterated BCM solves the corrected score
 #'   equation; iterated BCA performs Newton steps on the additive
@@ -177,31 +270,95 @@
 #'   \code{FALSE} (default), the drifting-regime asymptotic variance
 #'   \eqn{A^{-1} C A^{-1}} is used. Both share the same point estimate.
 #' @param weights Optional positive frequency weights of length \eqn{n}.
-#' @param validation Optional list describing the sample used to estimate the
-#'   probabilities (or regressed parameters \eqn{\eta}) for
-#'   \code{method = "cs"}, \code{"cs_akn"}, or \code{"sub"}. For independent external
-#'   validation use \code{list(z = true_codes, z_hat = proxy_codes)}. For an
-#'   internal simple random subsample use
-#'   \code{list(z = true_codes, index = regression_row_numbers)}; proxy codes
-#'   are taken from those rows, which remain in the regression. Codes must be
-#'   numeric integers in \code{0, ..., K-1}, in the model's category order.
-#'   When supplying constant \code{pi_z} and \code{Pi} (or binary
-#'   \code{p01/p10/pi_z}) alongside \code{validation}, they must match the
-#'   empirical proportions in the validation sample; in this mode
-#'   \code{validation} adjusts only the covariance, adding validation
-#'   uncertainty and, for internal validation, the overlap covariance. When
-#'   probabilities are omitted (or \code{w} is given), logistic models for
-#'   \eqn{\eta} are estimated on the validation sample. If any block of the
-#'   validation Hessian \eqn{H_\eta} (\code{rho}, \code{p01}, or \code{p10})
-#'   is singular or near-singular---for example under exact classification
-#'   (\eqn{p_{01} = 0} or \eqn{p_{10} = 0}), separation, or a rank-deficient
-#'   validation design---that block automatically falls back with a warning to
-#'   the standard sample proportion estimator with its exact scalar influence
-#'   function (recorded in \code{object$validation$block_type}). Requires unweighted
-#'   observations (or all weights equal to one) and every true category
-#'   present in validation. With \code{NULL}, the variance conditional on the
-#'   supplied probabilities is used, including when \code{pi_z} is inferred
-#'   from proxy frequencies.
+#' @param validation Optional validation (audit) sample in which the true
+#'   category is observed next to the proxy: a
+#'   \code{\link{validation_sample}} (with optional design weights, strata
+#'   and Hajek/Horvitz--Thompson estimator), an \code{\link{estimate_mc}}
+#'   result, or the list forms \code{list(z = true_codes, z_hat =
+#'   proxy_codes)} (external) and \code{list(z = true_codes, index =
+#'   regression_row_numbers)} (internal; proxies taken from those rows).
+#'   Equivalently, pass an \code{estimate_mc()} result inside the formula
+#'   as \code{mc(z, estimate)}. Categories are matched to the levels of the
+#'   \code{mc()} variable \emph{by label} (factor, character, or numbers
+#'   compared as labels; integer codes \code{0, ..., K-1} for an
+#'   integer-coded proxy), and every true category must occur. Its effect
+#'   depends on the method:
+#'   \describe{
+#'     \item{\code{"sub"}}{\eqn{\Pi} and \eqn{\pi_z} are \emph{estimated}
+#'       (see \code{\link{estimate_mc}} and \code{mc_control}); supplying
+#'       \code{Pi} (also inside \code{mc()}), \code{p01}, \code{p10},
+#'       or \code{pi_z} is then an error. With
+#'       internal validation the validated rows enter the estimating
+#'       equation through their true category (see
+#'       \code{\link{control_mc}(beta_equation = )}). The reported
+#'       covariance is the stacked sandwich for the regression and
+#'       misclassification parameters (or conditional on the latter with
+#'       \code{control_mc(variance = "conditional")}); the estimates are in
+#'       \code{$nuisance} and \code{$mc_estimate}.}
+#'     \item{\code{"ec"}}{as \code{"sub"}: the estimated probabilities are
+#'       plugged into the expectation-corrected score and the stacked
+#'       sandwich propagates their uncertainty.}
+#'     \item{\code{"il"}}{the misclassification probabilities are
+#'       estimated \emph{jointly} with \eqn{\psi} by maximising the
+#'       likelihood of the main study and the validation sample, so the
+#'       main study also informs \eqn{\Pi} and \eqn{\pi}; the
+#'       \code{estimate_mc()} result only provides starting values.
+#'       Internal validation rows contribute their complete-data
+#'       likelihood; selection into an internal audit may depend on the
+#'       observed \eqn{(Y, \hat Z, x)} and design weights are not needed.
+#'       External validation units contribute
+#'       \eqn{\log \Pi_{\hat z z}} and, with
+#'       \code{prevalence = "validation"}, \eqn{\log \pi_z} (design
+#'       weights, normalised to sum to \eqn{n_V}, give a
+#'       pseudo-likelihood). The estimates are in \code{$nuisance$il}.}
+#'     \item{misclassification and prevalence models}{with
+#'       \code{misclass_formula} or \code{prevalence_formula}, the methods
+#'       use the per-row probabilities of the fitted models (see
+#'       \emph{Covariate-dependent misclassification}), e.g. \code{"sub"},
+#'       \code{"ec"} and \code{"il"} use
+#'       \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i) \propto
+#'       \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)\, \pi_\ell(x_i)}. The
+#'       coefficients are part of the stacked sandwich (\code{"il"}: of
+#'       the joint likelihood). The models' variables come from
+#'       \code{data} (formula interface) and, for an external audit, from
+#'       \code{validation_sample(data = )}.}
+#'     \item{\code{"cs_akn"}}{\eqn{\Pi} is estimated from the validation
+#'       sample and plugged into the unbiased surrogate; the stacked
+#'       sandwich propagates its uncertainty. The prevalence is not used,
+#'       so neither its source nor a dependence of \eqn{Z} on \eqn{x}
+#'       matters; the design of the audit does (a \eqn{\hat Z}-stratified
+#'       audit must be declared, otherwise \eqn{\hat\Pi} is biased).}
+#'     \item{\code{"cs"}, \code{"bca"}, \code{"bcm"}, \code{"onestep"}}{use
+#'       the estimated probabilities as plug-ins (their point estimates do
+#'       not use the audit's true categories; \code{"onestep"} needs
+#'       \code{fix_omega = TRUE}). Their covariance adds the uncertainty of
+#'       the estimated probabilities through the stacked estimating
+#'       functions, for any audit design: \code{"cs"} and \code{"onestep"}
+#'       as Z-estimators, \code{"bca"} and \code{"bcm"} through their
+#'       estimating equations stacked with the naive score. Probabilities
+#'       supplied together with the audit must equal its estimates.}
+#'   }
+#'   With \code{NULL}, all methods condition on the supplied
+#'   probabilities, including when \code{pi_z} is inferred from proxy
+#'   frequencies.
+#' @param mc_control A \code{\link{control_mc}} object: how the
+#'   misclassification probabilities are estimated from \code{validation}
+#'   (prevalence source, diagnostics) and how their estimation enters the
+#'   fit (\code{variance}, \code{beta_equation}). When \code{validation}
+#'   is already an \code{estimate_mc()} result, its own estimation settings
+#'   are kept and only \code{variance}, \code{beta_equation} and
+#'   \code{covariate_check} are taken from here.
+#' @param misclass_formula Optional one-sided formula, e.g. \code{~ x1 +
+#'   region}, for misclassification probabilities that depend on
+#'   covariates, estimated from \code{validation} (K = 2; see
+#'   \emph{Covariate-dependent misclassification}). \code{NULL} (default)
+#'   estimates one misclassification matrix.
+#' @param prevalence_formula Optional one-sided formula for a prevalence
+#'   \eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
+#'   \code{validation} (with \code{control_mc(prevalence = "validation")},
+#'   design-weighted) or from the main study's proxies
+#'   (\code{prevalence = "em"}); \code{"il"} estimates it jointly.
+#'   \code{NULL} (default) estimates one prevalence vector.
 #' @param J Number of response categories (multinomial family only;
 #'   auto-detected).
 #' @param homoskedastic Logical. For one-step Gaussian fits, assume a
@@ -235,6 +392,18 @@
 #'       (when \code{onestep} is fit).}
 #'     \item{call, formula}{The matched call and the formula
 #'       (\code{NULL} if the matrix interface was used).}
+#'     \item{covariate_tests}{With an internal validation sample, the
+#'       covariate checks: a data frame with one row per check
+#'       (\code{check} \code{"prevalence"}: true category on \eqn{x};
+#'       \code{"misclassification"}: proxy on \eqn{x} within each true
+#'       class, \code{part} \code{"p01"}, \code{"p10"} or
+#'       \code{"z = <level>"}, and \code{"all"} for the combined test),
+#'       with \code{statistic}, \code{df}, \code{p.value}, \code{n}
+#'       (validation units, frequency weights counted) and a
+#'       \code{note} when a check could not be run. Checks run without
+#'       design weights (an audit stratified on \eqn{\hat Z} keeps the
+#'       misclassification test valid) and are skipped when the audit has
+#'       user-supplied design weights.}
 #'   }
 #'   See \code{\link{summary.mcglm}}, \code{\link{vcov.mcglm}},
 #'   \code{\link{confint.mcglm}}, \code{\link{predict.mcglm}}, and
@@ -249,9 +418,18 @@
 #' Akazawa, K., Kinukawa, N. and Nakamura, T. (1998). A note on the
 #' corrected score function adjusting for misclassification.
 #' \emph{Journal of the Japan Statistical Society}, 28(1), 115--123.
-#' Establishes existence of a corrected score for misclassified discrete
-#' covariates and gives explicit forms for normal, Poisson, and binary
-#' logistic GLMs; foundational reference for the \code{"cs"} method.
+#' \doi{10.14490/jjss1995.28.115}. Establishes the existence of a corrected
+#' score for misclassified discrete covariates and gives explicit forms for
+#' normal, Poisson and binary logistic GLMs; source of the \code{"cs_akn"}
+#' method.
+#'
+#' Yi, G. Y., Yan, Y., Liao, X. and Spiegelman, D. (2019). Parametric
+#' regression analysis with covariate misclassification in main
+#' study/validation study designs. \emph{The International Journal of
+#' Biostatistics}, 15(1), 20170002. \doi{10.1515/ijb-2017-0002}.
+#' Source of the subtraction correction (\code{"sub"}), expectation
+#' correction (\code{"ec"}) and induced likelihood (\code{"il"}), and of
+#' their main study/validation study designs.
 #'
 #' Battaglia, L., Christensen, T., Hansen, S. and Sacher, S. (2025).
 #' Inference for regression with variables generated by AI or machine
@@ -259,16 +437,9 @@
 #' framework for linear models with AI/ML-generated covariates;
 #' originating reference for the BCA/BCM and one-step estimators.
 #'
-#' Yi, G. Y., Yan, Y., Liao, X. and Spiegelman, D. (2019). Parametric
-#' regression analysis with covariate misclassification in main
-#' study/validation study designs. \emph{The International Journal of
-#' Biostatistics}, 15(1), 20170002. \doi{10.1515/ijb-2017-0002}.
-#' Unified comparison of induced likelihood, subtraction correction
-#' (\code{"sub"}), expectation correction, and corrected score estimators
-#' under internal and external validation designs.
-#'
-#' Warmuz, M. and Beresewicz, M. (2026). Bias corrections for GLMs with
-#' misclassified covariates. Working paper. Extends the drifting-regime
+#' Warmuz, M. and Beręsewicz, M. (2026). Mass imputation inference for
+#' non-probability samples with misclassified auxiliary variables. Working
+#' paper. Extends the drifting-regime
 #' BCA/BCM to GLMs, derives the corrected-score estimator under fixed
 #' misclassification probabilities for binary and multicategory latent
 #' regressors with explicit drift formulas, and gives the plug-in
@@ -308,6 +479,16 @@
 #'                  method = c("cs", "cs_akn"))
 #' coef(fit_akn, method = "cs_akn")
 #'
+#' # --- Subtraction correction with an external validation sample ---
+#' # Pi and pi_z are estimated from (z_val, z_hat_val); mc() takes no matrix.
+#' z_val     <- rbinom(300, 1, 0.4)
+#' z_hat_val <- ifelse(z_val == 1, rbinom(300, 1, 0.85), rbinom(300, 1, 0.10))
+#' fit_v <- mcglm(y ~ mc(z) + x1, data = df, family = "poisson",
+#'                method = c("naive", "sub"),
+#'                validation = list(z = z_val, z_hat = z_hat_val))
+#' summary(fit_v)
+#' fit_v$nuisance$sub$Pi
+#'
 #' # --- Matrix interface, supplying p01/p10/pi_z directly ---
 #' x_mat <- cbind(1, x1)
 #' fit2 <- mcglm(y, z_hat = as.integer(z_hat), x = x_mat,
@@ -333,10 +514,9 @@
 #'
 #' @export
 mcglm <- function(formula, data = NULL, family = "poisson",
-                  method = c("naive", "bca", "bcm", "cs"),
+                  method = c("naive", "bca", "bcm", "sub"),
                   p01 = NULL, p10 = NULL, pi_z = NULL,
                   Pi = NULL, K = NULL,
-                  eta = NULL, w = NULL,
                   iterate = FALSE,
                   jacobian = c("analytical", "numerical"),
                   fix_omega = FALSE,
@@ -345,22 +525,16 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                   J = NULL,
                   homoskedastic = TRUE,
                   optim_control = list(),
-                  z_hat = NULL, x = NULL, validation = NULL) {
+                  z_hat = NULL, x = NULL, validation = NULL,
+                  misclass_formula = NULL, prevalence_formula = NULL,
+                  mc_control = control_mc()) {
 
   cl <- match.call()
+  args0 <- mget(names(formals(sys.function())), envir = environment())
   jacobian <- match.arg(jacobian)
+  if (!inherits(mc_control, "mc_control"))
+    stop("mc_control must be created by control_mc().", call. = FALSE)
   formula_obj <- NULL
-
-  # Process w if supplied as formula
-  if (!is.null(w)) {
-    if (inherits(w, "formula")) {
-      w <- stats::model.matrix(w, data)
-    } else if (is.character(w)) {
-      w <- stats::model.matrix(stats::as.formula(paste("~", paste(w, collapse = " + "))), data)
-    } else if (is.data.frame(w)) {
-      w <- as.matrix(w)
-    }
-  }
 
   # --- Dispatch: formula vs matrix interface ---
   if (inherits(formula, "formula")) {
@@ -378,9 +552,16 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     x     <- parsed$x
     if (is.null(Pi) && !is.null(parsed$Pi)) Pi <- parsed$Pi
     if (is.null(K))  K  <- parsed$K
+    if (!is.null(parsed$estimate)) {
+      if (!is.null(validation))
+        stop("Give the validation either in mc(z, estimate) or through ",
+             "validation =, not both.", call. = FALSE)
+      validation <- parsed$estimate
+    }
     z_levels <- parsed$z_levels
     x_levels <- parsed$x_levels
     x_names  <- colnames(parsed$x)
+    check_labels <- .mcglm_formula_labels(formula)
   } else {
     # Matrix interface: first arg is y. Coefficients keep the positional
     # gamma/alpha names; no factor-level bookkeeping applies.
@@ -388,22 +569,124 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     z_levels <- NULL
     x_levels <- NULL
     x_names  <- NULL
+    check_labels <- list(z = "z_hat", covariates = NULL)
   }
 
   if (!is.null(Pi)) Pi <- .validate_mc_matrix(Pi, "Pi")
-  .check_probability_scalar <- function(value, name) {
+  n_obs <- if (is.matrix(y)) nrow(y) else length(y)
+  .check_probability <- function(value, name) {
     if (is.null(value)) return(invisible(NULL))
-    if (!is.numeric(value) || length(value) != 1L || !is.finite(value) ||
-        value < 0 || value > 1)
-      stop(name, " must be one finite probability in [0, 1].", call. = FALSE)
+    if (!is.numeric(value) || !(length(value) %in% c(1L, n_obs)) ||
+        any(!is.finite(value)) || any(value < 0 | value > 1))
+      stop(name, " must be one finite probability in [0, 1] or, for ",
+           "covariate-dependent misclassification, one per observation ",
+           "(length ", n_obs, ").", call. = FALSE)
     invisible(NULL)
   }
-  .check_probability_scalar(p01, "p01")
-  .check_probability_scalar(p10, "p10")
+  .check_probability(p01, "p01")
+  .check_probability(p10, "p10")
   if (!is.null(pi_z) &&
       (!is.numeric(pi_z) || !length(pi_z) || any(!is.finite(pi_z)) ||
        any(pi_z < 0 | pi_z > 1)))
     stop("pi_z must contain finite probabilities in [0, 1].", call. = FALSE)
+  per_obs_rates <- length(p01) > 1L || length(p10) > 1L
+  if (per_obs_rates && !is.null(Pi))
+    stop("Give per-observation p01 and p10 without Pi (including a ",
+         "matrix in mc()); Pi describes misclassification that is the same ",
+         "for every observation.", call. = FALSE)
+  .mc_check_formula(misclass_formula, "misclass_formula")
+  .mc_check_formula(prevalence_formula, "prevalence_formula")
+  has_formula <- !is.null(misclass_formula) || !is.null(prevalence_formula)
+  if (has_formula && is.null(validation))
+    stop("misclass_formula and prevalence_formula are estimated from a ",
+         "validation sample (validation = ); for known covariate-dependent ",
+         "probabilities give p01, p10 and pi_z per observation.",
+         call. = FALSE)
+  if (!is.null(validation) && (per_obs_rates || length(pi_z) == n_obs))
+    stop("Per-observation p01, p10 or pi_z cannot be combined with a ",
+         "validation sample; with validation, model the probabilities ",
+         "through misclass_formula and prevalence_formula.", call. = FALSE)
+
+  # --- Validation sample: probabilities are estimated, not supplied ---
+  if (!is.null(validation)) {
+    supplied <- c(Pi = !is.null(Pi), p01 = !is.null(p01),
+                  p10 = !is.null(p10), pi_z = !is.null(pi_z))
+    estimated_by <- intersect(method, .mcglm_validated_methods)
+    if (length(estimated_by) && any(supplied))
+      stop("With a validation sample, method(s) ",
+           paste(estimated_by, collapse = ", "), " estimate the ",
+           "misclassification probabilities from it; remove ",
+           paste(names(supplied)[supplied], collapse = ", "),
+           " (including a matrix given in mc()).", call. = FALSE)
+    .mcglm_check_z_hat(z_hat)
+    if (inherits(validation, "mc_estimate")) {
+      if (has_formula)
+        stop("The estimate_mc() object already fixes the misclassification ",
+             "and prevalence models; give misclass_formula and ",
+             "prevalence_formula to estimate_mc() instead.", call. = FALSE)
+      if (!is.null(K) && K != validation$K)
+        stop("K = ", K, " differs from the estimate_mc() object's K = ",
+             validation$K, ".", call. = FALSE)
+      K <- validation$K
+    } else {
+      K_v <- K
+      if (is.null(K_v)) {
+        unique_z <- sort(unique(as.integer(z_hat)))
+        K_v <- if (all(unique_z %in% c(0L, 1L))) 2L else length(unique_z)
+      }
+      validation <- .estimate_mc_codes(
+        as_validation_sample(validation), as.integer(z_hat),
+        .mcglm_model_levels(z_levels, K_v), main_weights = weights,
+        control = mc_control, data = data,
+        misclass_formula = misclass_formula,
+        prevalence_formula = prevalence_formula)
+    }
+    if (isTRUE(validation$rowwise)) {
+      if (any(supplied))
+        stop("With a misclassification or prevalence model the ",
+             "probabilities are estimated from the validation sample; ",
+             "remove ", paste(names(supplied)[supplied], collapse = ", "),
+             " (including a matrix given in mc()).", call. = FALSE)
+      if ("onestep" %in% method)
+        stop("method = 'onestep' assumes constant misclassification ",
+             "probabilities and prevalence; with misclass_formula or ",
+             "prevalence_formula use 'sub', 'ec', 'cs', 'bca', 'bcm' or ",
+             "'cs_akn'.", call. = FALSE)
+      if (!is.null(validation$misclass$model) && "il" %in% method)
+        stop("method = 'il' is not yet available with misclass_formula; use ",
+             "'ec', 'sub', 'cs' or 'cs_akn'.", call. = FALSE)
+      constant <- intersect(method, c("bca", "bcm", "cs"))
+      if (validation$K > 2L && length(constant))
+        stop("A prevalence model with K > 2 cannot be used with method(s) ",
+             paste(constant, collapse = ", "), "; use 'sub', 'ec', 'il' or ",
+             "'cs_akn'.", call. = FALSE)
+      validation <- .mc_complete_designs(validation, data, length(z_hat))
+      .mcglm_check_estimate(validation, as.integer(z_hat), validation$K,
+                            weights)
+      if (validation$K == 2L) {
+        # per-row probabilities at the main-study rows
+        par_i <- .mc_with_rows(validation$map(validation$eta),
+                               as.integer(z_hat), validation)
+        p01  <- par_i$p01_i
+        p10  <- par_i$p10_i
+        pi_z <- par_i$rho_i
+        Pi   <- NULL
+      } else {
+        Pi   <- unname(validation$Pi)
+        pi_z <- unname(validation$pi)
+      }
+    } else {
+      if (any(supplied))
+        .mc_check_supplied(validation, validation$K, Pi = Pi, pi_z = pi_z,
+                           p01 = p01, p10 = p10)
+      if (!any(supplied)) {
+        Pi   <- unname(validation$Pi)
+        pi_z <- unname(if (validation$K == 2L) validation$pi[2L] else
+          validation$pi)
+      }
+    }
+  }
+
   # --- Derive p01/p10 from 2x2 Pi ---
   if (!is.null(Pi) && nrow(Pi) == 2L) {
     if (is.null(p01)) p01 <- Pi[2, 1]
@@ -413,7 +696,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   # --- Estimate pi_z from observed data + Pi if not supplied ---
   if (is.null(pi_z) && !is.null(Pi) && !is.null(z_hat)) {
     .mcglm_check_z_hat(z_hat)
-    pi_z <- .mcglm_estimate_pi_z(as.integer(z_hat), Pi)
+    # invalid weights are reported by .mcglm_fit(); use only valid ones here
+    w_pi <- if (is.numeric(weights) && length(weights) == length(z_hat) &&
+                all(is.finite(weights)) && all(weights > 0))
+      as.numeric(weights)
+    pi_z <- .mcglm_estimate_pi_z(as.integer(z_hat), Pi, w = w_pi)
   }
 
   # --- Derive c1/c2 from (p01, p10, pi_z) ---
@@ -427,7 +714,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   # --- Core fitting ---
   out <- .mcglm_fit(y = y, z_hat = z_hat, x = x, family = family,
                     method = method, p01 = p01, p10 = p10, pi_z = pi_z,
-                    Pi = Pi, K = K, c1 = c1, c2 = c2, eta = eta, w = w, iterate = iterate,
+                    Pi = Pi, K = K, c1 = c1, c2 = c2, iterate = iterate,
                     jacobian = jacobian,
                     fix_omega = fix_omega,
                     vcov_corrected = vcov_corrected,
@@ -435,12 +722,42 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                     homoskedastic = homoskedastic,
                     optim_control = optim_control,
                     z_levels = z_levels, x_names = x_names,
-                    validation = validation)
+                    validation = validation, mc_control = mc_control,
+                    check_labels = check_labels)
   out$call     <- cl
   out$formula  <- formula_obj
   out$z_levels <- z_levels
   out$x_levels <- x_levels
+  if (!is.null(out$mc_estimate) &&
+      mc_control$variance %in% c("bootstrap", "posterior"))
+    out <- .mcglm_replicate(out, args0)
   out
+}
+
+
+#' Names used by the covariate checks of mcglm()
+#'
+#' @param formula The model formula.
+#' @return List with \code{z} (the variable in \code{mc()}) and
+#'   \code{covariates} (the other right-hand-side terms).
+#' @keywords internal
+.mcglm_formula_labels <- function(formula) {
+  tt <- stats::terms(formula, specials = "mc")
+  labels <- attr(tt, "term.labels")
+  is_mc <- grepl("^mc\\(", labels)
+  list(z = deparse(str2lang(labels[is_mc][1L])[[2L]]),
+       covariates = labels[!is_mc])
+}
+
+
+#' Category labels of an mcglm model
+#'
+#' The levels of a factor or character \code{mc()} variable, otherwise the
+#' integer codes \code{"0", ..., "K-1"}.
+#' @keywords internal
+.mcglm_model_levels <- function(z_levels, K) {
+  if (!is.null(z_levels) && length(z_levels) == K) as.character(z_levels)
+  else as.character(seq_len(K) - 1L)
 }
 
 
@@ -500,6 +817,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   } else {
     NULL
   }
+  estimate <- NULL
+  if (inherits(mat_val, "mc_estimate")) {
+    estimate <- mat_val
+    mat_val <- NULL
+  }
   mc_info <- list(variable = var_name,
                   Pi = if (is.null(mat_val)) NULL else as.matrix(mat_val))
 
@@ -543,6 +865,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   # Determine K (reference levels, when supplied, fix K regardless of
   # which categories happen to appear in this particular data set)
   K <- if (!is.null(Pi)) nrow(Pi)
+       else if (!is.null(estimate)) estimate$K
        else if (!is.null(z_levels)) length(z_levels)
        else length(unique(z_hat))
 
@@ -564,20 +887,24 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   x_levels_out <- .getXlevels(attr(mf, "terms"), mf)
   if (is.null(x_levels_out)) x_levels_out <- list()
 
-  list(y = if (is.null(y)) NULL else as.numeric(y),
-       z_hat = z_hat, x = x, Pi = Pi, K = K,
-       z_levels = z_levels,
-       x_levels = if (is.null(x_levels)) x_levels_out else x_levels)
+  out <- list(y = if (is.null(y)) NULL else as.numeric(y),
+              z_hat = z_hat, x = x, Pi = Pi, K = K,
+              z_levels = z_levels,
+              x_levels = if (is.null(x_levels)) x_levels_out else x_levels)
+  # Only present for mc(z, estimate_mc_object), keeping the exported
+  # mc_parse_formula() value unchanged otherwise.
+  if (!is.null(estimate)) out$estimate <- estimate
+  out
 }
 
 
 #' Core mcglm fitting (internal, called by mcglm after dispatch)
 #' @keywords internal
 .mcglm_fit <- function(y, z_hat, x, family = "poisson",
-                       method = c("naive", "bca", "bcm", "cs"),
+                       method = c("naive", "bca", "bcm", "sub"),
                        p01 = NULL, p10 = NULL, pi_z = NULL,
                        Pi = NULL, K = NULL,
-                       c1 = NULL, c2 = NULL, eta = NULL, w = NULL,
+                       c1 = NULL, c2 = NULL,
                        iterate = FALSE,
                        jacobian = c("analytical", "numerical"),
                        fix_omega = FALSE,
@@ -587,7 +914,10 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                        homoskedastic = TRUE,
                        optim_control = list(),
                        z_levels = NULL,
-                       x_names = NULL, validation = NULL) {
+                       x_names = NULL, validation = NULL,
+                       mc_control = control_mc(),
+                       check_labels = list(z = "z_hat",
+                                           covariates = NULL)) {
 
   # --- input validation ---
   y     <- as.numeric(y)
@@ -597,7 +927,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   n     <- length(y)
   jacobian <- match.arg(jacobian)
   method <- match.arg(method,
-                      c("naive", "bca", "bcm", "cs", "cs_akn", "sub", "onestep"),
+                      c("naive", "bca", "bcm", "cs", "cs_akn", "sub",
+                        "ec", "il", "onestep"),
                       several.ok = TRUE)
 
   stopifnot(nrow(x) == n, length(z_hat) == n)
@@ -642,11 +973,15 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   }
   is_binary <- (K == 2L)
 
+  # ec/il use the full class densities: check the response before fitting.
+  if (any(c("ec", "il") %in% method) && !is_multinomial)
+    invisible(.mcglm_ec_model(y, x, K, family))
+
   if (!is.null(pi_z)) {
-    expected <- if (is_binary) 1L else K
-    if (length(pi_z) != expected)
-      stop("pi_z must have length ", expected, " for K = ", K, ".",
-           call. = FALSE)
+    expected <- if (is_binary) unique(c(1L, n)) else K
+    if (!(length(pi_z) %in% expected))
+      stop("pi_z must have length ", paste(expected, collapse = " or "),
+           " for K = ", K, ".", call. = FALSE)
     if (!is_binary && abs(sum(pi_z) - 1) > 1e-6)
       stop("For K > 2, pi_z must sum to 1.", call. = FALSE)
   }
@@ -679,59 +1014,32 @@ mcglm <- function(formula, data = NULL, family = "poisson",
          "level coding of z_hat.", call. = FALSE)
   }
 
-  # Check c1 and c2
-  for (nm in c("c1", "c2")) {
-    value <- get(nm)
-    if (!is.null(value) &&
-        (!is.numeric(value) || any(!is.finite(value)) || (length(value) != 1L && length(value) != n)))
-      stop(nm, " must be one finite numeric value or a vector of length n.", call. = FALSE)
-  }
-
-  # If eta is supplied, compute c1 and c2 from eta and w
-  if (!is.null(eta)) {
-    w_use <- if (!is.null(w)) as.matrix(w) else x
-    c_pack <- .mcglm_compute_c_bin(eta, w_use)
-    c1   <- c_pack$c1
-    c2   <- c_pack$c2
-    p01  <- c_pack$p01
-    p10  <- c_pack$p10
-    pi_z <- c_pack$rho
-    eta  <- c_pack$eta
-    w    <- w_use
-  }
-
-  # Validation affects CS/CS_AKN/SUB covariance (and estimates eta if needed)
-  if (!is.null(validation)) {
-    if (!any(c("cs", "cs_akn", "sub") %in% method))
-      stop("validation requires method = 'cs', 'cs_akn', or 'sub'.", call. = FALSE)
-    validation <- .mcglm_prepare_cs_validation(validation, z_hat, K, wt,
-                                                c1, c2, Pi, pi_z,
-                                                x = x, w = w, eta = eta,
-                                                p01 = p01, p10 = p10,
-                                                check_full_B = ("sub" %in% method))
-    if (isTRUE(validation$regressed)) {
-      c1   <- validation$c1
-      c2   <- validation$c2
-      p01  <- validation$p01
-      p10  <- validation$p10
-      pi_z <- validation$rho
-      eta  <- validation$eta
-      w    <- validation$w
-    }
+  # Per-observation (covariate-dependent) probabilities: K = 2 only, and
+  # only for the methods whose estimating functions are built row by row.
+  per_obs <- .mcglm_per_obs(p01, p10, pi_z, K = K)
+  if (!is_binary && (length(p01) > 1L || length(p10) > 1L))
+    stop("Per-observation p01 and p10 are available for K = 2 only.",
+         call. = FALSE)
+  if (per_obs) {
+    if (is_multinomial)
+      stop("Per-observation p01, p10 or pi_z are not supported for ",
+           "family = 'multinomial'.", call. = FALSE)
+    if ("onestep" %in% method)
+      stop("Per-observation p01, p10 or pi_z are not supported for method ",
+           "'onestep'; use 'il', its equivalent with known probabilities.",
+           call. = FALSE)
   }
 
   # --- validate misclassification parameters ---
-  needs_correction <- any(method %in% c("bca", "bcm", "cs", "cs_akn", "sub", "onestep"))
+  needs_correction <- any(method %in% c("bca", "bcm", "cs", "cs_akn", "sub",
+                                        "ec", "il", "onestep"))
   needs_cs_akn     <- "cs_akn" %in% method
   if (needs_correction) {
     if (is_binary) {
       needs_bca_bcm_cs <- any(method %in% c("bca", "bcm", "cs"))
-      needs_sub        <- "sub" %in% method
       needs_onestep    <- "onestep" %in% method
       if (needs_bca_bcm_cs && (is.null(c1) || is.null(c2)))
-        stop("For binary bca/bcm/cs, supply Pi, or p01/p10/pi_z (or eta, or validation).")
-      if (needs_sub && (is.null(p01) || is.null(p10) || is.null(pi_z)))
-        stop("For binary sub, supply Pi, or p01/p10/pi_z (or eta, or validation).")
+        stop("For binary bca/bcm/cs, supply Pi or p01/p10/pi_z (or validation).")
       if (needs_onestep && fix_omega && (is.null(p01) || is.null(p10) || is.null(pi_z)))
         stop("For onestep with fix_omega=TRUE, supply p01, p10, and pi_z.")
       if (needs_cs_akn) {
@@ -743,11 +1051,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
         }
       }
     } else {
-      needs_bca_bcm_cs <- any(method %in% c("bca", "bcm", "cs", "sub"))
+      needs_bca_bcm_cs <- any(method %in% c("bca", "bcm", "cs"))
       needs_onestep    <- "onestep" %in% method
       if (needs_bca_bcm_cs) {
         if (is.null(Pi) || is.null(pi_z))
-          stop("For multicategory bca/bcm/cs/sub, supply Pi and pi_z.")
+          stop("For multicategory bca/bcm/cs, supply Pi and pi_z.")
         Pi   <- as.matrix(Pi)
         pi_z <- as.numeric(pi_z)
         stopifnot(nrow(Pi) == K, ncol(Pi) == K, length(pi_z) == K)
@@ -763,6 +1071,66 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     }
   }
 
+  # A validation sample (an estimate_mc() object by now) makes "sub" use
+  # the estimated probabilities with a stacked sandwich and adds the
+  # validation term to the "cs" covariance; bca/bcm use the estimated
+  # probabilities as plug-ins.
+  vd  <- NULL
+  est <- NULL
+  if (!is.null(validation)) {
+    # mcglm() has turned the validation sample into an estimate_mc() object
+    model_levels <- .mcglm_model_levels(z_levels, K)
+    if (!identical(validation$levels, model_levels))
+      stop("The estimate_mc() object's categories (",
+           paste(validation$levels, collapse = ", "), ") differ from the ",
+           "model's (", paste(model_levels, collapse = ", "), "). Build it ",
+           "with estimate_mc(..., z_hat = <the mc() variable>) or ",
+           "levels = levels(<the mc() variable>).", call. = FALSE)
+    est <- validation
+    vd  <- est$validation
+    covariate_tests <- .mcglm_covariate_checks(
+      vd, est, x, K, method, labels = model_levels,
+      z_name = check_labels$z,
+      covariates = check_labels$covariates,
+      min_n = mc_control$min_class_n)
+    if (length(covariate_tests$messages) &&
+        mc_control$covariate_check != "none") {
+      if (mc_control$covariate_check == "error")
+        stop(paste(covariate_tests$messages, collapse = "\n"), call. = FALSE)
+      for (msg in covariate_tests$messages) warning(msg, call. = FALSE)
+    }
+    if (!any(method %in% c("bca", "bcm", "cs", "onestep",
+                           .mcglm_validated_methods)))
+      stop("validation requires a corrected method (method = 'sub', 'ec', ",
+           "'il', 'cs_akn', 'cs', 'bca', 'bcm' or 'onestep').", call. = FALSE)
+    if (is_multinomial)
+      stop("validation is not supported for family = 'multinomial'.",
+           call. = FALSE)
+    if ("onestep" %in% method && !fix_omega)
+      stop("validation is not supported for method(s) onestep with ",
+           "fix_omega = FALSE, which estimates the mixture weights from the ",
+           "main study only; use fix_omega = TRUE or method = 'il'.",
+           call. = FALSE)
+    if ("onestep" %in% method && !homoskedastic &&
+        identical(.normalize_family(family)$family, "gaussian"))
+      stop("validation with method = 'onestep' needs homoskedastic = TRUE ",
+           "for the gaussian family.", call. = FALSE)
+    validation <- list(type = vd$type, n = vd$n, index = vd$index)
+  }
+
+  # --- SUB / EC / IL need the full (Pi, pi_z) through P(Z | Z_hat, x) ---
+  known_Wi <- NULL
+  needs_W <- intersect(c("sub", "ec", "il"), method)
+  if (length(needs_W) && is.null(vd)) {
+    have_rates <- !is.null(Pi) || (is_binary && !is.null(p01) && !is.null(p10))
+    if (!have_rates || is.null(pi_z))
+      stop("For ", paste(needs_W, collapse = "/"), ", supply Pi (or p01 ",
+           "and p10 when K = 2) and pi_z.", call. = FALSE)
+    if (!is.null(Pi))
+      stopifnot(nrow(as.matrix(Pi)) == K, ncol(as.matrix(Pi)) == K)
+    known_Wi <- .mcglm_known_Wi(z_hat, K, Pi = Pi, p01 = p01, p10 = p10,
+                                pi_z = pi_z)
+  }
 
   # --- build xi_hat once ---
   if (!is_multinomial) {
@@ -770,22 +1138,28 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   }
 
   # --- AKN98 unbiased surrogate (built once, reused for fit + variance) ---
-  x_akn <- NULL
-  if (needs_cs_akn) {
-    if (is_binary && (!is.null(p01) && !is.null(p10))) {
-      Delta <- 1 - p01 - p10
-      if (any(abs(Delta) < 0.001))
-        warning("cs_akn: 1 - p01 - p10 is near zero (< 0.001); clamping applied for numerical stability.", call. = FALSE)
-      Delta <- ifelse(abs(Delta) < 0.001, ifelse(Delta >= 0, 0.001, -0.001), Delta)
-      x_akn <- as.matrix((z_hat - p01) / Delta)
+  x_akn   <- NULL
+  if (needs_cs_akn && is.null(vd)) {
+    if (is.null(Pi)) {
+      # per-observation p01, p10 (K = 2): E[x_akn_i | Z_i] = Z_i row by row
+      .akn_check_rates(p01, p10, mc_control)
+      x_akn <- matrix((z_hat - p01) / (1 - p01 - p10), ncol = 1L)
     } else {
+      .akn_check_Q(Pi, K, mc_control)
       Q_pack <- .akn_build_Q(Pi, K)
       x_akn  <- .akn_unbiased_surrogate(z_hat, Q_pack$Q_inv, Q_pack$p0, K)
     }
   }
 
   # --- fit ---
-  results <- list()
+  results     <- list()
+  convergence <- list()
+  nuisance    <- list()
+  extra_vcov  <- list()
+  record_fit  <- function(name, fit) {
+    results[[name]]     <<- fit$coefficients
+    convergence[[name]] <<- fit[c("converged", "termcd", "iterations")]
+  }
   onestep_vcov   <- NULL
   onestep_loglik <- NULL
   onestep_npar   <- NULL
@@ -823,13 +1197,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       results$bcm <- .mcglm_fit_bcm_bin(psi, y, xi_hat, x, family, c1, c2,
                                          iterate = iterate, wt = wt)
     if ("cs"  %in% method)
-      results$cs  <- .mcglm_fit_cs_bin(psi, y, xi_hat, x, family, c1, c2,
-                                        wt = wt)
-    if ("cs_akn" %in% method)
-      results$cs_akn <- .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family, wt = wt)
-    if ("sub" %in% method)
-      results$sub <- .mcglm_fit_sub_bin(psi, y, xi_hat, z_hat, x, family,
-                                        p01, p10, pi_z, wt = wt)
+      record_fit("cs", .mcglm_fit_cs_bin(psi, y, xi_hat, x, family, c1, c2,
+                                         wt = wt))
+    if ("cs_akn" %in% method && is.null(vd))
+      record_fit("cs_akn", .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family,
+                                             wt = wt))
 
     if ("onestep" %in% method) {
       os <- .mcglm_fit_onestep_bin(y, z_hat, x, family, p01, p10, pi_z,
@@ -857,14 +1229,12 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                                            Pi, pi_z, iterate = iterate, wt = wt,
                                            jacobian = jacobian)
     if ("cs"  %in% method)
-      results$cs  <- .mcglm_fit_cs_multi(psi, y, xi_hat, z_hat, x, K, family,
-                                          Pi, pi_z, wt = wt,
-                                          jacobian = jacobian)
-    if ("cs_akn" %in% method)
-      results$cs_akn <- .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family, wt = wt)
-    if ("sub" %in% method)
-      results$sub <- .mcglm_fit_sub_multi(psi, y, xi_hat, z_hat, x, K, family,
-                                          Pi, pi_z, wt = wt)
+      record_fit("cs", .mcglm_fit_cs_multi(psi, y, xi_hat, z_hat, x, K,
+                                           family, Pi, pi_z, wt = wt,
+                                           jacobian = jacobian))
+    if ("cs_akn" %in% method && is.null(vd))
+      record_fit("cs_akn", .mcglm_fit_cs_akn(psi, y, x_akn, x, K, family,
+                                             wt = wt))
 
     if ("onestep" %in% method) {
       os <- .mcglm_fit_onestep_multi(y, z_hat, x, K, family, Pi, pi_z,
@@ -875,6 +1245,78 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       onestep_vcov    <- os$vcov
       onestep_loglik  <- os$loglik
       onestep_npar    <- os$npar
+    }
+  }
+
+  if ("sub" %in% method && !is_multinomial) {
+    if (is.null(vd)) {
+      sub_fit <- .mcglm_fit_sub(results$naive, y, xi_hat, x, K, family,
+                                known_Wi, wt = wt)
+    } else {
+      sub_fit <- .mcglm_fit_sub_validated(results$naive, y, xi_hat, z_hat,
+                                          x, K, family, est, wt = wt,
+                                          control = mc_control)
+      extra_vcov$sub <- sub_fit$vcov
+      nuisance$sub   <- sub_fit$nuisance
+    }
+    results$sub     <- sub_fit$coefficients
+    convergence$sub <- sub_fit[c("converged", "termcd", "iterations")]
+  }
+  if ("cs_akn" %in% method && !is.null(vd) && !is_multinomial) {
+    akn_fit <- .mcglm_fit_cs_akn_validated(results$naive, y, x, z_hat, K,
+                                           family, est, wt = wt,
+                                           control = mc_control)
+    results$cs_akn     <- akn_fit$coefficients
+    extra_vcov$cs_akn  <- akn_fit$vcov
+    convergence$cs_akn <- akn_fit[c("converged", "termcd", "iterations")]
+    nuisance$cs_akn    <- akn_fit$nuisance
+  }
+  # Plug-in methods: point estimates use the estimated probabilities;
+  # with variance = "delta" their covariance adds the estimation
+  # uncertainty through the stacked estimating functions.
+  if (!is.null(vd) && !is_multinomial && mc_control$variance == "delta") {
+    if ("cs" %in% method)
+      extra_vcov$cs <- .mcglm_cs_validated_vcov(
+        unname(results$cs), y, xi_hat, z_hat, x, K, family, est, wt = wt,
+        control = mc_control)
+    for (m in intersect(c("bca", "bcm"), method))
+      extra_vcov[[m]] <- .mcglm_bc_validated_vcov(
+        m, unname(results$naive), unname(results[[m]]), y, xi_hat, z_hat,
+        x, K, family, est, wt = wt, iterate = iterate)
+    if ("onestep" %in% method)
+      onestep_vcov <- .mcglm_onestep_validated_vcov(
+        unname(results$onestep), y, xi_hat, z_hat, x, K, family, est,
+        wt = wt, control = mc_control)
+  }
+
+  # EC and IL coincide when the probabilities are known; with a validation
+  # sample EC is two-stage and IL estimates (psi, Pi, pi) jointly.
+  ec_il <- intersect(c("ec", "il"), method)
+  if (length(ec_il) && !is_multinomial) {
+    fits <- list()
+    if (is.null(vd)) {
+      ec_fit <- .mcglm_fit_ec(results$naive, y, xi_hat, z_hat, x, K, family,
+                              NULL, wt = wt, Wi = known_Wi,
+                              label = toupper(paste(ec_il, collapse = "/")))
+      for (m in ec_il) fits[[m]] <- ec_fit
+    } else {
+      if ("ec" %in% ec_il)
+        fits$ec <- .mcglm_fit_ec_validated(results$naive, y, xi_hat, z_hat,
+                                           x, K, family, est, wt = wt,
+                                           control = mc_control)
+      if ("il" %in% ec_il)
+        fits$il <- .mcglm_fit_il_validated(results$naive, y, xi_hat, z_hat,
+                                           x, K, family, est, wt = wt,
+                                           control = mc_control)
+    }
+    for (m in ec_il) {
+      f <- fits[[m]]
+      results[[m]]     <- f$coefficients
+      extra_vcov[[m]]  <- f$vcov
+      convergence[[m]] <- f[c("converged", "termcd", "iterations")]
+      nu <- f$nuisance
+      if (is.null(nu) && !is.null(f$sigma)) nu <- list(sigma = f$sigma)
+      if (!is.null(nu)) nuisance[[m]] <- nu
     }
   }
 
@@ -923,7 +1365,9 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     for (nm in names(results)) {
       psi_nm <- unname(results[[nm]])
       V <- tryCatch(
-        if (nm == "naive") {
+        if (nm %in% names(extra_vcov)) {
+          extra_vcov[[nm]]
+        } else if (nm == "naive") {
           if (is_binary)
             .mcglm_vcov_naive(psi_nm, y, xi_hat, family, wt = wt)
           else
@@ -954,24 +1398,16 @@ mcglm <- function(formula, data = NULL, family = "poisson",
           if (is_binary)
             .mcglm_vcov_cs_bin(psi_nm, y, xi_hat, x, family, p01, p10, pi_z,
                                c1 = c1, c2 = c2,
-                               wt = wt, validation = validation)
+                               wt = wt)
           else
             .mcglm_vcov_cs_multi(psi_nm, y, xi_hat, z_hat, x, K, family,
                                  Pi, pi_z, wt = wt,
-                                 jacobian = jacobian, validation = validation)
+                                 jacobian = jacobian)
         } else if (nm == "cs_akn") {
-          .mcglm_vcov_cs_akn(psi_nm, y, x_akn, x, K, family, wt = wt,
-                             validation = validation, w = w,
-                             p01 = p01, p10 = p10, z_hat = z_hat)
+          .mcglm_vcov_cs_akn(psi_nm, y, x_akn, x, K, family, wt = wt)
         } else if (nm == "sub") {
-          if (is_binary)
-            .mcglm_vcov_sub_bin(psi_nm, y, xi_hat, z_hat, x, family,
-                                p01, p10, pi_z, wt = wt,
-                                validation = validation)
-          else
-            .mcglm_vcov_sub_multi(psi_nm, y, xi_hat, z_hat, x, K, family,
-                                  Pi, pi_z, wt = wt,
-                                  validation = validation)
+          .mcglm_vcov_sub(psi_nm, y, xi_hat, x, K, family, known_Wi,
+                          wt = wt)
         } else if (nm == "onestep") {
           onestep_vcov
         },
@@ -1012,9 +1448,16 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     z_hat        = z_hat,
     x            = x,
     is_multinomial = is_multinomial,
-    misclass     = list(c1 = c1, c2 = c2, p01 = p01, p10 = p10, pi_z = pi_z, Pi = Pi, eta = eta, w = w)
+    misclass     = list(c1 = c1, c2 = c2, p01 = p01, p10 = p10,
+                        pi_z = pi_z, Pi = Pi)
   )
   if (!is_multinomial) out$xi_hat <- xi_hat
+  if (length(convergence)) out$convergence <- convergence
+  if (length(nuisance)) out$nuisance <- nuisance
+  out$validation_design <- if (is.null(vd)) "known" else vd$type
+  if (!is.null(vd) && !is.null(covariate_tests))
+    out$covariate_tests <- covariate_tests$table
+  if (!is.null(est)) out$mc_estimate <- est
   if (!is.null(validation)) out$validation <- validation
   if (is_multinomial)  out$J     <- J
 
@@ -1034,6 +1477,12 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   if (!is.null(object$method) && length(object$method))
     return(object$method[length(object$method)])
   names(object$coefficients)[1]
+}
+
+.mcglm_n_label <- function(n, weights) {
+  if (is.null(weights)) return(format(n))
+  paste0(n, " rows (frequency weights sum to ",
+         format(sum(weights), big.mark = ""), ")")
 }
 
 .mcglm_family_string <- function(object) {
@@ -1057,7 +1506,7 @@ print.mcglm <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
   cat("\nCall:\n")
   if (!is.null(x$call)) print(x$call) else cat("mcglm(...)\n")
   cat("\nFamily: ", .mcglm_family_string(x),
-      "  |  n = ", x$n, ", K = ", x$K,
+      "  |  n = ", .mcglm_n_label(x$n, x$weights), ", K = ", x$K,
       ", p = ", x$p, "\n", sep = "")
   cat("Methods: ", paste(x$method, collapse = ", "), "\n\n", sep = "")
 
@@ -1068,14 +1517,15 @@ print.mcglm <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
                 quote = FALSE)
 
   if (!is.null(x$naive_fit)) {
-    rdf <- x$naive_fit$df.residual
-    cat("\nDegrees of Freedom:", x$naive_fit$df.null, "Total (i.e. Null); ",
-        rdf, "Residual\n")
+    shift <- nobs(x) - x$n   # frequency weights: rows of the expanded data
+    rdf <- x$naive_fit$df.residual + shift
+    cat("\nDegrees of Freedom:", x$naive_fit$df.null + shift,
+        "Total (i.e. Null); ", rdf, "Residual\n")
     cat("Null Deviance:    ",
         format(signif(x$naive_fit$null.deviance, digits)), "\n")
     cat("Residual Deviance:",
         format(signif(x$naive_fit$deviance, digits)),
-        " | AIC (naive):", format(signif(stats::AIC(x$naive_fit), digits)),
+        " | AIC (naive):", format(signif(AIC(x, method = "naive"), digits)),
         "\n")
   }
   if (!is.null(x$loglik_onestep)) {
@@ -1090,7 +1540,8 @@ print.mcglm <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
 #' @param object An \code{mcglm} object.
 #' @param method Optional character: which estimator to extract
 #'   (\code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"},
-#'   \code{"cs_akn"}, \code{"sub"}, \code{"onestep"}). If \code{NULL}, returns the coefficients of the
+#'   \code{"cs_akn"}, \code{"sub"}, \code{"ec"}, \code{"il"},
+#'   \code{"onestep"}). If \code{NULL}, returns the coefficients of the
 #'   default method (the last one fit), consistently with
 #'   \code{\link{vcov.mcglm}} and \code{\link{predict.mcglm}} -- and as
 #'   required by downstream tools such as \code{lmtest::coeftest} and
@@ -1144,15 +1595,21 @@ summary.mcglm <- function(object, ...) {
     call    = object$call,
     family  = fam_str,
     n       = object$n,
+    weights_sum = if (!is.null(object$weights)) sum(object$weights),
     p       = object$p,
     K       = object$K,
     method  = object$method,
     z_levels = object$z_levels,
     coefficients = list(),
     deviance     = if (!is.null(object$naive_fit)) object$naive_fit$deviance,
-    df.residual  = if (!is.null(object$naive_fit)) object$naive_fit$df.residual,
-    aic_naive    = if (!is.null(object$naive_fit)) stats::AIC(object$naive_fit),
-    loglik_onestep = object$loglik_onestep
+    df.residual  = if (!is.null(object$naive_fit))
+      object$naive_fit$df.residual + nobs(object) - object$n,
+    aic_naive    = if (!is.null(object$naive_fit))
+      AIC(object, method = "naive"),
+    loglik_onestep = object$loglik_onestep,
+    covariate_tests = object$covariate_tests,
+    validation_n = if (!is.null(object$mc_estimate))
+      object$mc_estimate$validation$n
   )
   for (nm in names(object$coefficients)) {
     est <- object$coefficients[[nm]]
@@ -1183,7 +1640,8 @@ print.summary.mcglm <- function(x,
   cat("\nCall:\n")
   if (!is.null(x$call)) print(x$call) else cat("mcglm(...)\n")
   cat("\nFamily: ", x$family,
-      "  |  n = ", x$n, ", K = ", x$K, ", p = ", x$p, "\n", sep = "")
+      "  |  n = ", .mcglm_n_label(x$n, x$weights_sum), ", K = ", x$K,
+      ", p = ", x$p, "\n", sep = "")
   cat("Methods: ", paste(x$method, collapse = ", "), "\n", sep = "")
   if (!is.null(x$z_levels))
     cat("z categories (Pi assumed in this order): ",
@@ -1213,6 +1671,8 @@ print.summary.mcglm <- function(x,
     cat("logLik (onestep): ", format(signif(x$loglik_onestep, digits)), "\n",
         sep = "")
   }
+  if (!is.null(x$covariate_tests))
+    .mcglm_print_covariate_tests(x$covariate_tests, x$validation_n, digits)
   if (length(x$coefficients) > 1L) {
     cat("\nBias correction (difference from naive):\n")
     naive <- x$coefficients[["naive"]][, "Estimate"]
@@ -1225,6 +1685,32 @@ print.summary.mcglm <- function(x,
                   quote = FALSE)
   }
   invisible(x)
+}
+
+
+#' Print the covariate checks of an mcglm fit
+#' @keywords internal
+.mcglm_print_covariate_tests <- function(tab, n_v, digits = 4L) {
+  cat("\nValidation checks (internal audit",
+      if (!is.null(n_v)) sprintf(", %d rows", n_v), "; * p < 0.01):\n",
+      sep = "")
+  label <- ifelse(tab$check == "prevalence", "Prevalence: Z ~ x",
+                  paste0("Misclassification: ",
+                         ifelse(tab$part == "all", "all classes",
+                                paste0(tab$part, ", z_hat ~ x"))))
+  out <- data.frame(
+    LR = ifelse(is.na(tab$statistic), "",
+                format(round(tab$statistic, 2), nsmall = 2)),
+    df = ifelse(is.na(tab$df), "", as.character(tab$df)),
+    `p-value` = ifelse(is.na(tab$p.value), "",
+                       paste0(format.pval(tab$p.value, digits = 2),
+                              ifelse(tab$p.value < 0.01, " *", ""))),
+    n = tab$n, note = tab$note, check.names = FALSE,
+    stringsAsFactors = FALSE)
+  if (all(out$note == "")) out$note <- NULL
+  rownames(out) <- label
+  print(out, right = FALSE)
+  invisible(NULL)
 }
 
 
@@ -1377,10 +1863,15 @@ residuals.mcglm <- function(object, method = NULL,
 
 
 #' Number of observations
+#'
+#' The number of rows or, with frequency weights, their sum (the size of
+#' the expanded data set). \code{BIC()} uses it.
 #' @param object An \code{mcglm} object.
 #' @param ... Unused.
 #' @export
-nobs.mcglm <- function(object, ...) object$n
+nobs.mcglm <- function(object, ...) {
+  if (is.null(object$weights)) object$n else sum(object$weights)
+}
 
 
 #' Family of an \code{mcglm} fit
@@ -1430,12 +1921,22 @@ logLik.mcglm <- function(object, method = NULL, ...) {
       length(coef(object, method = "onestep"))
     }
     attr(val, "df")   <- df
-    attr(val, "nobs") <- object$n
+    attr(val, "nobs") <- nobs(object)
     class(val) <- "logLik"
     return(val)
   }
   if (method == "naive" && !is.null(object$naive_fit)) {
-    return(stats::logLik(object$naive_fit))
+    ll <- stats::logLik(object$naive_fit)
+    val <- as.numeric(ll)
+    # glm() reads gaussian weights as precisions; with frequency weights the
+    # log-likelihood is that of the expanded data
+    if (!is.null(object$weights) &&
+        identical(object$naive_fit$family$family, "gaussian")) {
+      N <- sum(object$weights)
+      val <- -N / 2 * (log(2 * pi * object$naive_fit$deviance / N) + 1)
+    }
+    return(structure(val, df = attr(ll, "df"), nobs = nobs(object),
+                     class = "logLik"))
   }
   stop("logLik not defined for method '", method, "'. ",
        "Available: ", paste(intersect(c("naive", "onestep"), object$method),
@@ -1447,18 +1948,24 @@ logLik.mcglm <- function(object, method = NULL, ...) {
 #' @param object An \code{mcglm} object.
 #' @param ... Additional arguments (ignored).
 #' @param k Penalty per parameter (default 2).
+#' @param method \code{"naive"} or \code{"onestep"}; defaults to
+#'   \code{"onestep"} when it was fitted (see \code{\link{logLik.mcglm}}).
 #' @export
-AIC.mcglm <- function(object, ..., k = 2) {
-  ll <- logLik(object)
+AIC.mcglm <- function(object, ..., k = 2, method = NULL) {
+  ll <- logLik(object, method = method)
   -2 * as.numeric(ll) + k * attr(ll, "df")
 }
 
 
 #' BIC of an \code{mcglm} fit
+#'
+#' Uses \code{nobs()}, the sum of the frequency weights when there are any.
 #' @param object An \code{mcglm} object.
 #' @param ... Additional arguments (ignored).
+#' @param method \code{"naive"} or \code{"onestep"}; defaults to
+#'   \code{"onestep"} when it was fitted (see \code{\link{logLik.mcglm}}).
 #' @export
-BIC.mcglm <- function(object, ...) {
-  ll <- logLik(object)
+BIC.mcglm <- function(object, ..., method = NULL) {
+  ll <- logLik(object, method = method)
   -2 * as.numeric(ll) + log(attr(ll, "nobs")) * attr(ll, "df")
 }
