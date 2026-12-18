@@ -78,6 +78,18 @@
   standard deviation of 0.065). On data without these problems `c = 1`
   left coverage at 95-96% and the bias below 0.011. The default `c = 0`
   keeps maximum likelihood.
+* **Bounded refit with covariates.** `control_mc(on_no_root = "bound")`
+  now also refits `"sub"`, `"cs"` and `"cs_akn"` in models with covariates
+  besides the `mc()` term. The classes whose implied mean the range test
+  places beyond the range of the outcome are held at the bound on every
+  row (their coefficient sits where the mean is 1e-12 on every row, with
+  no standard error), and the other coefficients solve the method's
+  estimating equations by iterated GMM with the method's own optimal
+  weight; with an audit the standard errors include the estimation of the
+  probabilities. In a K = 3 binary example with one covariate the three
+  methods came within half a standard error of `"ec"`'s boundary
+  solution. A reference class at the bound still gives `NA` (relevel the
+  `mc()` variable).
 * **Bounded refit when `"sub"`, `"cs"` or `"cs_akn"` find no root.** With
   `control_mc(on_no_root = "bound")` and the `mc()` term as the only
   covariate, the method's own estimating equations (linear in the class

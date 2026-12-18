@@ -1362,8 +1362,12 @@ mcglm <- function(formula, data = NULL, family = "poisson",
             .mcglm_cs_rows(y, xi_hat, x, K, .normalize_family(family))
         rows <- if (length(formals(rf)) == 2L)
           local({ f <- rf; function(psi) f(psi, par0) }) else rf
-        bf <- .mcglm_bound_fit(rows, x, K, family, y, wt,
-                               solver = mc_control$bound_solver)
+        with_cov <- ncol(x) != 1L || any(x[, 1L] != 1)
+        bf <- if (with_cov)
+          .mcglm_bound_fit_cov(rows, x, K, family, y, wt, rt,
+                               start = unname(results$naive)) else
+          .mcglm_bound_fit(rows, x, K, family, y, wt,
+                           solver = mc_control$bound_solver)
         if (!bf$ok) {
           not_bounded[[m]] <- bf$reason
           next
@@ -1383,6 +1387,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                                      lv[at]),
                                    solver = bf$solver))
         bounded[[m]] <- bf
+        if (with_cov) next     # no inversion intervals with covariates
         # unconstrained class means for confint(type = "inversion")
         V_free <- if (is.null(rows_par)) bf$vcov_free else
           tryCatch(.mcglm_bound_vcov_free(bf, rows_par, est, y, x, z_hat, K,

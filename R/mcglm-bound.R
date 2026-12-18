@@ -253,6 +253,102 @@
        to_psi = psi_at, L = L, vcov_mu = vcov_mu, jac = jac)
 }
 
+#' Classes held at a bound in a model with covariates
+#'
+#' With covariates besides the \code{mc()} term, a class at a bound has its
+#' mean there for every row: its coefficient \eqn{\gamma_\ell} is minus
+#' (lower bound) or plus (upper bound) infinity. The classes held are those
+#' whose implied class mean the range test places beyond the range of the
+#' outcome. The remaining coefficients \eqn{\theta} (the other
+#' \eqn{\gamma}'s and \eqn{\alpha}) solve the method's \eqn{p} estimating
+#' equations by iterated GMM: \eqn{\min_\theta \bar g(\theta)^\top
+#' \Omega^{-1} \bar g(\theta)} with \eqn{\Omega = \sum_i w_i g_i g_i^\top},
+#' by Gauss-Newton with \eqn{\Omega} updated at every step. Without
+#' covariates this is the bounded fit of \code{.mcglm_bound_fit()}, whose
+#' rows are linear in the class means.
+#'
+#' @inheritParams .mcglm_bound_fit
+#' @param rt Range test (\code{.mcglm_range_test()}).
+#' @param start Starting coefficients (the naive fit).
+#' @return As \code{.mcglm_bound_fit()}, with \code{mu} the free
+#'   coefficients (all of them \code{free}), \code{to_psi}, \code{L} and
+#'   \code{jac} on that scale, and \code{at} and \code{range} per class.
+#' @keywords internal
+.mcglm_bound_fit_cov <- function(rows, x, K, family, y, wt = NULL, rt,
+                                 start) {
+  fail <- function(reason) list(ok = FALSE, reason = reason)
+  fam <- .normalize_family(family)
+  rg <- .mc_mean_range(fam)
+  if (all(is.infinite(rg)))
+    return(fail("the mean of this family has no bound"))
+  if (is.null(rt) || anyNA(rt$mean))
+    return(fail("the range test could not be computed"))
+  at <- ifelse(rt$mean < rg[1L], "lower",
+               ifelse(rt$mean > rg[2L], "upper", NA_character_))
+  if (!any(!is.na(at)))
+    return(fail(paste("the range test places no class mean beyond the",
+                      "range of y")))
+  if (!is.na(at[1L]))
+    return(fail(paste("the reference class (the first level of the mc()",
+                      "variable) is at a bound; relevel it")))
+  bnd <- which(!is.na(at[-1L]))        # gamma indices of the held classes
+  p <- length(start)
+  i_free <- setdiff(seq_len(p), bnd)
+  w <- if (is.null(wt)) rep(1, nrow(x)) else wt
+  ia <- (K - 1L) + seq_len(ncol(x))     # alpha
+  # a held class sits 1e-12 inside its bound on every row
+  to_psi <- function(th) {
+    psi <- numeric(p)
+    psi[i_free] <- th
+    ax <- drop(x %*% psi[ia])
+    for (l in bnd)
+      psi[l] <- if (at[l + 1L] == "lower")
+        fam$linkfun(rg[1L] + 1e-12) - max(ax) else
+        fam$linkfun(rg[2L] - 1e-12) - min(ax)
+    psi
+  }
+  gbar <- function(th) colSums(w * rows(to_psi(th)))
+  th <- unname(start[i_free])
+  conv <- FALSE
+  for (it in seq_len(200L)) {
+    R <- rows(to_psi(th))
+    g <- colSums(w * R)
+    Om <- tryCatch(solve(crossprod(R * w, R)), error = function(e) NULL)
+    if (is.null(Om) || !all(is.finite(g)))
+      return(fail("the estimating functions have a singular covariance"))
+    G <- .mc_num_jacobian(gbar, th)
+    H <- crossprod(G, Om %*% G)
+    step <- tryCatch(-solve(H, crossprod(G, Om %*% g)),
+                     error = function(e) NULL)
+    if (is.null(step)) return(fail("the GMM step is singular"))
+    Q <- function(t) { gg <- gbar(t); sum(gg * (Om %*% gg)) }
+    q0 <- sum(g * (Om %*% g))
+    a <- 1
+    while (a > 1e-8 && !(is.finite(q1 <- Q(th + a * drop(step))) &&
+                         q1 <= q0)) a <- a / 2
+    th <- th + a * drop(step)
+    if (max(abs(a * step)) < 1e-9 * (1 + max(abs(th)))) {
+      conv <- TRUE
+      break
+    }
+  }
+  R <- rows(to_psi(th))
+  Om <- solve(crossprod(R * w, R))
+  G <- .mc_num_jacobian(gbar, th)
+  L <- crossprod(G, Om)
+  LG_inv <- tryCatch(solve(L %*% G), error = function(e) NULL)
+  if (is.null(LG_inv)) return(fail("the GMM step is singular"))
+  vcov_mu <- LG_inv %*% (L %*% crossprod(R * w, R) %*% t(L)) %*% t(LG_inv)
+  jac <- function(V_F) {
+    V <- matrix(NA_real_, p, p)
+    if (!is.null(V_F)) V[i_free, i_free] <- V_F
+    V
+  }
+  list(ok = TRUE, mu = th, free = rep(TRUE, length(th)),
+       coefficients = to_psi(th), at = at, range = rg, kkt = conv,
+       solver = "gmm", to_psi = to_psi, L = L, vcov_mu = vcov_mu, jac = jac)
+}
+
 #' Covariance of a bounded fit with estimated probabilities
 #'
 #' Stacks the estimating equations of the free class means,

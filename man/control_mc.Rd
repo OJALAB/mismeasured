@@ -107,16 +107,20 @@ by \eqn{\Pi} lies outside the range of the outcome):
 \code{NA} and warns with a range test of the implied class means (see
 \code{\link{diagnose_mc}}); \code{"bound"} refits with the class means
 held inside the range of the outcome and warns; \code{"error"} stops.
-\code{"bound"} is available for models whose only covariate is the
-\code{mc()} term (one mean per class): the method's estimating
-equations, which are linear in the class means there, are solved by
-weighted least squares with the means bounded, as in the BCH method
-with constraints. Classes held at a bound get the mean
-\eqn{10^{-12}} (or \eqn{1 - 10^{-12}}) and \code{NA} standard errors
-for the coefficients that involve them; the other standard errors
-condition on which classes are at a bound. The status is in
-\code{fit$convergence}. Otherwise \code{"bound"} acts as
-\code{"warn"}.}
+When the \code{mc()} term is the only covariate (one mean per class)
+the method's estimating equations, which are linear in the class means
+there, are solved by weighted least squares with the means bounded, as
+in the BCH method with constraints. With other covariates, the classes
+whose implied mean the range test places beyond the range are held at
+the bound on every row, and the other coefficients solve the method's
+equations by iterated GMM with the method's own optimal weight.
+Classes held at a bound get the mean \eqn{10^{-12}} (or
+\eqn{1 - 10^{-12}}) and \code{NA} standard errors for the coefficients
+that involve them; the other standard errors condition on which
+classes are at a bound. The status is in \code{fit$convergence}.
+\code{"bound"} acts as \code{"warn"} for an outcome without a bound,
+when the reference class (first level) is at the bound, or when the
+refit fails.}
 
 \item{bound_solver}{Solver of the bounded least-squares problem of
 \code{on_no_root = "bound"}, used to find the classes at a bound:

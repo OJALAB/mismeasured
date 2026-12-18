@@ -155,14 +155,65 @@ test_that("on_no_root = 'bound' with an external audit and with covariates", {
   expect_true(all(f$se$sub[2:3] > fc$se$sub[2:3]))
   expect_equal(coef(fc, method = "sub"), coef(f, method = "sub"))
 
-  g$d$x1 <- seq(-1, 1, length.out = nrow(g$d))
+  # with a covariate and the audit: the stacked SEs exceed the conditional
+  set.seed(2)
+  g$d$x1 <- rnorm(nrow(g$d))
+  fx <- suppressWarnings(mcglm(
+    y ~ mc(z) + x1, data = g$d, family = binomial(), method = "sub",
+    validation = val,
+    mc_control = control_mc(on_ill = "none", on_no_root = "bound")))
+  fxc <- suppressWarnings(mcglm(
+    y ~ mc(z) + x1, data = g$d, family = binomial(), method = "sub",
+    validation = val,
+    mc_control = control_mc(on_ill = "none", on_no_root = "bound",
+                            variance = "conditional")))
+  expect_identical(fx$convergence$sub$status, "boundary")
+  expect_equal(coef(fxc, method = "sub"), coef(fx, method = "sub"))
+  expect_true(is.na(fx$se$sub[1L]))
+  expect_true(all(fx$se$sub[2:3] > fxc$se$sub[2:3]))
+})
+
+test_that("on_no_root = 'bound' with covariates holds the class on every row", {
+  g <- .nr_data(c(0.3, 0.01, 0.6), shift = -0.02)
+  set.seed(2)
+  g$d$x1 <- rnorm(nrow(g$d))
   Pi <- g$Pi
+  ctl <- control_mc(on_ill = "none", on_no_root = "bound")
   expect_warning(
     f <- mcglm(y ~ mc(z, Pi) + x1, data = g$d, family = binomial(),
-               method = "sub",
-               mc_control = control_mc(on_ill = "none", on_no_root = "bound")),
-    "set to NA \\(on_no_root = \"bound\" was not applied: it needs a model whose only covariate is the mc\\(\\) term\\)")
-  expect_true(all(is.na(coef(f, method = "sub"))))
+               method = c("sub", "cs", "cs_akn", "ec"), mc_control = ctl),
+    "were refitted with the class means held in \\[0, 1\\] \\('1' at 0\\)")
+  b_ec <- coef(f, method = "ec")
+  for (m in c("sub", "cs", "cs_akn")) {
+    cv <- f$convergence[[m]]
+    expect_true(cv$converged, label = m)
+    expect_identical(cv$status, "boundary")
+    expect_identical(cv$solver, "gmm")
+    b <- coef(f, method = m)
+    # class 1 at 0 on every row
+    expect_lt(max(plogis(b[1] + b[3] + b[4] * g$d$x1)), 1e-11)
+    se <- f$se[[m]]
+    expect_true(is.na(se[1L]))
+    expect_true(all(is.finite(se[-1L])))
+    # close to ec's boundary solution
+    expect_true(all(abs(b[-1] - b_ec[-1]) < 0.5 * se[-1]), label = m)
+  }
+  # Poisson: the lower bound 0 under the log link
+  expect_warning(
+    fp <- mcglm(y ~ mc(z, Pi) + x1, data = g$d, family = poisson(),
+                method = "sub", mc_control = ctl),
+    "held in \\[0, Inf\\) \\('1' at 0\\)")
+  bp <- coef(fp, method = "sub")
+  expect_lt(max(exp(bp[1] + bp[3] + bp[4] * g$d$x1)), 1e-11)
+  # the reference class at the bound: NA with the reason
+  lv <- c("1", "0", "2")
+  g$d$z <- factor(g$d$z, levels = lv)
+  Pi <- g$Pi[c(2, 1, 3), c(2, 1, 3)]
+  expect_warning(
+    fr <- mcglm(y ~ mc(z, Pi) + x1, data = g$d, family = binomial(),
+                method = "sub", mc_control = ctl),
+    "the reference class .* is at a bound; relevel it")
+  expect_true(all(is.na(coef(fr, method = "sub"))))
 })
 
 test_that("the range test adds the audit's uncertainty with a prevalence model", {
