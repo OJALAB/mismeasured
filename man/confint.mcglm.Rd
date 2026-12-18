@@ -2,9 +2,16 @@
 % Please edit documentation in R/mcglm.R
 \name{confint.mcglm}
 \alias{confint.mcglm}
-\title{Wald confidence intervals for an \code{mcglm} fit}
+\title{Confidence intervals for an \code{mcglm} fit}
 \usage{
-\method{confint}{mcglm}(object, parm, level = 0.95, method = NULL, ...)
+\method{confint}{mcglm}(
+  object,
+  parm,
+  level = 0.95,
+  method = NULL,
+  type = c("auto", "wald", "inversion", "percentile"),
+  ...
+)
 }
 \arguments{
 \item{object}{An \code{mcglm} object.}
@@ -16,8 +23,41 @@
 \item{method}{Optional estimation method (defaults to the last one fit,
 e.g. \code{"onestep"} if present).}
 
+\item{type}{\code{"auto"}, \code{"wald"}, \code{"inversion"} or
+\code{"percentile"} (see Details).}
+
 \item{...}{Unused.}
 }
+\value{
+Matrix with the lower and upper limits. Other than Wald
+  intervals carry the attribute \code{type} and, for
+  \code{"inversion"}, \code{class_means} (intervals of the class
+  means).
+}
 \description{
-Wald confidence intervals for an \code{mcglm} fit
+Confidence intervals for an \code{mcglm} fit
+}
+\details{
+\code{type = "wald"} gives \eqn{\hat\theta \pm z\,SE}.
+  \code{type = "inversion"} inverts the Wald test of the unconstrained
+  class means \eqn{\tilde\mu} (the root of the linear system that
+  \code{sub}, \code{cs} and \code{cs_akn} solve when the \code{mc()}
+  term is the only covariate) and keeps the class means in the range of
+  the outcome: the interval of a coefficient is the set of its values
+  over the class means that this test does not reject. Its coverage
+  stays at the nominal level when a class mean is at or near a bound,
+  where Wald intervals on the link scale undercover; a coefficient of a
+  class whose mean can be 0 gets an infinite end. It also covers
+  methods refitted with \code{control_mc(on_no_root = "bound")}, whose
+  coefficients at a bound have no standard error. An interval is
+  \code{NA} when no class means in the range are compatible with the
+  data (\eqn{\Pi} does not fit the study; see \code{\link{diagnose_mc}}).
+  \code{type = "percentile"} takes quantiles of the bootstrap replicates
+  (\code{control_mc(variance = "bootstrap")}); replicates refitted at a
+  bound are kept with \code{on_no_root = "bound"}. \code{type = "auto"}
+  uses \code{"inversion"} whenever it is available (\code{sub},
+  \code{cs} or \code{cs_akn}, the \code{mc()} term as the only
+  covariate, a family whose mean has a bound) and \code{"wald"}
+  otherwise. Far from a bound the two agree closely; choosing between
+  them by the distance of the estimate from the bound would undercover.
 }

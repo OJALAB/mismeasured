@@ -21,6 +21,13 @@
   explains the failure with a range test of the class means implied by
   `Pi` (see `diagnose_mc()`); `control_mc(on_no_root = "error")` stops
   instead.
+* **`confint()` for `"sub"`, `"cs"` and `"cs_akn"` with the `mc()` term as
+  the only covariate inverts a test of the class means** instead of giving
+  Wald intervals on the link scale (`type = "auto"`; `type = "wald"` keeps
+  the old ones). Far from a bound the two agree to about 0.01; near a bound
+  the Wald intervals undercover. In a K = 3 simulation with an external
+  audit, the coverage of the coefficient of a class with mean 0.005, 0.01
+  or 0.02 was 59%, 70% and 86% for Wald and 94-95% for the new intervals.
 * **Prevalence parameters of factor formulas are class shares.** With a
   `prevalence_formula` made of factors (e.g. `~ region`), or with
   `misclass_formula` and no prevalence formula, `estimate_mc()` reports
@@ -46,6 +53,39 @@
   K = 3 example where the moment solution puts class 1 at -0.012, the
   three methods return class means within 0.0012 of `"ec"`'s boundary
   solution (0.298, 0, 0.597).
+* **Intervals at a bound: `confint(type = "inversion")`.** In a model whose
+  only covariate is the `mc()` term, the intervals of `"sub"`, `"cs"` and
+  `"cs_akn"` invert the Wald test of the unconstrained class means (the
+  solution of their linear system) and keep the class means in the range of
+  the outcome; a coefficient of a class whose mean can be 0 gets an
+  infinite lower limit. They also cover methods refitted with
+  `on_no_root = "bound"`, whose coefficients at a bound have no standard
+  error, and are `NA` with a warning when no class means in the range fit
+  the data. The attribute `class_means` holds the intervals of the class
+  means. Inverting the test keeps 94-96% coverage for class means from 0 to
+  0.1, where the numerical delta method of the projection and subsampling
+  fell to 52-87% near the bound.
+* **Percentile intervals: `confint(type = "percentile")`** from the
+  replicates of `control_mc(variance = "bootstrap")`. The warning for an
+  ill-conditioned `Pi` now points to them.
+* **`il` with `Pi` from the audit alone: `control_mc(il_feedback = 0)`.**
+  The misclassification probabilities (or model) come from the audit and
+  the regression and prevalence from the main study given them, the
+  two-step estimator of latent-class analysis, so a misspecified outcome
+  model cannot distort `Pi`; the standard errors cover both steps. The fit
+  carries a score test of whether the main study agrees with the audit's
+  `Pi` (`fit$transport_test`, overall and by true class, also in
+  `summary()`). In simulations it held its size (4.5% at 5% with a
+  Gaussian outcome, 1.5% with a binary one) and rejected a drop in one
+  class's accuracy from 0.85 to 0.75 in 78% (Gaussian) and 22% (binary) of
+  samples; a bootstrap comparison of `"ec"` and `"il"` rejected 0-13%,
+  because the two differ only at second order when both use the outcome to
+  classify.
+* **Faster `il`.** The Jacobian of the induced-likelihood score is
+  analytic (Louis' identity over the outcome, `Pi` and prevalence
+  parameters, matching the numerical one to 1e-9), and the EM hands over
+  to Newton steps at a looser tolerance: 10.7 s to 2.0 s for K = 5,
+  n = 20 000 with a prevalence formula, with estimates unchanged to 3e-9.
 * **Dirichlet prior for cell prevalences.**
   `control_mc(prevalence_prior = c)` adds `c` pseudo-units, spread by the
   pooled prevalence, to every cell of a factor `prevalence_formula` (the

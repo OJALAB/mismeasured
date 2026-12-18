@@ -89,8 +89,10 @@ diagnose_mc <- function(object,
     problems <- c(problems, sprintf("smallest singular value of Pi %.3g < %g",
                                     smin, sigma_min))
   if (kap > kappa_max)
-    problems <- c(problems, sprintf("condition number of Pi %.3g > %g",
-                                    kap, kappa_max))
+    problems <- c(problems, sprintf(paste0(
+      "condition number of Pi %.3g > %g (Wald intervals are unreliable; ",
+      "use control_mc(variance = \"bootstrap\") with confint(type = ",
+      "\"percentile\"))"), kap, kappa_max))
   if (any(n_class < min_class_n))
     problems <- c(problems, sprintf(
       "true categor%s %s with fewer than %d validation units",

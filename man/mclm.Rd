@@ -210,7 +210,11 @@ depends on the method:
     \eqn{\log \Pi_{\hat z z}} and, with
     \code{prevalence = "validation"}, \eqn{\log \pi_z} (design
     weights, normalised to sum to \eqn{n_V}, give a
-    pseudo-likelihood). The estimates are in \code{$nuisance$il}.}
+    pseudo-likelihood). The estimates are in \code{$nuisance$il}.
+    With \code{control_mc(il_feedback = 0)} the main study does not
+    inform \eqn{\Pi} (it comes from the audit alone), and
+    \code{fit$transport_test} tests whether the main study agrees
+    with it.}
   \item{misclassification and prevalence models}{with
     \code{misclass_formula} or \code{prevalence_formula}, the methods
     use the per-row probabilities of the fitted models (see

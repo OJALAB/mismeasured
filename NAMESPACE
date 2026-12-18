@@ -51,6 +51,7 @@ S3method(summary, mc_estimate)
 S3method(print, summary.mc_estimate)
 S3method(vcov, mc_estimate)
 S3method(print, mc_diagnostics)
+S3method(print, mc_transport)
 S3method(print, mc_merge)
 
 S3method(print, mcglm)

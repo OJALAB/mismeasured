@@ -345,7 +345,11 @@
 #'       \eqn{\log \Pi_{\hat z z}} and, with
 #'       \code{prevalence = "validation"}, \eqn{\log \pi_z} (design
 #'       weights, normalised to sum to \eqn{n_V}, give a
-#'       pseudo-likelihood). The estimates are in \code{$nuisance$il}.}
+#'       pseudo-likelihood). The estimates are in \code{$nuisance$il}.
+#'       With \code{control_mc(il_feedback = 0)} the main study does not
+#'       inform \eqn{\Pi} (it comes from the audit alone), and
+#'       \code{fit$transport_test} tests whether the main study agrees
+#'       with it.}
 #'     \item{misclassification and prevalence models}{with
 #'       \code{misclass_formula} or \code{prevalence_formula}, the methods
 #'       use the per-row probabilities of the fitted models (see
@@ -1324,6 +1328,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   no_root <- no_root[!vapply(convergence[no_root],
                              function(cv) isTRUE(cv$converged), NA)]
   bounded <- list()
+  bound_info <- list()
   if (length(no_root)) {
     rt <- tryCatch(
       .mcglm_range_test(y, z_hat, K, family, wt, est, Pi, pi_z, p01, p10,
@@ -1375,6 +1380,15 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                                      lv[at]),
                                    solver = bf$solver))
         bounded[[m]] <- bf
+        # unconstrained class means for confint(type = "inversion")
+        V_free <- if (is.null(rows_par)) bf$vcov_free else
+          tryCatch(.mcglm_bound_vcov_free(bf, rows_par, est, y, x, z_hat, K,
+                                          family, wt = wt,
+                                          control = mc_control),
+                   error = function(e) matrix(NA_real_, K, K))
+        bound_info[[m]] <- list(mu = bf$mu, mu_free = bf$mu_free,
+                                vcov_free = V_free, at = bf$at,
+                                range = bf$range)
       }
       rng <- .mc_mean_range(family)
       rng <- paste0("[", rng[1L], ", ", rng[2L],
@@ -1428,6 +1442,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   # EC and IL coincide when the probabilities are known; with a validation
   # sample EC is two-stage and IL estimates (psi, Pi, pi) jointly.
   ec_il <- intersect(c("ec", "il"), method)
+  transport_test <- NULL
   if (length(ec_il) && !is_multinomial) {
     fits <- list()
     if (is.null(vd)) {
@@ -1440,10 +1455,12 @@ mcglm <- function(formula, data = NULL, family = "poisson",
         fits$ec <- .mcglm_fit_ec_validated(results$naive, y, xi_hat, z_hat,
                                            x, K, family, est, wt = wt,
                                            control = mc_control)
-      if ("il" %in% ec_il)
+      if ("il" %in% ec_il) {
         fits$il <- .mcglm_fit_il_validated(results$naive, y, xi_hat, z_hat,
                                            x, K, family, est, wt = wt,
                                            control = mc_control)
+        transport_test <- fits$il$transport_test
+      }
     }
     for (m in ec_il) {
       f <- fits[[m]]
@@ -1592,6 +1609,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   if (!is_multinomial) out$xi_hat <- xi_hat
   if (length(convergence)) out$convergence <- convergence
   if (length(nuisance)) out$nuisance <- nuisance
+  if (length(bound_info)) out$bound <- bound_info
+  if (!is.null(transport_test)) out$transport_test <- transport_test
   out$validation_design <- if (is.null(vd)) "known" else vd$type
   if (!is.null(vd) && !is.null(covariate_tests))
     out$covariate_tests <- covariate_tests$table
@@ -1747,6 +1766,7 @@ summary.mcglm <- function(object, ...) {
     loglik_onestep = object$loglik_onestep,
     covariate_tests = object$covariate_tests,
     convergence = object$convergence,
+    transport_test = object$transport_test,
     validation_n = if (!is.null(object$mc_estimate))
       object$mc_estimate$validation$n
   )
@@ -1804,7 +1824,17 @@ print.summary.mcglm <- function(x,
           "(on_no_root = \"bound\"): ",
           paste0("'", names(at), "' at ", at, collapse = ", "),
           "; standard errors condition on ",
-          if (length(at) > 1L) "them" else "it", ".\n", sep = "")
+          if (length(at) > 1L) "them" else "it",
+          " (confint() inverts a test of the unconstrained class means ",
+          "instead).\n", sep = "")
+  }
+
+  if (!is.null(x$transport_test)) {
+    tt <- x$transport_test
+    cat(sprintf(paste0("\nil with Pi from the audit (il_feedback = 0): score ",
+                       "test of Pi in the main study %.4g on %d df, p = %s\n"),
+                tt$statistic, as.integer(tt$df),
+                format.pval(tt$p_value, digits = 3L)))
   }
 
   if (!is.null(x$deviance)) {
@@ -1873,31 +1903,102 @@ se.mcglm <- function(object, method = NULL) {
 }
 
 
-#' Wald confidence intervals for an \code{mcglm} fit
+#' Confidence intervals for an \code{mcglm} fit
 #'
+#' @details \code{type = "wald"} gives \eqn{\hat\theta \pm z\,SE}.
+#'   \code{type = "inversion"} inverts the Wald test of the unconstrained
+#'   class means \eqn{\tilde\mu} (the root of the linear system that
+#'   \code{sub}, \code{cs} and \code{cs_akn} solve when the \code{mc()}
+#'   term is the only covariate) and keeps the class means in the range of
+#'   the outcome: the interval of a coefficient is the set of its values
+#'   over the class means that this test does not reject. Its coverage
+#'   stays at the nominal level when a class mean is at or near a bound,
+#'   where Wald intervals on the link scale undercover; a coefficient of a
+#'   class whose mean can be 0 gets an infinite end. It also covers
+#'   methods refitted with \code{control_mc(on_no_root = "bound")}, whose
+#'   coefficients at a bound have no standard error. An interval is
+#'   \code{NA} when no class means in the range are compatible with the
+#'   data (\eqn{\Pi} does not fit the study; see \code{\link{diagnose_mc}}).
+#'   \code{type = "percentile"} takes quantiles of the bootstrap replicates
+#'   (\code{control_mc(variance = "bootstrap")}); replicates refitted at a
+#'   bound are kept with \code{on_no_root = "bound"}. \code{type = "auto"}
+#'   uses \code{"inversion"} whenever it is available (\code{sub},
+#'   \code{cs} or \code{cs_akn}, the \code{mc()} term as the only
+#'   covariate, a family whose mean has a bound) and \code{"wald"}
+#'   otherwise. Far from a bound the two agree closely; choosing between
+#'   them by the distance of the estimate from the bound would undercover.
 #' @param object An \code{mcglm} object.
 #' @param parm Optional names or indices of parameters to return.
 #' @param level Coverage level.
 #' @param method Optional estimation method (defaults to the last one fit,
 #'   e.g. \code{"onestep"} if present).
+#' @param type \code{"auto"}, \code{"wald"}, \code{"inversion"} or
+#'   \code{"percentile"} (see Details).
 #' @param ... Unused.
+#' @return Matrix with the lower and upper limits. Other than Wald
+#'   intervals carry the attribute \code{type} and, for
+#'   \code{"inversion"}, \code{class_means} (intervals of the class
+#'   means).
 #' @export
-confint.mcglm <- function(object, parm, level = 0.95, method = NULL, ...) {
+confint.mcglm <- function(object, parm, level = 0.95, method = NULL,
+                          type = c("auto", "wald", "inversion",
+                                   "percentile"), ...) {
+  type <- match.arg(type)
   if (is.null(method)) method <- .mcglm_default_method(object)
   est <- coef(object, method = method)
-  V   <- vcov(object, method = method)
-  if (is.null(V))
-    stop("No variance available for method '", method, "'.")
-  se   <- sqrt(pmax(diag(V), 0))
   alpha <- (1 - level) / 2
-  q    <- stats::qnorm(1 - alpha)
-  ci   <- cbind(est - q * se, est + q * se)
   pct  <- paste0(format(c(alpha, 1 - alpha) * 100,
                         trim = TRUE, scientific = FALSE,
                         digits = 3), " %")
+  inv <- if (type %in% c("auto", "inversion"))
+    .mcglm_inversion_input(object, method)
+  if (type == "inversion" && !inv$ok)
+    stop("confint(type = \"inversion\") is not available for this fit: ",
+         inv$reason, ".", call. = FALSE)
+  # one rule for every data set: choosing by the distance of the estimate
+  # from the bound would undercover near it
+  if (type == "auto") type <- if (inv$ok) "inversion" else "wald"
+  cm <- NULL
+  if (type == "inversion") {
+    r <- .mc_inversion_ci(inv$mu, inv$V, object$family, level)
+    ci <- r$coef
+    cm <- r$means
+    lv <- .mcglm_model_levels(object$z_levels, object$K)
+    dimnames(cm) <- list(lv, pct)
+    empty <- is.na(cm[, 1L])
+    if (any(empty))
+      warning("No mean of class", if (sum(empty) > 1L) "es " else " ",
+              paste0("'", lv[empty], "'", collapse = ", "),
+              " in the range of the outcome is compatible with the data ",
+              "at level ", level, ", so the intervals that involve ",
+              if (sum(empty) > 1L) "them" else "it", " are NA: the ",
+              "misclassification model does not fit this study (see ",
+              "diagnose_mc()).", call. = FALSE)
+  } else if (type == "percentile") {
+    R <- object$replicates$coefficients[[method]]
+    if (is.null(R))
+      stop("confint(type = \"percentile\") needs bootstrap replicates ",
+           "of method '", method, "' (control_mc(variance = ",
+           "\"bootstrap\")).", call. = FALSE)
+    ok <- stats::complete.cases(R)
+    if (sum(ok) < 2L)
+      stop("Fewer than 2 bootstrap replicates of method '", method,
+           "' have estimates.", call. = FALSE)
+    ci <- t(apply(R[ok, , drop = FALSE], 2L, stats::quantile,
+                  probs = c(alpha, 1 - alpha), names = FALSE))
+  } else {
+    V <- vcov(object, method = method)
+    if (is.null(V))
+      stop("No variance available for method '", method, "'.")
+    se <- sqrt(pmax(diag(V), 0))
+    q  <- stats::qnorm(1 - alpha)
+    ci <- cbind(est - q * se, est + q * se)
+  }
   colnames(ci) <- pct
   rownames(ci) <- names(est)
   if (!missing(parm)) ci <- ci[parm, , drop = FALSE]
+  if (type != "wald") attr(ci, "type") <- type
+  if (!is.null(cm)) attr(ci, "class_means") <- cm
   ci
 }
 

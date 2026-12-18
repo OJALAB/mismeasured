@@ -29,6 +29,70 @@
         grepl("^Negative Binomial", fam)) c(0, Inf) else c(-Inf, Inf)
 }
 
+#' Estimating-function rows that are linear in the class means
+#'
+#' Recovers \eqn{R_i(\mu) = R_i(m_0) + \sum_l (\mu_l - m_{0l}) D_{il}} from
+#' \eqn{K + 1} evaluations at points inside the range of the outcome (the
+#' rows can then be evaluated at class means outside it) and checks the
+#' linearity at a third point.
+#' @param rows \code{function(psi)}: n x K rows at the coefficients
+#'   \code{psi = (gamma_1, ..., gamma_{K-1}, alpha)}.
+#' @param fam Normalised family.
+#' @param w Weights.
+#' @param m0,h Optional reference point and step (defaults from the range
+#'   of the mean and \code{y}).
+#' @param check Check the linearity at a third point.
+#' @return List with \code{ok} (and \code{reason} when \code{FALSE}),
+#'   \code{lin} (\code{function(mu)}: the rows), \code{A} (sum-scale
+#'   Jacobian with respect to \eqn{\mu}), \code{mu_tilde} (the root of
+#'   the linear system), \code{m0} and \code{h}.
+#' @keywords internal
+.mc_linear_rows <- function(rows, K, fam, y, w, m0 = NULL, h = NULL,
+                            check = TRUE) {
+  rg <- .mc_mean_range(fam)
+  to_psi <- function(mu) {
+    e <- fam$linkfun(mu)
+    c(e[-1L] - e[1L], e[1L])
+  }
+  # reference point inside the range and a step that stays inside
+  if (is.null(m0)) {
+    if (all(is.finite(rg))) {
+      m0 <- rep(mean(rg), K)
+      h <- diff(rg) / 4
+    } else {
+      ybar <- sum(w * y) / sum(w) - rg[1L]
+      m0 <- rep(rg[1L] + if (ybar > 0) ybar else 1, K)
+      h <- (m0[1L] - rg[1L]) / 2
+    }
+  }
+  R0 <- rows(to_psi(m0))
+  D <- lapply(seq_len(K), function(l) {
+    m <- m0
+    m[l] <- m[l] + h
+    (rows(to_psi(m)) - R0) / h
+  })
+  lin <- function(mu) {
+    R <- R0
+    for (l in seq_len(K)) R <- R + (mu[l] - m0[l]) * D[[l]]
+    R
+  }
+  if (check) {
+    m_chk <- m0 + h * (c(-0.4, 0.3, 0.1)[(seq_len(K) - 1L) %% 3L + 1L])
+    R_chk <- rows(to_psi(m_chk))
+    if (!all(is.finite(R_chk)) ||
+        max(abs(R_chk - lin(m_chk))) > 1e-6 * max(1, max(abs(R_chk))))
+      return(list(ok = FALSE, reason = paste0(
+        "the estimating equations are not linear in the class means")))
+  }
+  A <- vapply(D, function(Dl) colSums(w * Dl), numeric(ncol(R0)))
+  mu_tilde <- tryCatch(m0 - solve(A, colSums(w * R0)),
+                       error = function(e) NULL)
+  if (is.null(mu_tilde))
+    return(list(ok = FALSE, reason = "the class means are not identified"))
+  list(ok = TRUE, lin = lin, A = A, mu_tilde = mu_tilde, m0 = m0, h = h,
+       D = D)
+}
+
 #' Class means held inside the range of the outcome
 #'
 #' Bounded fit of a method whose estimating equation has no root, in a
@@ -49,7 +113,8 @@
 #'   Otherwise \code{mu} (bounded class means), \code{mu_free} (the
 #'   unconstrained solution), \code{coefficients}, \code{free} (logical),
 #'   \code{at} (\code{"lower"}, \code{"upper"} or \code{NA} per class),
-#'   \code{solver}, \code{to_psi} (\code{function(mu_F)}: coefficients with
+#'   \code{vcov_free} (its sandwich covariance), \code{m0} and \code{h}
+#'   (the points of the linearisation), \code{solver}, \code{to_psi} (\code{function(mu_F)}: coefficients with
 #'   the classes at a bound fixed), \code{L} (the |F| x K weight that turns
 #'   the rows into the estimating equations of the free class means),
 #'   \code{vcov_mu} (conditional covariance of the free class means) and
@@ -80,37 +145,11 @@
     e <- fam$linkfun(mu)
     c(e[-1L] - e[1L], e[1L])
   }
-  # reference point inside the range and a step that stays inside
-  if (all(is.finite(rg))) {
-    m0 <- rep(mean(rg), K)
-    h <- diff(rg) / 4
-  } else {
-    ybar <- sum(w * y) / sum(w) - rg[1L]
-    m0 <- rep(rg[1L] + if (ybar > 0) ybar else 1, K)
-    h <- (m0[1L] - rg[1L]) / 2
-  }
-  R0 <- rows(to_psi(m0))
-  D <- lapply(seq_len(K), function(l) {
-    m <- m0
-    m[l] <- m[l] + h
-    (rows(to_psi(m)) - R0) / h
-  })
-  lin <- function(mu) {
-    R <- R0
-    for (l in seq_len(K)) R <- R + (mu[l] - m0[l]) * D[[l]]
-    R
-  }
-  m_chk <- m0 + h * (c(-0.4, 0.3, 0.1)[(seq_len(K) - 1L) %% 3L + 1L])
-  R_chk <- rows(to_psi(m_chk))
-  if (!all(is.finite(R_chk)) ||
-      max(abs(R_chk - lin(m_chk))) > 1e-6 * max(1, max(abs(R_chk))))
-    return(fail("the estimating equations are not linear in the class means"))
-
-  A <- vapply(D, function(Dl) colSums(w * Dl), numeric(ncol(R0)))
-  mu_free <- tryCatch(m0 - solve(A, colSums(w * R0)),
-                      error = function(e) NULL)
-  if (is.null(mu_free))
-    return(fail("the class means are not identified"))
+  lr <- .mc_linear_rows(rows, K, fam, y, w)
+  if (!lr$ok) return(fail(lr$reason))
+  lin <- lr$lin
+  A <- lr$A
+  mu_free <- lr$mu_tilde
   R_u <- lin(mu_free)
   W_om <- tryCatch(solve(crossprod(R_u * w, R_u)), error = function(e) NULL)
   if (is.null(W_om))
@@ -205,7 +244,8 @@
     V[, na] <- NA_real_
     V
   }
-  list(ok = TRUE, mu = mu, mu_free = mu_free, coefficients = to_psi(fix),
+  list(ok = TRUE, mu = mu, mu_free = mu_free, vcov_free = solve(H),
+       m0 = lr$m0, h = lr$h, coefficients = to_psi(fix),
        free = free, at = ifelse(at_lo, "lower", ifelse(at_hi, "upper",
                                                        NA_character_)),
        range = rg, kkt = kkt,
@@ -236,6 +276,32 @@
                               wt = wt, control = control, label = "bound",
                               psi_fixed = mF, beta_equation = "none")$vcov
   bf$jac(V_F)
+}
+
+#' Covariance of the unconstrained class means with estimated probabilities
+#'
+#' Stacks the linearised rows of the method at the unconstrained solution
+#' \eqn{\tilde\mu} (outside the range of the outcome when the method has
+#' no root) with the estimating equations of the estimate object, so the
+#' uncertainty of the estimated probabilities enters.
+#' @inheritParams .mcglm_bound_vcov_validated
+#' @return K x K covariance of \eqn{\tilde\mu}.
+#' @keywords internal
+.mcglm_bound_vcov_free <- function(bf, rows_par, est, y, x, z_hat, K, family,
+                                   wt = NULL, control = control_mc()) {
+  fam <- .normalize_family(family)
+  w <- if (is.null(wt)) rep(1, length(y)) else wt
+  lin_at <- function(par)
+    .mc_linear_rows(function(psi) rows_par(psi, par), K, fam, y, w,
+                    m0 = bf$m0, h = bf$h, check = FALSE)
+  U_fun <- function(m, par) lin_at(par)$lin(m)
+  J_fun <- function(m, par, w) {
+    D <- lin_at(par)$D
+    vapply(D, function(Dl) colSums(w * Dl), numeric(K))
+  }
+  .mcglm_fit_validated(bf$mu_free, est, y, x, z_hat, K, fam, U_fun, J_fun,
+                       wt = wt, control = control, label = "inversion",
+                       psi_fixed = bf$mu_free, beta_equation = "none")$vcov
 }
 
 #' Describe the classes held at a bound

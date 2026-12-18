@@ -16,6 +16,7 @@ control_mc(
   on_no_root = c("warn", "bound", "error"),
   bound_solver = c("auto", "lbfgsb", "quadprog"),
   prevalence_prior = 0,
+  il_feedback = 1,
   em_maxit = 1000L,
   em_tol = 1e-10,
   covariate_check = c("warn", "error", "none"),
@@ -133,6 +134,17 @@ every cell, so no cell is fixed at 0, and the standard errors include
 the penalty (\eqn{\bar\pi} is treated as fixed). The default 0 gives
 the per-cell maximum likelihood; with a single cell the prior changes
 nothing.}
+
+\item{il_feedback}{Whether the main study informs the misclassification
+probabilities in \code{method = "il"}: \code{1} (default) maximises
+the joint likelihood of the main study and the audit over all
+parameters; \code{0} estimates \eqn{\Pi} (or the misclassification
+model) from the audit alone and the outcome model and the prevalence
+from the main study given it, the two-step (three-step) estimator of
+latent-class analysis. With \code{0} a misspecified outcome model
+cannot distort \eqn{\Pi}; the standard errors cover both steps, and
+the fit reports a score test of whether the main study agrees with
+the audit's \eqn{\Pi} (\code{fit$transport_test}).}
 
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
 prevalence.}

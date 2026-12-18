@@ -113,6 +113,16 @@
 #'   the penalty (\eqn{\bar\pi} is treated as fixed). The default 0 gives
 #'   the per-cell maximum likelihood; with a single cell the prior changes
 #'   nothing.
+#' @param il_feedback Whether the main study informs the misclassification
+#'   probabilities in \code{method = "il"}: \code{1} (default) maximises
+#'   the joint likelihood of the main study and the audit over all
+#'   parameters; \code{0} estimates \eqn{\Pi} (or the misclassification
+#'   model) from the audit alone and the outcome model and the prevalence
+#'   from the main study given it, the two-step (three-step) estimator of
+#'   latent-class analysis. With \code{0} a misspecified outcome model
+#'   cannot distort \eqn{\Pi}; the standard errors cover both steps, and
+#'   the fit reports a score test of whether the main study agrees with
+#'   the audit's \eqn{\Pi} (\code{fit$transport_test}).
 #' @param bound_solver Solver of the bounded least-squares problem of
 #'   \code{on_no_root = "bound"}, used to find the classes at a bound:
 #'   \code{"auto"} (default) uses \code{quadprog::solve.QP()} when the
@@ -179,7 +189,7 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
                        on_ill = c("warn", "error", "none", "regularize"),
                        on_no_root = c("warn", "bound", "error"),
                        bound_solver = c("auto", "lbfgsb", "quadprog"),
-                       prevalence_prior = 0,
+                       prevalence_prior = 0, il_feedback = 1,
                        em_maxit = 1000L, em_tol = 1e-10,
                        covariate_check = c("warn", "error", "none"),
                        misclass_slopes = c("shared", "separate"),
@@ -206,6 +216,10 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
       !num_ok(em_maxit) || !num_ok(em_tol) || !num_ok(prevalence_prior))
     stop("control_mc(): thresholds and EM settings must be single ",
          "non-negative numbers.", call. = FALSE)
+  if (!is.numeric(il_feedback) || length(il_feedback) != 1L ||
+      !il_feedback %in% c(0, 1))
+    stop("control_mc(): il_feedback must be 0 or 1 (values in between ",
+         "are not implemented).", call. = FALSE)
   prevalence <- match.arg(prevalence)
   structure(list(estimator = estimator,
                  prevalence = prevalence,
@@ -218,6 +232,7 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
                  on_no_root = match.arg(on_no_root),
                  bound_solver = match.arg(bound_solver),
                  prevalence_prior = prevalence_prior,
+                 il_feedback = il_feedback,
                  em_maxit = as.integer(em_maxit), em_tol = em_tol,
                  target = target, groups = groups,
                  target_matrix = target_matrix,

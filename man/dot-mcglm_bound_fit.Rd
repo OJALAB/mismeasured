@@ -37,7 +37,8 @@ A list with \code{ok}; when \code{FALSE}, \code{reason}.
   Otherwise \code{mu} (bounded class means), \code{mu_free} (the
   unconstrained solution), \code{coefficients}, \code{free} (logical),
   \code{at} (\code{"lower"}, \code{"upper"} or \code{NA} per class),
-  \code{solver}, \code{to_psi} (\code{function(mu_F)}: coefficients with
+  \code{vcov_free} (its sandwich covariance), \code{m0} and \code{h}
+  (the points of the linearisation), \code{solver}, \code{to_psi} (\code{function(mu_F)}: coefficients with
   the classes at a bound fixed), \code{L} (the |F| x K weight that turns
   the rows into the estimating equations of the free class means),
   \code{vcov_mu} (conditional covariance of the free class means) and

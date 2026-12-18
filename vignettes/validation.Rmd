@@ -186,7 +186,22 @@ benchmark alone, and the prevalence and the regression from `df`. Its
 standard errors include the estimation of both. `"il"` also uses `df` to
 estimate $\Pi$, which makes it more precise when the error rates carry
 over exactly but biased when they do not, so `"ec"` is the safer choice
-for an external audit.
+for an external audit. `control_mc(il_feedback = 0)` turns `"il"` into the
+same two-step estimator, with $\Pi$ from the benchmark alone and the
+prevalence estimated jointly with the regression, and adds a score test of
+whether `df` agrees with the benchmark's $\Pi$ (overall and for the errors
+of each true class):
+
+```{r ext-shift-transport}
+fit2_il0 <- mcglm(y ~ mc(z) + x1, data = df, method = "il",
+                  validation = val2,
+                  mc_control = control_mc(il_feedback = 0))
+fit2_il0$transport_test
+```
+
+The test has power when the outcome separates the classes; with a weak
+association between $y$ and the category the regression data say little
+about $\Pi$ and the test rarely rejects.
 
 ## Scenario 3: internal simple random subsample
 
@@ -560,6 +575,15 @@ A class mean outside the range by more than two standard errors means
 that $\Pi$ does not fit the study (it does not carry over from the audit,
 or the errors depend on the outcome). One outside by less is a true mean
 near the bound, and `"ec"` then returns the estimate on the boundary.
+
+Near a bound, Wald intervals on the link scale undercover, and for a
+class held at 0 they do not exist. In this model `confint()` for `"sub"`,
+`"cs"` and `"cs_akn"` therefore inverts the Wald test of the unconstrained
+class means and keeps them in the range of $y$: a class whose mean can be
+0 gets $-\infty$ as its lower limit, and the attribute `class_means`
+holds the intervals of the class means. These intervals keep their
+nominal coverage at and near the bound; with `variance = "bootstrap"`,
+`confint(type = "percentile")` gives the percentile intervals instead.
 
 ## When the true category depends on the covariates
 
