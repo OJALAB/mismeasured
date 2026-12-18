@@ -119,8 +119,9 @@
 #'
 #' @param Wi n x K matrix of \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}
 #'   (see \code{.mcglm_known_Wi}).
-#' @return List with \code{coefficients}, \code{converged}, \code{termcd}
-#'   and \code{iterations}.
+#' @return List with \code{coefficients}, \code{converged}, \code{termcd},
+#'   \code{iterations} and \code{rows} (\code{function(psi)}: the
+#'   estimating-function rows).
 #' @keywords internal
 .mcglm_fit_sub <- function(psi_init, y, xi_hat, x, K, family, Wi,
                            wt = NULL) {
@@ -139,7 +140,9 @@
   sol <- nleqslv::nleqslv(psi_init, score_mean, jac = score_jac,
                           control = list(maxit = 500, ftol = 1e-12))
   list(coefficients = sol$x, converged = sol$termcd <= 2,
-       termcd = sol$termcd, iterations = sol$iter)
+       termcd = sol$termcd, iterations = sol$iter,
+       rows = function(psi)
+         .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, Wi)$U)
 }
 
 #' Subtraction correction with estimated misclassification probabilities

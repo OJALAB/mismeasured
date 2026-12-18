@@ -11,8 +11,9 @@
 (see \code{.mcglm_known_Wi}).}
 }
 \value{
-List with \code{coefficients}, \code{converged}, \code{termcd}
-  and \code{iterations}.
+List with \code{coefficients}, \code{converged}, \code{termcd},
+  \code{iterations} and \code{rows} (\code{function(psi)}: the
+  estimating-function rows).
 }
 \description{
 Solve the subtraction-corrected estimating equation

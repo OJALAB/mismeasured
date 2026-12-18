@@ -232,6 +232,37 @@
   m
 }
 
+#' Posterior mode of the prevalence of one cell under a Dirichlet prior
+#'
+#' EM for \eqn{\max_\pi \sum_i w_i \log \sum_\ell L_{i\ell}\pi_\ell +
+#' \sum_\ell a_\ell \log \pi_\ell}: \eqn{\pi \leftarrow (\sum_i w_i
+#' p_i(\pi) + a) / (\sum_i w_i + \sum_\ell a_\ell)} with the posterior class
+#' probabilities \eqn{p_i}. The objective is concave, so the fixed point is
+#' the unique mode; it is positive wherever \eqn{a_\ell > 0}.
+#' @param L Rows of \eqn{\Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)}
+#'   (n x K).
+#' @param w Non-negative weights.
+#' @param a Pseudo-counts (length K).
+#' @return Prevalence vector of length K.
+#' @keywords internal
+.mc_cell_map_em <- function(L, w, a, maxit = 10000L, tol = 1e-13) {
+  keep <- w > 0
+  L <- L[keep, , drop = FALSE]
+  w <- w[keep]
+  K <- ncol(L)
+  total <- sum(w) + sum(a)
+  p <- (a + 1e-3) / sum(a + 1e-3)
+  for (it in seq_len(maxit)) {
+    joint <- L * rep(p, each = nrow(L))
+    post <- joint / rowSums(joint)
+    p_new <- (colSums(w * post) + a) / total
+    done <- max(abs(p_new - p)) < tol
+    p <- p_new
+    if (done) break
+  }
+  p
+}
+
 #' Maximum-likelihood prevalence of one cell with exact zeros
 #'
 #' Maximises \eqn{\sum_i w_i \log \sum_\ell L_{i\ell}\pi_\ell} over the

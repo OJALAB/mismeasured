@@ -91,7 +91,10 @@ or \code{"il"} with a prevalence model.
 When \code{"sub"}, \code{"cs"} or \code{"cs_akn"} finds no root,
 their estimates are \code{NA} and a warning reports a range test of
 the class means implied by \eqn{\Pi} (see \code{\link{diagnose_mc}}
-and \code{\link{control_mc}(on_no_root = )}).}
+and \code{\link{control_mc}(on_no_root = )}). With
+\code{on_no_root = "bound"} and the \code{mc()} term as the only
+covariate they are refitted with the class means held inside the
+range of the outcome instead.}
 
 \item{p01}{False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
 (\code{K = 2} only): one value, or one per observation (see

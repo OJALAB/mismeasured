@@ -59,7 +59,9 @@ categories.}
 }
 \value{
 List with \code{coefficients}, convergence fields, \code{vcov}
-  (psi block), \code{nuisance} and \code{beta_equation}.
+  (psi block), \code{nuisance}, \code{beta_equation} and \code{rows}
+  (\code{function(psi, par)}: the estimating-function rows of the main
+  study, with the true-category rows of an internal audit).
 }
 \description{
 Generic solver and stacked sandwich for a method whose corrected

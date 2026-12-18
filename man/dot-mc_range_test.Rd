@@ -26,8 +26,9 @@ covariate-dependent probabilities).}
 
 \item{family}{Family of the outcome model.}
 
-\item{est}{Optional \code{"mc_estimate"} with constant probabilities;
-its covariance is added to the standard errors.}
+\item{est}{Optional \code{"mc_estimate"}; its covariance is added to the
+standard errors (through the average \eqn{\Pi} and \eqn{\pi} with a
+prevalence or misclassification model).}
 
 \item{levels}{Category labels.}
 }

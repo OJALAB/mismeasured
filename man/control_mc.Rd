@@ -13,18 +13,21 @@ control_mc(
   sigma_min = 0.05,
   min_class_n = 10,
   on_ill = c("warn", "error", "none", "regularize"),
-  on_no_root = c("warn", "error"),
+  on_no_root = c("warn", "bound", "error"),
+  bound_solver = c("auto", "lbfgsb", "quadprog"),
+  prevalence_prior = 0,
   em_maxit = 1000L,
   em_tol = 1e-10,
   covariate_check = c("warn", "error", "none"),
   misclass_slopes = c("shared", "separate"),
-  target = c("pooled", "groups", "loglinear", "matrix"),
+  target = c("pooled", "main", "groups", "loglinear", "matrix"),
   groups = NULL,
   target_matrix = NULL,
   concentration = "ml",
   alpha = 0.5,
   B = 200L,
-  seed = NULL
+  seed = NULL,
+  bootstrap = c("resample", "frw")
 )
 }
 \arguments{
@@ -98,7 +101,38 @@ equation (solver code above 2, typically because a class mean implied
 by \eqn{\Pi} lies outside the range of the outcome):
 \code{"warn"} (default) sets that method's estimates and covariance to
 \code{NA} and warns with a range test of the implied class means (see
-\code{\link{diagnose_mc}}); \code{"error"} stops.}
+\code{\link{diagnose_mc}}); \code{"bound"} refits with the class means
+held inside the range of the outcome and warns; \code{"error"} stops.
+\code{"bound"} is available for models whose only covariate is the
+\code{mc()} term (one mean per class): the method's estimating
+equations, which are linear in the class means there, are solved by
+weighted least squares with the means bounded, as in the BCH method
+with constraints. Classes held at a bound get the mean
+\eqn{10^{-12}} (or \eqn{1 - 10^{-12}}) and \code{NA} standard errors
+for the coefficients that involve them; the other standard errors
+condition on which classes are at a bound. The status is in
+\code{fit$convergence}. Otherwise \code{"bound"} acts as
+\code{"warn"}.}
+
+\item{bound_solver}{Solver of the bounded least-squares problem of
+\code{on_no_root = "bound"}, used to find the classes at a bound:
+\code{"auto"} (default) uses \code{quadprog::solve.QP()} when the
+\pkg{quadprog} package is installed and \code{optim(method =
+"L-BFGS-B")} otherwise; \code{"lbfgsb"} and \code{"quadprog"} force
+one. The free class means are then solved exactly.}
+
+\item{prevalence_prior}{Concentration \eqn{c \ge 0} of a Dirichlet prior
+on the prevalence of each cell of a factor \code{prevalence_formula},
+centred on the pooled prevalence \eqn{\bar\pi}: the estimate is the
+posterior mode, which adds \eqn{c\bar\pi_\ell} units of class
+\eqn{\ell} to each cell (\eqn{(n_k\hat\pi_{\ell k} + c\bar\pi_\ell) /
+(n_k + c)} for the audit's shares, \eqn{n_k} its units in cell
+\eqn{k}; the same pseudo-counts in the EM of \code{prevalence = "em"}).
+With \eqn{c > 0} a class seen in any cell has a positive prevalence in
+every cell, so no cell is fixed at 0, and the standard errors include
+the penalty (\eqn{\bar\pi} is treated as fixed). The default 0 gives
+the per-cell maximum likelihood; with a single cell the prior changes
+nothing.}
 
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
 prevalence.}
@@ -118,7 +152,11 @@ slopes per error type, \eqn{K(K-1)q} coefficients, and needs a large
 audit. The two are the same model for \eqn{K = 2}.}
 
 \item{target}{Shrinkage target for \code{"eb"}: \code{"pooled"} (one
-accuracy for all classes, errors spread evenly), \code{"groups"}
+accuracy for all classes, errors spread evenly), \code{"main"} (the
+same with the accuracy averaged over the main study's class shares,
+estimated by EM from its proxies, instead of the audit's; use it for
+an external audit whose class mix differs from the main study's),
+\code{"groups"}
 (separate rates for errors within and between \code{groups}, e.g. ISCO
 major groups), \code{"loglinear"} (Poisson quasi-independence model of
 the table with a diagonal and, with \code{groups}, a same-group term)
@@ -142,6 +180,15 @@ Dirichlet-multinomial marginal likelihood.}
 \item{seed}{Optional seed for \code{variance = "bootstrap"} or
 \code{"posterior"}; the global random-number state is restored
 afterwards.}
+
+\item{bootstrap}{Replicates of \code{variance = "bootstrap"}:
+\code{"resample"} (default) draws the regression rows with replacement
+(an internal audit's units travel with their rows) and an external
+audit within its strata; \code{"frw"} (fractional random weights)
+keeps every unit and multiplies its weight by an Exp(1) draw scaled to
+mean 1 (within each stratum of an external audit), so that no
+replicate loses a rare class. Not available for an internal audit
+with design weights.}
 }
 \value{
 An object of class \code{"mc_control"}.

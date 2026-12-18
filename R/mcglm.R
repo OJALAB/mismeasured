@@ -250,7 +250,10 @@
 #'   When \code{"sub"}, \code{"cs"} or \code{"cs_akn"} finds no root,
 #'   their estimates are \code{NA} and a warning reports a range test of
 #'   the class means implied by \eqn{\Pi} (see \code{\link{diagnose_mc}}
-#'   and \code{\link{control_mc}(on_no_root = )}).
+#'   and \code{\link{control_mc}(on_no_root = )}). With
+#'   \code{on_no_root = "bound"} and the \code{mc()} term as the only
+#'   covariate they are refitted with the class means held inside the
+#'   range of the outcome instead.
 #' @param p01 False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
 #'   (\code{K = 2} only): one value, or one per observation (see
 #'   \emph{Covariate-dependent misclassification}). Auto-extracted from
@@ -1192,9 +1195,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   convergence <- list()
   nuisance    <- list()
   extra_vcov  <- list()
+  row_funs    <- list()   # estimating-function rows, for on_no_root = "bound"
   record_fit  <- function(name, fit) {
     results[[name]]     <<- fit$coefficients
     convergence[[name]] <<- fit[c("converged", "termcd", "iterations")]
+    row_funs[[name]]    <<- fit$rows
   }
   onestep_vcov   <- NULL
   onestep_loglik <- NULL
@@ -1298,6 +1303,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     }
     results$sub     <- sub_fit$coefficients
     convergence$sub <- sub_fit[c("converged", "termcd", "iterations")]
+    row_funs$sub    <- sub_fit$rows
   }
   if ("cs_akn" %in% method && !is.null(vd) && !is_multinomial) {
     akn_fit <- .mcglm_fit_cs_akn_validated(results$naive, y, x, z_hat, K,
@@ -1307,14 +1313,17 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     extra_vcov$cs_akn  <- akn_fit$vcov
     convergence$cs_akn <- akn_fit[c("converged", "termcd", "iterations")]
     nuisance$cs_akn    <- akn_fit$nuisance
+    row_funs$cs_akn    <- akn_fit$rows
   }
 
   # sub, cs and cs_akn solve one moment system in a class-saturated model:
   # without a root (a class mean implied by Pi outside the range of y) the
-  # solver diverges. Report NA with a range test of the implied class means.
+  # solver diverges. Report NA with a range test of the implied class means,
+  # or (on_no_root = "bound") refit with the class means held in the range.
   no_root <- intersect(c("sub", "cs", "cs_akn"), names(convergence))
   no_root <- no_root[!vapply(convergence[no_root],
                              function(cv) isTRUE(cv$converged), NA)]
+  bounded <- list()
   if (length(no_root)) {
     rt <- tryCatch(
       .mcglm_range_test(y, z_hat, K, family, wt, est, Pi, pi_z, p01, p10,
@@ -1328,8 +1337,70 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     diagnosis <- if (is.null(rt)) "" else paste0(" ", .mc_range_message(rt))
     if (mc_control$on_no_root == "error")
       stop(msg, ".", diagnosis, call. = FALSE)
-    warning(msg, "; ", if (length(no_root) > 1L) "their" else "its",
-            " estimates are set to NA.", diagnosis, call. = FALSE)
+    not_bounded <- character()
+    if (mc_control$on_no_root == "bound") {
+      lv <- .mcglm_model_levels(z_levels, K)
+      if (is.null(lv)) lv <- as.character(seq_len(K) - 1L)
+      par0 <- if (!is.null(est)) .mc_with_rows(est$map(est$eta), z_hat, est)
+      for (m in no_root) {
+        rf <- row_funs[[m]]
+        if (is.null(rf)) {
+          not_bounded[[m]] <- "the method has no estimating-function rows"
+          next
+        }
+        # validated sub / cs_akn rows take the probabilities as an argument
+        rows_par <- if (length(formals(rf)) == 2L) rf else
+          if (m == "cs" && !is.null(est))
+            .mcglm_cs_rows(y, xi_hat, x, K, .normalize_family(family))
+        rows <- if (length(formals(rf)) == 2L)
+          local({ f <- rf; function(psi) f(psi, par0) }) else rf
+        bf <- .mcglm_bound_fit(rows, x, K, family, y, wt,
+                               solver = mc_control$bound_solver)
+        if (!bf$ok) {
+          not_bounded[[m]] <- bf$reason
+          next
+        }
+        extra_vcov[[m]] <- if (is.null(rows_par)) bf$jac(bf$vcov_mu) else
+          .mcglm_bound_vcov_validated(bf, rows_par, est, y, x, z_hat, K,
+                                      family, wt = wt, control = mc_control)
+        results[[m]] <- bf$coefficients
+        at <- !is.na(bf$at)
+        convergence[[m]] <- c(convergence[[m]][c("termcd", "iterations")],
+                              list(converged = bf$kkt,
+                                   status = if (any(at)) "boundary" else
+                                     "interior",
+                                   at_bound = stats::setNames(
+                                     ifelse(bf$at[at] == "lower",
+                                            bf$range[1L], bf$range[2L]),
+                                     lv[at]),
+                                   solver = bf$solver))
+        bounded[[m]] <- bf
+      }
+      rng <- .mc_mean_range(family)
+      rng <- paste0("[", rng[1L], ", ", rng[2L],
+                    if (is.finite(rng[2L])) "]" else ")")
+      labels <- vapply(bounded, .mcglm_bound_label, "", levels = lv)
+      for (lab in unique(labels)) {
+        ms <- names(labels)[labels == lab]
+        msg <- paste0(msg, "; ", paste0("'", ms, "'", collapse = ", "),
+                      if (length(ms) > 1L) " were" else " was",
+                      " refitted with the class means held in ", rng, " (",
+                      lab, ")")
+      }
+      no_root <- setdiff(no_root, names(bounded))
+    }
+    if (length(no_root)) {
+      reason <- unique(not_bounded)
+      msg <- paste0(msg, "; ", if (length(bounded))
+        paste0(paste0("'", no_root, "'", collapse = ", "), " ",
+               if (length(no_root) > 1L) "are" else "is", " set to NA") else
+        paste0(if (length(no_root) > 1L) "their" else "its",
+               " estimates are set to NA"),
+        if (length(reason))
+          paste0(" (on_no_root = \"bound\" was not applied: ",
+                 paste(reason, collapse = "; "), ")"))
+    }
+    warning(msg, ".", diagnosis, call. = FALSE)
     for (m in no_root) {
       results[[m]][] <- NA_real_
       extra_vcov[[m]] <- NULL
@@ -1340,7 +1411,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   # with variance = "delta" their covariance adds the estimation
   # uncertainty through the stacked estimating functions.
   if (!is.null(vd) && !is_multinomial && mc_control$variance == "delta") {
-    if ("cs" %in% method && !"cs" %in% no_root)
+    if ("cs" %in% method && !"cs" %in% c(no_root, names(bounded)))
       extra_vcov$cs <- .mcglm_cs_validated_vcov(
         unname(results$cs), y, xi_hat, z_hat, x, K, family, est, wt = wt,
         control = mc_control)
@@ -1675,6 +1746,7 @@ summary.mcglm <- function(object, ...) {
       AIC(object, method = "naive"),
     loglik_onestep = object$loglik_onestep,
     covariate_tests = object$covariate_tests,
+    convergence = object$convergence,
     validation_n = if (!is.null(object$mc_estimate))
       object$mc_estimate$validation$n
   )
@@ -1726,6 +1798,13 @@ print.summary.mcglm <- function(x,
                         cs.ind = if (has_p) 1:2 else 1L,
                         tst.ind = if (has_p) 3L else integer(0),
                         na.print = "NA")
+    at <- x$convergence[[nm]]$at_bound
+    if (length(at))
+      cat("Class mean", if (length(at) > 1L) "s", " held at a bound ",
+          "(on_no_root = \"bound\"): ",
+          paste0("'", names(at), "' at ", at, collapse = ", "),
+          "; standard errors condition on ",
+          if (length(at) > 1L) "them" else "it", ".\n", sep = "")
   }
 
   if (!is.null(x$deviance)) {

@@ -110,3 +110,54 @@ test_that("cells of the main study need validation units", {
                            prevalence_formula = ~ g),
                "cell\\(s\\) 'c' have no validation unit")
 })
+
+test_that("prevalence_prior gives the posterior mode of each cell", {
+  a <- .cells_audit()
+  vs <- validation_sample(a$z, a$zh, weights = a$w, data = a["g"])
+  e0 <- suppressWarnings(estimate_mc(vs, K = 4L, prevalence_formula = ~ g))
+  e00 <- suppressWarnings(estimate_mc(vs, K = 4L, prevalence_formula = ~ g,
+                                      control = control_mc(prevalence_prior = 0)))
+  expect_identical(e00$eta, e0$eta)
+  expect_no_warning(
+    e <- estimate_mc(vs, K = 4L, prevalence_formula = ~ g,
+                     control = control_mc(prevalence_prior = 5)))
+  P <- t(matrix(e$map(e$eta)$alpha, 4L))
+  cnt <- t(sapply(c("a", "b", "c"), function(l) {
+    i <- a$g == l
+    tapply(a$w[i], factor(a$z[i], levels = 0:3), sum, default = 0)
+  }))
+  pb <- colSums(cnt) / sum(cnt)
+  f <- rowSums(cnt) / as.numeric(table(a$g))
+  closed <- (cnt + outer(5 * f, pb)) / (rowSums(cnt) + 5 * f)
+  expect_equal(unname(P), unname(closed), tolerance = 1e-12)
+  expect_null(e$prevalence$zero)
+  expect_gt(P[3L, 4L], 0)
+  expect_length(e$blocks$prevalence, 9L)
+  expect_equal(e$prevalence$prior$c, 5)
+  # the penalty enters the bread: SE = sqrt(sum w^2 (Z - p)^2) / (sum w + c f)
+  i <- a$g == "b"
+  p <- P[2L, 4L]
+  se <- sqrt(sum(a$w[i]^2 * ((a$z[i] == 3) - p)^2)) / (sum(a$w[i]) + 5 * f[[2L]])
+  expect_equal(sqrt(e$vcov["pi[3,b]", "pi[3,b]"]), se, tolerance = 1e-8)
+  expect_error(control_mc(prevalence_prior = -1), "non-negative")
+})
+
+test_that("the cell MAP EM maximises the penalised likelihood", {
+  K <- 4L
+  Pi <- matrix(0.1, K, K)
+  diag(Pi) <- 0.7
+  n_j <- c(10, 300, 250, 240)
+  a <- 5 * c(0.1, 0.3, 0.3, 0.3)
+  p <- mismeasured:::.mc_cell_map_em(Pi, n_j, a)
+  obj <- function(b) {
+    q <- exp(c(0, b)) / sum(exp(c(0, b)))
+    -(sum(n_j * log(Pi %*% q)) + sum(a * log(q)))
+  }
+  o <- optim(c(0, 0, 0), obj, method = "BFGS",
+             control = list(reltol = 1e-15, maxit = 1000))
+  expect_equal(p, exp(c(0, o$par)) / sum(exp(c(0, o$par))), tolerance = 1e-6)
+  expect_true(all(p > 0))
+  # with a = 0 it is the maximum likelihood, which has a zero here
+  expect_equal(mismeasured:::.mc_cell_map_em(Pi, n_j, rep(0, K), maxit = 1e5)[1L],
+               0, tolerance = 1e-3)
+})

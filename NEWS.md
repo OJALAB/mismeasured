@@ -31,6 +31,47 @@
 
 ## New features
 
+* **Bounded refit when `"sub"`, `"cs"` or `"cs_akn"` find no root.** With
+  `control_mc(on_no_root = "bound")` and the `mc()` term as the only
+  covariate, the method's own estimating equations (linear in the class
+  means there) are solved by weighted least squares with the class means
+  held in the range of the outcome, as in the BCH method with bounds.
+  Classes at a bound are listed in the warning, `summary()` and
+  `fit$convergence`; standard errors condition on them (with the
+  uncertainty of estimated probabilities, as for the unconstrained
+  methods). The least squares use `quadprog::solve.QP()` when the
+  suggested package quadprog is installed and `optim(method = "L-BFGS-B")`
+  otherwise (`control_mc(bound_solver = )`); the class means not at a
+  bound are then solved exactly, so both give the same estimate. In a
+  K = 3 example where the moment solution puts class 1 at -0.012, the
+  three methods return class means within 0.0012 of `"ec"`'s boundary
+  solution (0.298, 0, 0.597).
+* **Dirichlet prior for cell prevalences.**
+  `control_mc(prevalence_prior = c)` adds `c` pseudo-units, spread by the
+  pooled prevalence, to every cell of a factor `prevalence_formula` (the
+  posterior mode, in the audit's shares and in the EM of
+  `prevalence = "em"`). A class seen in any cell is then positive in every
+  cell, so no cell is fixed at 0; the standard errors include the penalty.
+  The default 0 keeps the per-cell maximum likelihood.
+* **Shrinkage target weighted by the main study.**
+  `control_mc(estimator = "eb", target = "main")` shrinks towards the
+  pooled target with the accuracy averaged over the main study's class
+  shares (estimated by EM from its proxies) instead of the audit's. When an
+  external audit over-represents the classes that are hard to classify, the
+  pooled target pulls the accurate classes down: in a K = 5 simulation the
+  main study's average accuracy was underestimated by 0.12 and `"sub"`
+  found no root in 45 of 60 samples, against a bias of 0.02 and no failure
+  with `target = "main"`.
+* **Fractional-random-weight bootstrap.**
+  `control_mc(variance = "bootstrap", bootstrap = "frw")` multiplies every
+  unit's weight by an Exp(1) draw scaled to mean 1 (within each stratum of
+  an external audit) instead of resampling, so no replicate loses a rare
+  class of the audit.
+* **The range test counts the audit's uncertainty with a prevalence or
+  misclassification model.** Its standard errors used to cover only the
+  main study then, so a class mean at the bound within noise could be
+  reported as "outside" (in an occupation example, -0.021 with SE 0.010
+  instead of 0.030).
 * **Prevalence by cell with exact zeros.** A `prevalence_formula` made of
   factors is saturated, and its prevalence is now estimated cell by cell
   on the probability scale: the design-weighted class shares of the audit,

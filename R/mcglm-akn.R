@@ -302,7 +302,8 @@
                           control = list(maxit = 500, ftol = 1e-12))
   # no warning here: mcglm() reports a failure with a range test
   list(coefficients = sol$x, converged = sol$termcd <= 2,
-       termcd = sol$termcd, iterations = sol$iter)
+       termcd = sol$termcd, iterations = sol$iter,
+       rows = function(psi) .akn_phi(psi, y, x_akn, x, K, fam))
 }
 
 #' Sandwich variance for cs_akn

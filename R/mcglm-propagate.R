@@ -39,6 +39,18 @@
   invisible(TRUE)
 }
 
+#' Estimating-function rows of "cs"
+#'
+#' @return \code{function(b, par)}: the n x p rows
+#'   \eqn{\hat\xi_i\{Y_i - \mu(b^\top\hat\xi_i)\} - m_i(b)} with the drift of
+#'   \code{.mcglm_drift_par} at the probabilities \code{par}.
+#' @keywords internal
+.mcglm_cs_rows <- function(y, xi_hat, x, K, fam) {
+  function(b, par)
+    xi_hat * (y - fam$linkinv(drop(xi_hat %*% b))) -
+      .mcglm_drift_par(b, x, K, fam$linkinv, par)
+}
+
 #' Stacked covariance of "cs" with estimated probabilities
 #'
 #' The drift-corrected score
@@ -53,9 +65,7 @@
                                      est, wt = NULL,
                                      control = control_mc()) {
   fam <- .normalize_family(family)
-  U_fun <- function(b, par)
-    xi_hat * (y - fam$linkinv(drop(xi_hat %*% b))) -
-      .mcglm_drift_par(b, x, K, fam$linkinv, par)
+  U_fun <- .mcglm_cs_rows(y, xi_hat, x, K, fam)
   J_fun <- function(b, par, w)
     .mc_num_jacobian(function(bb) colSums(w * U_fun(bb, par)), b)
   .mcglm_fit_validated(psi, est, y, x, z_hat, K, fam, U_fun, J_fun,

@@ -37,7 +37,11 @@
 #'   per true class; it changes the estimate by \eqn{O(1/n_\ell)}, so the
 #'   delta-method inference is unchanged to first order.
 #' @param target Shrinkage target for \code{"eb"}: \code{"pooled"} (one
-#'   accuracy for all classes, errors spread evenly), \code{"groups"}
+#'   accuracy for all classes, errors spread evenly), \code{"main"} (the
+#'   same with the accuracy averaged over the main study's class shares,
+#'   estimated by EM from its proxies, instead of the audit's; use it for
+#'   an external audit whose class mix differs from the main study's),
+#'   \code{"groups"}
 #'   (separate rates for errors within and between \code{groups}, e.g. ISCO
 #'   major groups), \code{"loglinear"} (Poisson quasi-independence model of
 #'   the table with a diagonal and, with \code{groups}, a same-group term)
@@ -55,6 +59,14 @@
 #' @param seed Optional seed for \code{variance = "bootstrap"} or
 #'   \code{"posterior"}; the global random-number state is restored
 #'   afterwards.
+#' @param bootstrap Replicates of \code{variance = "bootstrap"}:
+#'   \code{"resample"} (default) draws the regression rows with replacement
+#'   (an internal audit's units travel with their rows) and an external
+#'   audit within its strata; \code{"frw"} (fractional random weights)
+#'   keeps every unit and multiplies its weight by an Exp(1) draw scaled to
+#'   mean 1 (within each stratum of an external audit), so that no
+#'   replicate loses a rare class. Not available for an internal audit
+#'   with design weights.
 #' @param prevalence Source of the latent prevalence \eqn{\pi}:
 #'   \code{"validation"} (proportions of the true category in the
 #'   validation sample; Hajek or Horvitz--Thompson as set in
@@ -77,7 +89,36 @@
 #'   by \eqn{\Pi} lies outside the range of the outcome):
 #'   \code{"warn"} (default) sets that method's estimates and covariance to
 #'   \code{NA} and warns with a range test of the implied class means (see
-#'   \code{\link{diagnose_mc}}); \code{"error"} stops.
+#'   \code{\link{diagnose_mc}}); \code{"bound"} refits with the class means
+#'   held inside the range of the outcome and warns; \code{"error"} stops.
+#'   \code{"bound"} is available for models whose only covariate is the
+#'   \code{mc()} term (one mean per class): the method's estimating
+#'   equations, which are linear in the class means there, are solved by
+#'   weighted least squares with the means bounded, as in the BCH method
+#'   with constraints. Classes held at a bound get the mean
+#'   \eqn{10^{-12}} (or \eqn{1 - 10^{-12}}) and \code{NA} standard errors
+#'   for the coefficients that involve them; the other standard errors
+#'   condition on which classes are at a bound. The status is in
+#'   \code{fit$convergence}. Otherwise \code{"bound"} acts as
+#'   \code{"warn"}.
+#' @param prevalence_prior Concentration \eqn{c \ge 0} of a Dirichlet prior
+#'   on the prevalence of each cell of a factor \code{prevalence_formula},
+#'   centred on the pooled prevalence \eqn{\bar\pi}: the estimate is the
+#'   posterior mode, which adds \eqn{c\bar\pi_\ell} units of class
+#'   \eqn{\ell} to each cell (\eqn{(n_k\hat\pi_{\ell k} + c\bar\pi_\ell) /
+#'   (n_k + c)} for the audit's shares, \eqn{n_k} its units in cell
+#'   \eqn{k}; the same pseudo-counts in the EM of \code{prevalence = "em"}).
+#'   With \eqn{c > 0} a class seen in any cell has a positive prevalence in
+#'   every cell, so no cell is fixed at 0, and the standard errors include
+#'   the penalty (\eqn{\bar\pi} is treated as fixed). The default 0 gives
+#'   the per-cell maximum likelihood; with a single cell the prior changes
+#'   nothing.
+#' @param bound_solver Solver of the bounded least-squares problem of
+#'   \code{on_no_root = "bound"}, used to find the classes at a bound:
+#'   \code{"auto"} (default) uses \code{quadprog::solve.QP()} when the
+#'   \pkg{quadprog} package is installed and \code{optim(method =
+#'   "L-BFGS-B")} otherwise; \code{"lbfgsb"} and \code{"quadprog"} force
+#'   one. The free class means are then solved exactly.
 #' @param variance \code{"delta"} (default) propagates the estimation of
 #'   the misclassification probabilities into the regression covariance
 #'   through the stacked sandwich; \code{"conditional"} treats them as
@@ -136,14 +177,18 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
                        beta_equation = c("auto", "yi", "weighted"),
                        kappa_max = 100, sigma_min = 0.05, min_class_n = 10,
                        on_ill = c("warn", "error", "none", "regularize"),
-                       on_no_root = c("warn", "error"),
+                       on_no_root = c("warn", "bound", "error"),
+                       bound_solver = c("auto", "lbfgsb", "quadprog"),
+                       prevalence_prior = 0,
                        em_maxit = 1000L, em_tol = 1e-10,
                        covariate_check = c("warn", "error", "none"),
                        misclass_slopes = c("shared", "separate"),
-                       target = c("pooled", "groups", "loglinear", "matrix"),
+                       target = c("pooled", "main", "groups", "loglinear",
+                                  "matrix"),
                        groups = NULL, target_matrix = NULL,
                        concentration = "ml", alpha = 0.5,
-                       B = 200L, seed = NULL) {
+                       B = 200L, seed = NULL,
+                       bootstrap = c("resample", "frw")) {
   estimator <- match.arg(estimator)
   target <- match.arg(target)
   if (!identical(concentration, "ml") &&
@@ -158,7 +203,7 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
   num_ok <- function(v) is.numeric(v) && length(v) == 1L && is.finite(v) &&
     v >= 0
   if (!num_ok(kappa_max) || !num_ok(sigma_min) || !num_ok(min_class_n) ||
-      !num_ok(em_maxit) || !num_ok(em_tol))
+      !num_ok(em_maxit) || !num_ok(em_tol) || !num_ok(prevalence_prior))
     stop("control_mc(): thresholds and EM settings must be single ",
          "non-negative numbers.", call. = FALSE)
   prevalence <- match.arg(prevalence)
@@ -171,11 +216,14 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
                  kappa_max = kappa_max, sigma_min = sigma_min,
                  min_class_n = min_class_n, on_ill = match.arg(on_ill),
                  on_no_root = match.arg(on_no_root),
+                 bound_solver = match.arg(bound_solver),
+                 prevalence_prior = prevalence_prior,
                  em_maxit = as.integer(em_maxit), em_tol = em_tol,
                  target = target, groups = groups,
                  target_matrix = target_matrix,
                  concentration = concentration, alpha = alpha,
-                 B = as.integer(B), seed = seed),
+                 B = as.integer(B), seed = seed,
+                 bootstrap = match.arg(bootstrap)),
             class = "mc_control")
 }
 
@@ -302,10 +350,12 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
                                prevalence_formula = NULL) {
   K <- length(levels)
   needs_main <- val$type == "internal" ||
-    control$prevalence %in% c("em", "inverse")
+    control$prevalence %in% c("em", "inverse") ||
+    (control$estimator == "eb" && control$target == "main")
   if (needs_main && is.null(z_hat))
     stop("estimate_mc() needs the main-study proxies z_hat for internal ",
-         "validation and for prevalence = 'em' or 'inverse'.", call. = FALSE)
+         "validation, for prevalence = 'em' or 'inverse' and for ",
+         "target = 'main'.", call. = FALSE)
   if (!is.null(z_hat) && any(z_hat < 0L | z_hat >= K))
     stop("z_hat must be coded 0, ..., K-1 (K = ", K, ").", call. = FALSE)
   if (!is.null(main_weights) &&
@@ -476,7 +526,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   # that a shrinkage prior is weighed against the actual audit size.
   d_pi <- d * sum(vb$w_v) / sum(dw)
   C <- crossprod(Hv * (d_pi * vb$w_v), Zv)
-  shrink <- .mc_shrink_setup(C, control)
+  shrink <- .mc_shrink_setup(C, control, z_hat, wt)
   cc <- if (is.null(shrink)) 0 else shrink$c
   Tm <- if (is.null(shrink)) matrix(0, K, K) else shrink$T
   Pi_hat <- (C + cc * Tm) / rep(colSums(C) + cc, each = K)
@@ -669,7 +719,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     beta0 <- .mc_mis_beta(start_pi, con, K, q_m)
   } else {
     C <- crossprod(Hv * (d_pi * vb$w_v), Zv)
-    shrink <- .mc_shrink_setup(C, control)
+    shrink <- .mc_shrink_setup(C, control, z_hat, wt)
     cc <- if (is.null(shrink)) 0 else shrink$c
     Tm <- if (is.null(shrink)) matrix(0, K, K) else shrink$T
     Pi_hat <- (C + cc * Tm) / rep(colSums(C) + cc, each = K)
@@ -693,18 +743,38 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   cells <- prev$cells
   free <- NULL
   zero_cells <- NULL
+  c_prior <- if (is.null(control$prevalence_prior)) 0 else
+    control$prevalence_prior
+  pi_bar <- NULL
+  f_cell <- NULL
   if (!is.null(cells)) {
     if (src == "validation") {
       cnt <- crossprod(prev$v, dw * Zv)
       Pc <- cnt / rowSums(cnt)
+      if (c_prior > 0) {
+        # c pseudo-units per cell, on the scale of the design weights
+        pi_bar <- colSums(cnt) / sum(cnt)
+        f_cell <- rowSums(cnt) / colSums(prev$v * vb$w_v)
+        Pc <- (cnt + outer(c_prior * f_cell, pi_bar)) /
+          (rowSums(cnt) + c_prior * f_cell)
+      }
     } else {
       L0 <- if (has_mis) proxy_lik(pr0)
-      Pc <- t(vapply(seq_len(q_w), function(k) {
-        i <- prev$main[, k] == 1
-        if (has_mis) return(.mc_cell_em(L0[i, , drop = FALSE], wt_m[i]))
+      cell_lik <- function(i) {
+        if (has_mis) return(list(L = L0[i, , drop = FALSE], w = wt_m[i]))
         n_j <- tapply(wt_m[i], factor(z_hat[i], levels = 0:s), sum)
         n_j[is.na(n_j)] <- 0
-        .mc_cell_em(Pi_hat, as.numeric(n_j))
+        list(L = Pi_hat, w = as.numeric(n_j))
+      }
+      if (c_prior > 0) {
+        lk <- cell_lik(rep(TRUE, n_m))
+        pi_bar <- .mc_cell_em(lk$L, lk$w)
+        f_cell <- rep(1, q_w)
+      }
+      Pc <- t(vapply(seq_len(q_w), function(k) {
+        lk <- cell_lik(prev$main[, k] == 1)
+        if (c_prior > 0) .mc_cell_map_em(lk$L, lk$w, c_prior * pi_bar) else
+          .mc_cell_em(lk$L, lk$w)
       }, numeric(K)))
     }
     zero <- matrix(Pc <= 0, q_w, K)
@@ -802,10 +872,20 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     }
     list(m = m, v = v)
   }
+  # Dirichlet prior of the cell prevalences: c f_k (pi_bar - pi_k)
+  prior_pen <- function(eta) {
+    Pc <- unclass(map(eta)$alpha)
+    attr(Pc, "cells") <- NULL
+    pen <- c_prior * sweep(pi_bar - Pc, 2L, f_cell, `*`)
+    as.vector(pen[-1L, , drop = FALSE])[i_free]
+  }
   total <- function(eta) {
     r <- rows(eta)
     out <- colSums(vb$w_v * r$v)
     if (!is.null(r$m)) out <- out + colSums(wt_m * r$m)
+    if (!is.null(pi_bar))
+      out[n_pi + seq_len(n_alpha)] <- out[n_pi + seq_len(n_alpha)] +
+        prior_pen(eta)
     if (!has_mis)
       out[seq_len(n_pi)] <- out[seq_len(n_pi)] +
         .mc_shrink_penalty(map(eta)$Pi, cc, Tm)
@@ -870,7 +950,9 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
        blocks = list(Pi = seq_len(n_pi), prevalence = n_pi + seq_len(n_alpha)),
        mis_con = if (has_mis) con,
        prevalence = list(method = src, em = list(iterations = em_iter),
-                         boundary = FALSE, zero = zero_cells))
+                         boundary = FALSE, zero = zero_cells,
+                         prior = if (!is.null(pi_bar))
+                           list(c = c_prior, pi_bar = pi_bar)))
 }
 
 #' Sandwich covariance, or NA with a warning when the bread is singular

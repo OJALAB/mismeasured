@@ -547,7 +547,10 @@ that solve them fall outside the range of $y$ (below 0 for a binary
 outcome, say), there is no solution and the solvers diverge. `mcglm()`
 then sets those methods' estimates to `NA` and warns with a range test of
 the implied class means; `control_mc(on_no_root = "error")` stops
-instead. `diagnose_mc()` runs the same test on any fit:
+instead, and `control_mc(on_no_root = "bound")` refits them with the class
+means held inside the range (a class held at 0 gets a coefficient near
+$-28$ and no standard error; the other standard errors treat that class
+as fixed at 0). `diagnose_mc()` runs the same test on any fit:
 
 ```{r range-test}
 diagnose_mc(fit3_all)$range

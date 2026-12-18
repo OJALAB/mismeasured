@@ -73,3 +73,114 @@ test_that("interior data pass the range test without a warning", {
   expect_true(all(is.finite(coef(f, method = "sub"))))
   expect_true(all(diagnose_mc(f)$range$status == "inside"))
 })
+
+test_that("on_no_root = 'bound' holds the class means in [0, 1], close to ec", {
+  g <- .nr_data(c(0.3, 0.01, 0.6), shift = -0.02)
+  Pi <- g$Pi
+  fit <- function(solver) mcglm(
+    y ~ mc(z, Pi), data = g$d, family = binomial(),
+    method = c("sub", "cs", "cs_akn", "ec"),
+    mc_control = control_mc(on_ill = "none", on_no_root = "bound",
+                            bound_solver = solver))
+  expect_warning(f <- fit("lbfgsb"),
+                 "'sub', 'cs', 'cs_akn' were refitted with the class means held in \\[0, 1\\] \\('1' at 0\\)")
+  means <- function(f, m) {
+    b <- coef(f, method = m)
+    plogis(c(b[3], b[3] + b[1:2]))
+  }
+  for (m in c("sub", "cs", "cs_akn")) {
+    cv <- f$convergence[[m]]
+    expect_true(cv$converged, label = m)
+    expect_identical(cv$status, "boundary")
+    expect_identical(cv$at_bound, c("1" = 0))
+    expect_lt(means(f, m)[2L], 1e-11)
+    expect_lt(max(abs(means(f, m) - means(f, "ec"))), 0.01)
+    expect_true(is.na(f$se[[m]][1L]))
+    expect_true(all(is.finite(f$se[[m]][2:3])))
+  }
+  expect_output(print(summary(f)),
+                "Class mean held at a bound \\(on_no_root = \"bound\"\\): '1' at 0")
+  skip_if_not_installed("quadprog")
+  f2 <- suppressWarnings(fit("quadprog"))
+  expect_identical(f2$convergence$cs$solver, "quadprog")
+  for (m in c("sub", "cs", "cs_akn"))
+    expect_equal(coef(f2, method = m), coef(f, method = m), tolerance = 1e-8)
+})
+
+test_that("the bounded fit reproduces an interior root and its sandwich", {
+  g <- .nr_data(c(0.3, 0.1, 0.6))
+  Pi <- g$Pi
+  zh <- as.integer(g$d$z) - 1L
+  x <- matrix(1, nrow(g$d), 1L)
+  xi <- .mcglm_build_xi_hat(zh, x, 3L)
+  p <- as.numeric(prop.table(table(zh)))
+  Wi <- .mcglm_known_Wi(zh, 3L, Pi = Pi, pi_z = solve(Pi, p))
+  sf <- .mcglm_fit_sub(c(0, 0, 0), g$d$y, xi, x, 3L, binomial(), Wi)
+  bf <- .mcglm_bound_fit(sf$rows, x, 3L, binomial(), g$d$y)
+  expect_true(bf$ok)
+  expect_true(all(is.na(bf$at)))
+  expect_equal(bf$coefficients, sf$coefficients, tolerance = 1e-8)
+  expect_equal(bf$jac(bf$vcov_mu),
+               .mcglm_vcov_sub(sf$coefficients, g$d$y, xi, x, 3L, binomial(),
+                               Wi), tolerance = 1e-6)
+  # with a covariate the rows are not linear in the class means
+  expect_false(.mcglm_bound_fit(sf$rows, cbind(1, rnorm(nrow(x))), 3L,
+                                binomial(), g$d$y)$ok)
+})
+
+test_that("on_no_root = 'bound' with an external audit and with covariates", {
+  g <- .nr_data(c(0.3, 0.01, 0.6), shift = -0.02)
+  # an audit with the counts 500 Pi_jl in every true class l
+  aud <- do.call(rbind, lapply(1:3, function(l) do.call(rbind, lapply(1:3,
+    function(j) data.frame(z = rep(l - 1, round(500 * g$Pi[j, l])),
+                           z_hat = j - 1)))))
+  val <- validation_sample(aud$z, z_hat = aud$z_hat)
+  expect_warning(
+    f <- mcglm(y ~ mc(z), data = g$d, family = binomial(),
+               method = c("sub", "cs"), validation = val,
+               mc_control = control_mc(on_ill = "none",
+                                       on_no_root = "bound")),
+    "were refitted")
+  for (m in c("sub", "cs")) {
+    expect_identical(f$convergence[[m]]$status, "boundary")
+    expect_true(all(is.finite(f$se[[m]][2:3])))
+    expect_true(is.na(f$se[[m]][1L]))
+  }
+  # the delta-method SEs exceed the conditional ones (Pi is estimated)
+  fc <- suppressWarnings(mcglm(
+    y ~ mc(z), data = g$d, family = binomial(), method = "sub",
+    validation = val,
+    mc_control = control_mc(on_ill = "none", on_no_root = "bound",
+                            variance = "conditional")))
+  expect_true(all(f$se$sub[2:3] > fc$se$sub[2:3]))
+  expect_equal(coef(fc, method = "sub"), coef(f, method = "sub"))
+
+  g$d$x1 <- seq(-1, 1, length.out = nrow(g$d))
+  Pi <- g$Pi
+  expect_warning(
+    f <- mcglm(y ~ mc(z, Pi) + x1, data = g$d, family = binomial(),
+               method = "sub",
+               mc_control = control_mc(on_ill = "none", on_no_root = "bound")),
+    "set to NA \\(on_no_root = \"bound\" was not applied: it needs a model whose only covariate is the mc\\(\\) term\\)")
+  expect_true(all(is.na(coef(f, method = "sub"))))
+})
+
+test_that("the range test adds the audit's uncertainty with a prevalence model", {
+  g <- .nr_data(c(0.3, 0.1, 0.6))
+  g$d$f <- factor(rep(c("a", "b"), length.out = nrow(g$d)))
+  aud <- do.call(rbind, lapply(1:3, function(l) do.call(rbind, lapply(1:3,
+    function(j) data.frame(z = rep(l - 1, round(300 * g$Pi[j, l])),
+                           z_hat = j - 1)))))
+  aud$f <- factor(rep(c("a", "b"), length.out = nrow(aud)))
+  val <- validation_sample(aud$z, z_hat = aud$z_hat, data = aud["f"])
+  f <- mcglm(y ~ mc(z), data = g$d, family = binomial(), method = "ec",
+             validation = val, prevalence_formula = ~ f,
+             mc_control = control_mc(prevalence = "em"))
+  expect_true(isTRUE(f$mc_estimate$rowwise))
+  rt <- diagnose_mc(f)$range
+  zh <- as.integer(g$d$z) - 1L
+  rt0 <- .mc_range_test(g$d$y, zh, 3L, unname(f$mc_estimate$Pi),
+                        unname(f$mc_estimate$pi), binomial())
+  expect_equal(rt$mean, rt0$mean)
+  expect_true(all(rt$se > 1.1 * rt0$se))
+})

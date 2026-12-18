@@ -7,8 +7,9 @@
 .mcglm_fit_cs_bin(psi_init, y, xi_hat, x, family, c1, c2, wt = NULL)
 }
 \value{
-List with \code{coefficients}, \code{converged}, \code{termcd}
-  and \code{iterations}.
+List with \code{coefficients}, \code{converged}, \code{termcd},
+  \code{iterations} and \code{rows} (\code{function(psi)}: the
+  estimating-function rows).
 }
 \description{
 Solves \eqn{N^{-1}\sum_i w_i\{\hat\xi_i(Y_i - \mu(\psi^\top\hat\xi_i)) -

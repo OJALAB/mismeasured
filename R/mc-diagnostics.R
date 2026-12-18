@@ -175,8 +175,9 @@ print.mc_diagnostics <- function(x, ...) {
 #' @param Pi,pi Misclassification matrix and prevalence (averages for
 #'   covariate-dependent probabilities).
 #' @param family Family of the outcome model.
-#' @param est Optional \code{"mc_estimate"} with constant probabilities;
-#'   its covariance is added to the standard errors.
+#' @param est Optional \code{"mc_estimate"}; its covariance is added to the
+#'   standard errors (through the average \eqn{\Pi} and \eqn{\pi} with a
+#'   prevalence or misclassification model).
 #' @param levels Category labels.
 #' @return Data frame with \code{class}, \code{mean}, \code{se} and
 #'   \code{status} (\code{"inside"}, \code{"boundary"}, \code{"outside"},
@@ -202,9 +203,15 @@ print.mc_diagnostics <- function(x, ...) {
   if (!is.null(M_inv)) {
     Uc <- sweep(U, 2L, b)
     V <- M_inv %*% (crossprod(Uc * w, Uc) / N^2) %*% t(M_inv)
-    if (!is.null(est) && !isTRUE(est$rowwise) && all(is.finite(est$vcov))) {
+    if (!is.null(est) && all(is.finite(est$vcov))) {
+      # with a prevalence or misclassification model, through the average
+      # Pi and pi that the test uses
+      avg <- if (!isTRUE(est$rowwise)) est$map else function(e)
+        .mc_average_par(est$map(e), est$designs, K,
+                        w_main = est$main_weights,
+                        w_v = est$validation$d * est$validation$w_v)
       J <- .mc_num_jacobian(function(e) {
-        par <- est$map(e)
+        par <- avg(e)
         solve_mu(par$Pi, par$pi)
       }, unname(est$eta))
       V <- V + J %*% est$vcov %*% t(J)

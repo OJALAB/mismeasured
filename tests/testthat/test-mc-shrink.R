@@ -264,3 +264,25 @@ test_that("validation designs combine with every estimator and variance", {
     for (mm in m) expect_true(all(is.finite(f$se[[mm]])), label = mm)
   }
 })
+
+test_that("fractional random weights keep a rare class in every replicate", {
+  skip_on_cran()
+  set.seed(1350)
+  n <- 800
+  z <- rbinom(n, 1, 0.3)
+  zh <- ifelse(z == 1, rbinom(n, 1, 0.85), rbinom(n, 1, 0.1))
+  x1 <- rnorm(n)
+  df <- data.frame(y = rbinom(n, 1, plogis(-0.5 + z + 0.5 * x1)), z = zh, x1)
+  # an external audit with two units of class 1
+  za <- rep(0:1, c(198, 2))
+  val <- validation_sample(za, z_hat = c(rbinom(198, 1, 0.1), 1, 0))
+  boot <- function(type) suppressWarnings(mcglm(
+    y ~ mc(z) + x1, data = df, method = "sub", validation = val,
+    mc_control = control_mc(variance = "bootstrap", B = 20, seed = 1,
+                            bootstrap = type, on_ill = "none")))
+  expect_gt(boot("resample")$replicates$failed, 0L)
+  f <- boot("frw")
+  expect_identical(f$replicates$failed, 0L)
+  expect_true(all(is.finite(f$se$sub)))
+  expect_error(control_mc(bootstrap = "x"), "should be one of")
+})
