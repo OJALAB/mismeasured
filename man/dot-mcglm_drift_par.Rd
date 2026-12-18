@@ -9,7 +9,8 @@
 \description{
 The binary drift with per-row \eqn{c_{1i} = p_{01i}(1 - \rho_i)} and
 \eqn{c_{2i} = c_{1i} - p_{10i}\rho_i} when the estimate has a prevalence
-or misclassification model (K = 2), the multicategory drift with the
-constant \eqn{(\Pi, \pi)} otherwise.
+or misclassification model (K = 2), the multicategory drift with per-row
+\eqn{(\Pi_i, \pi_i)} for K > 2, and with the constant \eqn{(\Pi, \pi)}
+otherwise.
 }
 \keyword{internal}

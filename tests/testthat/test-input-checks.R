@@ -240,7 +240,7 @@ test_that("prevalence and covariate-check helpers handle degenerate input", {
   expect_identical(mt$note[1], "covariates constant within the class")
 })
 
-test_that("K = 3: the misclassification check points to K = 2", {
+test_that("K = 3: the misclassification check suggests misclass_formula", {
   set.seed(7)
   n <- 3000
   x1 <- rnorm(n)
@@ -253,7 +253,7 @@ test_that("K = 3: the misclassification check points to K = 2", {
   expect_warning(
     mcglm(y ~ mc(zh) + x1, data = df, method = "cs_akn",
           validation = validation_sample(as.character(z[idx]), index = idx)),
-    "available for K = 2 only")
+    "consider misclass_formula = ~ x1")
 })
 
 # ---- mcglm() --------------------------------------------------------------

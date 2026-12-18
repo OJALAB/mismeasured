@@ -33,8 +33,13 @@ validation sample over \eqn{(\psi, \tau, \Pi, \pi)}:
     for \code{prevalence = "em"} (only \eqn{\Pi} transported), with
     design weights normalised to sum to \eqn{n_V}.
 }
-Fitted by EM (closed-form M-steps for \eqn{\Pi, \pi}) followed by Newton
-steps; inference by the sandwich over units in the logit
-parametrisation of \eqn{(\Pi, \pi)}.
+With a misclassification model, \eqn{\Pi_{\hat z \ell}} becomes
+\eqn{\Pr(\hat Z = \hat z \mid Z = \ell, v)} of the per-class logits
+(same coefficients and slope constraint as the \code{estimate_mc()}
+object); with a prevalence model, \eqn{\pi_\ell} becomes
+\eqn{\Pr(Z = \ell \mid w)}. Fitted by EM (closed-form or weighted
+logit M-steps for \eqn{\Pi, \pi}) followed by Newton steps; inference by
+the sandwich over units in the logit parametrisation of
+\eqn{(\Pi, \pi)} (the model coefficients with a model).
 }
 \keyword{internal}

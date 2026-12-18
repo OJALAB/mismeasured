@@ -16,6 +16,7 @@ control_mc(
   em_maxit = 1000L,
   em_tol = 1e-10,
   covariate_check = c("warn", "error", "none"),
+  misclass_slopes = c("shared", "separate"),
   target = c("pooled", "groups", "loglinear", "matrix"),
   groups = NULL,
   target_matrix = NULL,
@@ -74,7 +75,13 @@ validation units per true category.}
 \code{"warn"} (default), \code{"error"}, \code{"none"} or
 \code{"regularize"} (re-estimate \eqn{\Pi} with \code{estimator =
 "eb"}, target \code{"groups"} when \code{groups} is given and
-\code{"pooled"} otherwise, and warn).}
+\code{"pooled"} otherwise, and warn). For \code{"cs_akn"} with rates
+that vary by observation, a near-singular per-row transform
+(\eqn{|1 - p_{01}(x_i) - p_{10}(x_i)|} below \code{sigma_min} for
+\eqn{K = 2}; for \eqn{K > 2}, the smallest singular value of
+\eqn{Q(x_i)} below \code{sigma_min} or its condition number above
+\code{kappa_max}) stops the fit under every setting except
+\code{"none"}.}
 
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
 prevalence.}
@@ -83,6 +90,15 @@ prevalence.}
 \code{\link{mcglm}} reject a constant-probability assumption in an
 internal validation sample (\code{fit$covariate_tests}):
 \code{"warn"} (default), \code{"error"} or \code{"none"}.}
+
+\item{misclass_slopes}{Covariate slopes of a \code{misclass_formula}
+for \eqn{K > 2}: \code{"shared"} (default) gives each error type
+\eqn{\ell \to j} its own intercept and shares the slopes among the
+errors of a true class, \eqn{K(K-1) + K(q-1)} coefficients for
+\eqn{q} columns, so covariates change how often class \eqn{\ell} is
+misclassified but not where its errors go; \code{"separate"} fits
+slopes per error type, \eqn{K(K-1)q} coefficients, and needs a large
+audit. The two are the same model for \eqn{K = 2}.}
 
 \item{target}{Shrinkage target for \code{"eb"}: \code{"pooled"} (one
 accuracy for all classes, errors spread evenly), \code{"groups"}

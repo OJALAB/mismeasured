@@ -297,7 +297,8 @@ simex <- function(formula, family = gaussian(), data,
   if (!is.null(weights)) {
     data$.wt <- as.numeric(weights)
     naive_fit <- glm(clean_formula, family = family, data = data,
-                     weights = .wt, x = TRUE, y = TRUE)
+                     weights = .wt, x = TRUE, y = TRUE,
+                     method = .glm_fit_wt)
   } else {
     naive_fit <- glm(clean_formula, family = family, data = data,
                      x = TRUE, y = TRUE)
@@ -479,7 +480,8 @@ simex <- function(formula, family = gaussian(), data,
   if (!is.null(weights)) {
     data$.wt <- as.numeric(weights)
     naive_fit <- glm(clean_formula, family = family, data = data,
-                     weights = .wt, x = TRUE, y = TRUE)
+                     weights = .wt, x = TRUE, y = TRUE,
+                     method = .glm_fit_wt)
   } else {
     naive_fit <- glm(clean_formula, family = family, data = data,
                      x = TRUE, y = TRUE)
@@ -525,7 +527,7 @@ simex <- function(formula, family = gaussian(), data,
 
     dat_naive <- data.frame(y = y, .wt = wt, xi_hat)
     naive_refit <- glm(y ~ . - .wt - 1, data = dat_naive, family = family,
-                       weights = .wt)
+                       weights = .wt, method = .glm_fit_wt)
     psi_naive <- unname(coef(naive_refit))
     names(psi_naive) <- nms
   } else if (n_mc == 1L) {
@@ -544,7 +546,7 @@ simex <- function(formula, family = gaussian(), data,
 
     dat_naive <- data.frame(y = y, .wt = wt, xi_hat)
     naive_refit <- glm(y ~ . - .wt - 1, data = dat_naive, family = family,
-                       weights = .wt)
+                       weights = .wt, method = .glm_fit_wt)
     psi_naive <- unname(coef(naive_refit))
     names(psi_naive) <- nms
   } else {
@@ -569,7 +571,7 @@ simex <- function(formula, family = gaussian(), data,
 
     dat_naive <- data.frame(y = y, .wt = wt, xi_hat)
     naive_refit <- glm(y ~ . - .wt - 1, data = dat_naive, family = family,
-                       weights = .wt)
+                       weights = .wt, method = .glm_fit_wt)
     psi_naive <- unname(coef(naive_refit))
     names(psi_naive) <- nms
   }
@@ -646,7 +648,7 @@ simex <- function(formula, family = gaussian(), data,
         xi_star <- .build_xi_hat(z_star, x_mat, K)
         dat_star <- data.frame(y = y, .wt = wt, xi_star)
         refit_l <- glm(y ~ . - .wt - 1, data = dat_star, family = family,
-                       weights = .wt)
+                       weights = .wt, method = .glm_fit_wt)
         unname(vcov(refit_l))
       })
       vcov_imp <- .variance_k_improved(theta_list, vcov_list, transform_list,

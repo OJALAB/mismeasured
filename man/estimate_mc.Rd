@@ -37,10 +37,16 @@ own labels. Use it so that the estimate matches the levels of the
 
 \item{misclass_formula}{Optional one-sided formula for misclassification
 that depends on covariates, \eqn{\Pr(\hat Z = j \mid Z = \ell, x)}:
-for \eqn{K = 2}, logits of \eqn{p_{01}(x)} and \eqn{p_{10}(x)}, fitted
-on the validation rows with \eqn{Z = 0} and \eqn{Z = 1} using their
-design weights. \code{NULL} (default) estimates one matrix \eqn{\Pi}.
-Available for \eqn{K = 2}.}
+for each true class \eqn{\ell} a multinomial logit of the proxy with
+the correct classification as baseline, fitted on the validation rows
+with \eqn{Z = \ell} using their design weights. For \eqn{K = 2} these
+are logits of \eqn{p_{01}(x)} and \eqn{p_{10}(x)}; for \eqn{K > 2}
+the slopes are shared among the errors of a true class unless
+\code{control_mc(misclass_slopes = "separate")}. An error
+\eqn{\ell \to j} that no validation unit shows is a structural zero:
+its probability is fixed at 0 at every \eqn{x}, with a warning (and
+listed by \code{print()}); every true class needs correctly classified
+validation units. \code{NULL} (default) estimates one matrix \eqn{\Pi}.}
 
 \item{prevalence_formula}{Optional one-sided formula for a prevalence
 that depends on covariates, \eqn{\Pr(Z = \ell \mid x)}: a multinomial

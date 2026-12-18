@@ -186,9 +186,18 @@ test_that("per-observation probabilities are validated", {
   expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "sub",
                      p01 = 0, p10 = 0.1, pi_z = rho0),
                "is zero for 1 observation")
-  expect_warning(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "cs_akn",
-                       p01 = replace(d$p01, 1, 0.5), p10 = 0.48),
-                 "min \\|1 - p01 - p10\\|")
+  # rates that vary by row: a near-zero 1 - p01 - p10 stops cs_akn
+  expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "cs_akn",
+                     p01 = replace(d$p01, 1, 0.5), p10 = 0.48),
+               "below control_mc\\(sigma_min = 0.05\\) in 1 of")
+  expect_silent(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "cs_akn",
+                      p01 = replace(d$p01, 1, 0.5), p10 = 0.48,
+                      mc_control = control_mc(on_ill = "none")))
+  # constant rates keep following on_ill
+  expect_warning(mismeasured:::.akn_check_rates(0.5, 0.48),
+                 "\\|1 - p01 - p10\\| = 0.02")
+  expect_error(mismeasured:::.akn_check_rates(
+    0.5, 0.48, control_mc(on_ill = "error")), "is below 0.05")
 })
 
 test_that("per-observation probabilities remove the bias when Z depends on x", {

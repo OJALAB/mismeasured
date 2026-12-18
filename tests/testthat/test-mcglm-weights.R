@@ -339,3 +339,47 @@ test_that("the covariate checks count validated rows with their weights", {
   expect_false(is.null(fw$covariate_tests))
   expect_equal(fw$covariate_tests, fe$covariate_tests, tolerance = 1e-6)
 })
+
+test_that("binomial fits do not depend on the scale of frequency weights", {
+  # glm()'s binomial start reads the weights as trial counts; weights in the
+  # thousands made the naive fit, and every method started from it, diverge
+  d <- gen_w(n = 400, family = "binomial", seed = 21)
+  m <- c("naive", "bca", "bcm", "cs")
+  fit <- function(s) mcglm(d$y, z_hat = d$zh, x = d$x, family = "binomial",
+                           method = m, p01 = 0.1, p10 = 0.15, pi_z = 0.4,
+                           weights = s * d$w)
+  f1 <- fit(1)
+  f2 <- fit(2000)
+  for (mm in m) {
+    expect_equal(coef(f2, method = mm), coef(f1, method = mm),
+                 tolerance = 1e-8, info = mm)
+    expect_equal(2000 * vcov(f2, method = mm), vcov(f1, method = mm),
+                 tolerance = 1e-6, info = mm)
+  }
+
+  x1 <- d$x[, 2]
+  fs <- function(s) simex(y ~ me(x1, 0.5), family = binomial(),
+                          data = data.frame(y = d$y, x1 = x1),
+                          weights = s * d$w, B = 10)
+  expect_equal(coef(fs(2000)), coef(fs(1)), tolerance = 1e-8)
+})
+
+test_that("multinomial onestep starts do not depend on the weight scale", {
+  skip_if_not_installed("RTMB")
+  set.seed(22)
+  n <- 400
+  x1 <- rnorm(n)
+  z <- rbinom(n, 1, 0.4)
+  zh <- ifelse(z == 1, 1 - rbinom(n, 1, 0.1), rbinom(n, 1, 0.15))
+  eta <- cbind(0, -0.5 + 0.8 * z + 0.3 * x1, -1 - 0.4 * z + 0.5 * x1)
+  y <- apply(exp(eta) / rowSums(exp(eta)), 1,
+             function(p) sample(0:2, 1, prob = p))
+  df <- data.frame(y = y, z = zh, x1 = x1)
+  Pi <- matrix(c(0.85, 0.15, 0.1, 0.9), 2)
+  w <- sample(1:4, n, replace = TRUE)
+  fit <- function(s) suppressWarnings(
+    mcglm(y ~ mc(z, Pi) + x1, data = df, family = "multinomial",
+          method = "onestep", pi_z = 0.4, weights = s * w, fix_omega = TRUE))
+  expect_equal(unlist(coef(fit(500), method = "onestep")),
+               unlist(coef(fit(1), method = "onestep")), tolerance = 1e-3)
+})

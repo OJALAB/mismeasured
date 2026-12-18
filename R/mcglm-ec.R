@@ -311,9 +311,14 @@
 #'     for \code{prevalence = "em"} (only \eqn{\Pi} transported), with
 #'     design weights normalised to sum to \eqn{n_V}.
 #' }
-#' Fitted by EM (closed-form M-steps for \eqn{\Pi, \pi}) followed by Newton
-#' steps; inference by the sandwich over units in the logit
-#' parametrisation of \eqn{(\Pi, \pi)}.
+#' With a misclassification model, \eqn{\Pi_{\hat z \ell}} becomes
+#' \eqn{\Pr(\hat Z = \hat z \mid Z = \ell, v)} of the per-class logits
+#' (same coefficients and slope constraint as the \code{estimate_mc()}
+#' object); with a prevalence model, \eqn{\pi_\ell} becomes
+#' \eqn{\Pr(Z = \ell \mid w)}. Fitted by EM (closed-form or weighted
+#' logit M-steps for \eqn{\Pi, \pi}) followed by Newton steps; inference by
+#' the sandwich over units in the logit parametrisation of
+#' \eqn{(\Pi, \pi)} (the model coefficients with a model).
 #' @keywords internal
 .mcglm_fit_il_validated <- function(psi_naive, y, xi_hat, z_hat, x, K,
                                     family, est, wt = NULL,
@@ -332,10 +337,19 @@
     stop("method = 'il' estimates the prevalence by maximum likelihood; ",
          "use control_mc(prevalence = 'validation') or 'em'.", call. = FALSE)
   v_prev <- !internal && prev_mode == "validation"
-  has_model <- !is.null(est$prevalence$model)  # misclass_formula: refused by mcglm()
+  # With a misclassification or prevalence model the prevalence is the
+  # multinomial logit of the estimate (intercept-only without a formula).
+  has_model <- isTRUE(est$rowwise)
+  has_mis <- !is.null(est$misclass$model)
   w_main <- est$designs$prev$main
   w_v <- if (has_model && v_prev) est$designs$prev$v else NULL
   q_w <- if (has_model) ncol(w_main) else 1L
+  if (has_mis) {
+    con <- est$misclass$model$constraint
+    V_main <- est$designs$mis$main
+    V_ext <- if (!internal) est$designs$mis$v
+    q_m <- ncol(V_main)
+  }
 
   Hm <- outer(z_hat, 0:s, "==") * 1
   omega_fix <- NULL
@@ -353,7 +367,7 @@
   # shrinkage (estimator = "eb" or "dirichlet"): sum_jl c T_jl log Pi_jl.
   cc <- if (is.null(est$shrinkage)) 0 else est$shrinkage$c
   Tm <- if (is.null(est$shrinkage)) matrix(0, K, K) else est$shrinkage$T
-  n_a <- s * K                       # Pi logits
+  n_a <- if (has_mis) sum(con$m) else s * K   # Pi logits or model
   n_b <- s * q_w                     # prevalence logits or model coefficients
   b_cols <- q + n_a + seq_len(n_b)
   softmax_rows <- function(eta) {
@@ -362,12 +376,19 @@
     ex / rowSums(ex)
   }
   unpack <- function(th) {
-    a <- matrix(th[q + seq_len(n_a)], s, K)
-    Pi <- apply(rbind(0, a), 2, function(v) exp(v - max(v)) / sum(exp(v - max(v))))
+    a <- th[q + seq_len(n_a)]
+    if (has_mis) {
+      beta <- .mc_mis_beta(a, con, K, q_m)
+      Pi <- NULL
+    } else {
+      beta <- NULL
+      Pi <- apply(rbind(0, matrix(a, s, K)), 2,
+                  function(v) exp(v - max(v)) / sum(exp(v - max(v))))
+    }
     b <- th[b_cols]
     if (has_model) {
       alpha <- matrix(b, s, q_w)
-      list(theta = th[seq_len(q)], Pi = Pi, alpha = alpha,
+      list(theta = th[seq_len(q)], Pi = Pi, beta = beta, alpha = alpha,
            P = .mc_prev_probs(alpha, w_main),
            P_v = if (v_prev) .mc_prev_probs(alpha, w_v) else NULL)
     } else {
@@ -394,10 +415,17 @@
     out
   }
 
+  # P(Z_hat = z_hat_i | Z = l, v_i) for the main-study rows
+  proxy_lik <- function(u) {
+    if (has_mis) .mc_mis_at(u$beta, V_main, z_hat, K)
+    else u$Pi[z_hat + 1L, , drop = FALSE]
+  }
+
   # Main-study rows (internal validation rows use their true category).
   main_parts <- function(th, jac = FALSE) {
     u <- unpack(th)
-    logprior <- log(u$Pi)[z_hat + 1L, , drop = FALSE] + log(u$P)
+    L <- proxy_lik(u)
+    logprior <- log(L) + log(u$P)
     pp <- .mcglm_ec_parts(u$theta, model, logprior, w = w, jac = jac)
     if (internal) {
       model_v <- .mcglm_ec_subset(model, vb$index)
@@ -406,7 +434,7 @@
       pp$U[vb$index, ] <- pv$U
       pp$omega[vb$index, ] <- omega_fix[vb$index, ]
       pp$loglik[vb$index] <- pv$loglik +
-        log(u$Pi[cbind(z_hat[vb$index] + 1L, vb$z + 1L)]) +
+        log(L[cbind(vb$index, vb$z + 1L)]) +
         log(u$P[cbind(vb$index, vb$z + 1L)])
       if (jac) {
         pn <- .mcglm_ec_parts(u$theta, model_v, logprior[vb$index, , drop = FALSE],
@@ -417,9 +445,14 @@
     G <- matrix(0, n, q + n_a + n_b)
     G[, seq_len(q)] <- pp$U
     om <- pp$omega
-    for (l in seq_len(K))
-      G[, q + (l - 1L) * s + seq_len(s)] <- om[, l] *
-        (Hm[, -1L, drop = FALSE] - rep(u$Pi[-1L, l], each = n))
+    if (has_mis) {
+      G[, q + seq_len(n_a)] <- .mc_mis_scores(u$beta, V_main, z_hat, om,
+                                              con, K)
+    } else {
+      for (l in seq_len(K))
+        G[, q + (l - 1L) * s + seq_len(s)] <- om[, l] *
+          (Hm[, -1L, drop = FALSE] - rep(u$Pi[-1L, l], each = n))
+    }
     G[, b_cols] <- prev_scores((om - u$P)[, -1L, drop = FALSE], w_main)
     list(G = G, loglik = pp$loglik, omega = om, J = pp$J, u = u)
   }
@@ -427,9 +460,14 @@
     if (internal) return(NULL)
     u <- unpack(th)
     G <- matrix(0, vb$n, q + n_a + n_b)
-    for (l in seq_len(K))
-      G[, q + (l - 1L) * s + seq_len(s)] <- dt * Zv[, l] *
-        (Hv[, -1L, drop = FALSE] - rep(u$Pi[-1L, l], each = vb$n))
+    if (has_mis) {
+      G[, q + seq_len(n_a)] <- .mc_mis_scores(u$beta, V_ext, vb$proxy,
+                                              dt * Zv, con, K)
+    } else {
+      for (l in seq_len(K))
+        G[, q + (l - 1L) * s + seq_len(s)] <- dt * Zv[, l] *
+          (Hv[, -1L, drop = FALSE] - rep(u$Pi[-1L, l], each = vb$n))
+    }
     if (v_prev)
       G[, b_cols] <- prev_scores(dt * (Zv - u$P_v)[, -1L, drop = FALSE], w_v)
     G
@@ -445,25 +483,50 @@
   total_loglik <- function(mp, u) {
     ll <- sum(w * mp$loglik) + if (cc > 0) sum(cc * Tm * log(u$Pi)) else 0
     if (!internal) {
-      ll <- ll + sum(dt * log(u$Pi[cbind(vb$proxy + 1L, vb$z + 1L)]))
+      L_v <- if (has_mis)
+        .mc_mis_at(u$beta, V_ext, vb$proxy, K)[cbind(seq_len(vb$n),
+                                                     vb$z + 1L)]
+      else u$Pi[cbind(vb$proxy + 1L, vb$z + 1L)]
+      ll <- ll + sum(dt * log(L_v))
       if (v_prev) ll <- ll + sum(dt * log(u$P_v[cbind(seq_len(vb$n), vb$z + 1L)]))
     }
     ll
   }
 
-  # EM: closed-form M-step for Pi, closed form (constant) or weighted
+  # EM: closed-form M-step for Pi (weighted logits per true class with a
+  # misclassification model), closed form (constant) or weighted
   # nnet::multinom (prevalence model) for the prevalence, weighted GLM for
   # (psi, tau).
   par_est <- est$map(est$eta)
-  th <- c(.mcglm_ec_start(psi_naive, model, xi_hat, wt), Pi_logits(unname(est$Pi)),
+  th <- c(.mcglm_ec_start(psi_naive, model, xi_hat, wt),
+          if (has_mis) unname(est$eta[est$blocks$Pi]) else
+            Pi_logits(unname(est$Pi)),
           if (has_model) as.numeric(par_est$alpha) else pi_logits(unname(est$pi)))
+  mis_mstep <- function(om) {
+    unlist(lapply(seq_len(K) - 1L, function(l) {
+      code <- (z_hat - l) %% K
+      V <- V_main
+      wts <- w * om[, l + 1L]
+      if (!internal) {
+        j <- vb$z == l
+        code <- c(code, (vb$proxy[j] - l) %% K)
+        V <- rbind(V, V_ext[j, , drop = FALSE])
+        wts <- c(wts, dt[j])
+      }
+      .mc_mis_fit(code, V, wts, K, con, l)
+    }))
+  }
   ll_old <- -Inf
   for (it in seq_len(500L)) {
     mp <- main_parts(th)
     om <- mp$omega
-    cnt <- crossprod(Hm * w, om) + cc * Tm   # K x K: [j, l]
-    if (!internal) cnt <- cnt + crossprod(Hv * dt, Zv)
-    Pi_new <- sweep(cnt, 2, colSums(cnt), "/")
+    if (has_mis) {
+      a_new <- mis_mstep(om)
+    } else {
+      cnt <- crossprod(Hm * w, om) + cc * Tm   # K x K: [j, l]
+      if (!internal) cnt <- cnt + crossprod(Hv * dt, Zv)
+      a_new <- Pi_logits(sweep(cnt, 2, colSums(cnt), "/"))
+    }
     if (has_model) {
       codes <- rep(0:s, each = n)
       design <- w_main[rep(seq_len(n), K), , drop = FALSE]
@@ -480,7 +543,7 @@
       b_new <- pi_logits(pc / sum(pc))
     }
     th_psi <- .mcglm_ec_mstep(th[seq_len(q)], model, om, w)
-    th <- c(th_psi, Pi_logits(Pi_new), b_new)
+    th <- c(th_psi, a_new, b_new)
     ll <- total_loglik(main_parts(th), unpack(th))
     if (abs(ll - ll_old) < 1e-11 * (1 + abs(ll))) break
     ll_old <- ll
@@ -511,10 +574,11 @@
 
   u <- unpack(th)
   # Delta method from the logits to the reported nuisance parameters (free
-  # entries of Pi, then pi or the prevalence-model coefficients).
+  # entries of Pi or the misclassification-model coefficients, then pi or
+  # the prevalence-model coefficients).
   to_eta <- function(lg) {
     uu <- unpack(c(th[seq_len(q)], lg))
-    c(as.numeric(uu$Pi[-1L, , drop = FALSE]),
+    c(if (has_mis) lg[seq_len(n_a)] else as.numeric(uu$Pi[-1L, , drop = FALSE]),
       if (has_model) as.numeric(uu$alpha) else uu$pi[-1L])
   }
   Jp <- .mc_num_jacobian(to_eta, th[-seq_len(q)])
@@ -529,8 +593,14 @@
   dimnames(V_eta) <- list(eta_names, eta_names)
   lev <- est$levels
   Pi <- u$Pi
+  if (has_mis)   # average over the main-study rows, as in estimate_mc()
+    Pi <- .mc_average_par(list(alpha = u$alpha, beta = u$beta),
+                          list(prev = list(main = w_main),
+                               mis = list(main = V_main)), K,
+                          w_main = w)$Pi
   dimnames(Pi) <- list(z_hat = lev, z = lev)
-  pi <- stats::setNames(if (has_model) colMeans(u$P) else u$pi, lev)
+  pi <- stats::setNames(if (has_model) colSums(w * u$P) / sum(w) else u$pi,
+                        lev)
   W <- NULL
   if (!has_model) {
     W <- .mcglm_predictive_matrix(u$Pi, u$pi)
@@ -543,6 +613,9 @@
        iterations = sol$iter, em_iterations = it,
        nuisance = list(Pi = Pi, pi_z = pi, W = W,
                        alpha = if (has_model) u$alpha else NULL,
+                       beta = u$beta,
+                       eta = stats::setNames(to_eta(th[-seq_len(q)]),
+                                             eta_names),
                        vcov = V_eta,
                        sigma = if (model$has_sigma) exp(th[p + 1L]) else NULL,
                        prevalence = if (internal) "joint" else prev_mode,

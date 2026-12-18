@@ -289,7 +289,7 @@ audited:
 ```{r covdep-validation}
 idx_x <- 1:800
 val_x <- validation_sample(z[idx_x], index = idx_x)
-mv <- c("naive", "cs", "sub", "ec", "cs_akn")
+mv <- c("naive", "cs", "sub", "ec", "il", "cs_akn")
 fit_v <- mcglm(y ~ mc(z) + x1, data = dfx, method = mv, validation = val_x,
                misclass_formula = ~ x1, prevalence_formula = ~ x1)
 fit_v0 <- suppressWarnings(
@@ -311,7 +311,76 @@ that the audit contradicts them; the tests are kept in the fit:
 fit_v0$covariate_tests[, c("check", "part", "statistic", "df", "p.value")]
 ```
 
-`il` and `onestep` are not yet available with `misclass_formula`.
+`il` estimates the model coefficients jointly with the regression.
+`onestep` is not available with the formulas. `cs_akn` suits accurate
+classifiers only here: it inverts the estimated misclassification matrix
+of every row, and stops when the classifier is close to guessing at some
+covariate value.
+
+### Covariate-dependent misclassification ($K > 2$)
+
+For $K > 2$, `misclass_formula` fits one multinomial logit of the proxy
+per true category $\ell$, with the correct classification as baseline:
+$$
+\Pr(\hat Z = (\ell + c) \bmod K \mid Z = \ell, v)
+\propto \exp(a_{\ell c} + v^\top b_\ell), \quad c = 1, \dots, K - 1.
+$$
+Each error type keeps its own intercept $a_{\ell c}$, and the slopes
+$b_\ell$ are shared by the errors of category $\ell$: the covariates
+change how often a category is misclassified, not where its errors go.
+That needs $K(K - 1) + K(q - 1)$ coefficients for $q$ design columns
+instead of $K(K - 1)q$. `control_mc(misclass_slopes = "separate")` gives
+every error type its own slopes, which needs a larger audit. Below,
+category 1 is misclassified more often for large $x_1$, category 2 for
+small $x_1$, and the prevalence depends on $x_1$ too:
+
+```{r covdep-k3}
+n   <- 5000
+x1  <- rnorm(n)
+e   <- cbind(0, -0.3 + x1, -0.8 - x1)          # P(Z = l | x1)
+Z   <- apply(exp(e) / rowSums(exp(e)), 1, function(p) sample(0:2, 1, prob = p))
+err <- rbinom(n, 1, plogis(c(-2.5, -2.2, -2.2)[Z + 1] +
+                             c(0, 1.2, -1.2)[Z + 1] * x1))
+Zh  <- ifelse(err == 1, (Z + sample(1:2, n, TRUE, prob = c(0.7, 0.3))) %% 3, Z)
+y3  <- rpois(n, exp(0.3 + 0.5 * (Z == 1) - 0.4 * (Z == 2) + 0.3 * x1))
+df3 <- data.frame(y = y3, z = Zh, x1 = x1)
+
+val3 <- validation_sample(Z[1:1000], index = 1:1000)
+m3 <- c("naive", "bca", "cs", "sub", "ec", "il")
+fit3x <- mcglm(y ~ mc(z) + x1, data = df3, K = 3, method = m3,
+               validation = val3, misclass_formula = ~ x1,
+               prevalence_formula = ~ x1)
+fit30 <- suppressWarnings(
+  mcglm(y ~ mc(z) + x1, data = df3, K = 3, method = m3, validation = val3))
+g3 <- rbind(sapply(m3, function(k) coef(fit30, method = k)[1:2]),
+            sapply(m3, function(k) coef(fit3x, method = k)[1:2]),
+            sapply(m3, function(k) fit3x$se[[k]][1:2]))
+rownames(g3) <- paste(c("constant", "constant", "formulas", "formulas",
+                        "se_formulas", "se_formulas"), c("gamma1", "gamma2"))
+round(g3, 3)
+```
+
+The true effects are $\gamma = (0.5, -0.4)$. With constant
+probabilities `il` gives `r f3(g3["constant gamma2", "il"])` for
+$\gamma_2$; with the formulas `r f3(g3["formulas gamma2", "il"])`
+(standard error `r f3(g3["se_formulas gamma2", "il"])`). `bca` corrects
+only to first order and stays biased; `cs` has the largest standard
+errors. `cs_akn` is left out: categories 1 and 2 are misclassified about
+half the time at extreme $x_1$, where it is not suitable. The fitted
+model is in the `mc_estimate` component:
+
+```{r covdep-k3-model}
+fit3x$mc_estimate
+eta3 <- fit3x$mc_estimate$eta
+round(eta3[startsWith(names(eta3), "Pi")], 2)
+```
+
+`Pi[j,l]:(Intercept)` is the intercept $a_{\ell c}$ of the error
+$\ell \to j$ and `Pi[err,l]:x1` the shared slope $b_\ell$: close to 0,
+1.2 and $-1.2$ here. An error that no audited unit shows is fixed at
+probability 0 with a warning, and `print()` lists it, so a sparse audit
+still fits; every true category needs correctly classified audited
+units.
 
 ### Confidence intervals
 
@@ -372,10 +441,14 @@ jointly (`fitg$nuisance$il$sigma`).
   (`prevalence_formula = ~ ...`), or use `cs_akn`, which needs only $\Pi$.
   Without either, all other methods are biased; with an internal audit
   `mcglm()` tests for this association and warns.
-* **The error rates may depend on the covariates ($K = 2$):** add
-  `misclass_formula = ~ ...` (all methods except `il` and `onestep`);
+* **The error rates may depend on the covariates:** add
+  `misclass_formula = ~ ...` (all methods except `onestep`);
   `cs_akn` relies on the error rates and is biased without it. `mcglm()`
-  tests this too in internal audits.
+  tests this too in internal audits. With `misclass_formula`, use
+  `cs_akn` only for accurate classifiers: it inverts the misclassification
+  matrix of every row, so rows where the classifier is close to guessing
+  dominate it, and `mcglm()` stops when any row comes near singular.
+  Prefer `sub`, `ec` or `il` with a prevalence model.
 * **Only $\Pi$ is credible (e.g. an external benchmark with another
   prevalence):** `cs_akn`, or the other methods with the prevalence
   re-estimated from the main study (`control_mc(prevalence = "em")`).

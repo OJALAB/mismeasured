@@ -2,13 +2,25 @@
 % Please edit documentation in R/mcglm-akn.R
 \name{.akn_check_rates}
 \alias{.akn_check_rates}
-\title{Guard against near-singular per-observation AKN transforms (K = 2)}
+\title{Guard against near-singular AKN transforms with binary rates (K = 2)}
 \usage{
-.akn_check_rates(p01, p10, control = control_mc())
+.akn_check_rates(
+  p01,
+  p10,
+  control = control_mc(),
+  source = c("supplied", "estimated")
+)
+}
+\arguments{
+\item{source}{\code{"supplied"} or \code{"estimated"} rates, for the
+message.}
 }
 \description{
-With per-observation \code{p01} and \code{p10} the surrogate divides by
-\eqn{1 - p_{01}(x_i) - p_{10}(x_i)}; flags its smallest absolute value
-below \code{control$sigma_min}.
+The surrogate divides by \eqn{1 - p_{01}(x_i) - p_{10}(x_i)}. When its
+smallest absolute value is below \code{control$sigma_min}, constant
+rates are flagged per \code{control$on_ill}; rates that vary by row
+(supplied per observation or estimated with \code{misclass_formula})
+stop the fit unless \code{on_ill = "none"}: a few rows near zero
+dominate the corrected score and its variance.
 }
 \keyword{internal}
