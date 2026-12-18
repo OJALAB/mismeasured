@@ -381,3 +381,37 @@
     .mcglm_compute_Mhat_multi_numerical(psi, x, K, mu_fun, Pi, pi_z, wt = wt)
   }
 }
+
+#' glm.fit() with a start that does not depend on the scale of the weights
+#'
+#' The binomial initialiser of \code{glm()} reads prior weights as trial
+#' counts, \code{mustart = (w * y + 0.5) / (w + 1)}, so 0/1 responses with
+#' frequency weights in the hundreds or thousands start IRLS at probabilities
+#' next to 0 and 1, from where it can diverge to coefficients near 1e15.
+#' Weights rescaled to mean 1 have the same estimating equations and the
+#' usual start; their solution then starts the fit with the original weights,
+#' which keeps the standard errors \code{glm()} gives for frequency weights.
+#' Other families, and fits given starting values, go to \code{glm.fit()}
+#' unchanged. Use as \code{glm(..., method = .glm_fit_wt)}.
+#' @param x,y,weights,start,etastart,mustart,offset,family,... As in
+#'   \code{\link[stats]{glm.fit}}.
+#' @return The \code{glm.fit()} result.
+#' @keywords internal
+.glm_fit_wt <- function(x, y, weights = NULL, start = NULL, etastart = NULL,
+                        mustart = NULL, offset = NULL,
+                        family = stats::gaussian(), ...) {
+  scale <- if (is.null(weights)) 1 else mean(weights)
+  if (family$family %in% c("binomial", "quasibinomial") && is.null(start) &&
+      is.null(etastart) && is.null(mustart) && is.finite(scale) &&
+      scale > 0 && scale != 1) {
+    b <- tryCatch(suppressWarnings(stats::glm.fit(
+      x, y, weights = weights / scale, offset = offset, family = family,
+      ...))$coefficients, error = function(e) NULL)
+    if (!is.null(b) && all(is.finite(b[!is.na(b)]))) {
+      b[is.na(b)] <- 0
+      start <- b
+    }
+  }
+  stats::glm.fit(x, y, weights = weights, start = start, etastart = etastart,
+                 mustart = mustart, offset = offset, family = family, ...)
+}

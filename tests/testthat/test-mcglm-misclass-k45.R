@@ -234,3 +234,51 @@ test_that("K = 5 formulas remove the bias when the probabilities depend on x", {
               label = mm)
   expect_gt(max(abs(coef(f, method = "naive") - d$truth) / f$se$naive), 5)
 })
+
+# K = 7 audit with a 3-level factor, sparse (class, level) cells, error
+# types that never occur and design weights between 36 and 236.
+.k7_audit <- function(seed, nv = 1500L) {
+  set.seed(seed)
+  z <- sample(0:6, nv, TRUE, prob = c(0.04, 0.4, 0.18, 0.06, 0.11, 0.07, 0.14))
+  lev_p <- rbind(c(.15, .8, .05), c(.9, .09, .01), c(.92, .03, .05),
+                 c(.6, .02, .38), c(.8, .03, .17), c(.2, .04, .76),
+                 c(.15, .02, .83))
+  level <- factor(vapply(z, function(l) sample(3L, 1L, prob = lev_p[l + 1L, ]),
+                         1L), 1:3, c("other", "manager", "physical"))
+  rec <- rbind(c(.5, .93, .9), c(.93, .67, .68), c(.84, .5, .67),
+               c(.76, .45, .93), c(.83, .58, .97), c(.71, .6, .93),
+               c(.5, .7, .91))
+  err <- rbinom(nv, 1L, 1 - rec[cbind(z + 1L, as.integer(level))])
+  dest <- list(1:3, 1:6, 1:6, 1:2, 1:5, c(1L, 4L), 2:6)
+  shift <- vapply(z, function(l) {
+    d <- dest[[l + 1L]]
+    d[sample.int(length(d), 1L)]
+  }, 1L)
+  data.frame(z = z, z_hat = ifelse(err == 1L, (z + shift) %% 7L, z),
+             w = runif(nv, 36, 236), level = level)
+}
+
+test_that("K = 7 shared slopes with large design weights give the saturated MLE", {
+  # glm.fit()'s binomial start treats weights as numbers of trials; with
+  # design weights near 130 the shared-slope logit used to diverge
+  a <- .k7_audit(2L)
+  expect_gt(min(table(a$z, a$level)), 0L)
+  main <- expand.grid(z_hat = 0:6, level = levels(a$level))
+  main$n <- seq(5, by = 37, length.out = nrow(main))
+  vs <- validation_sample(a$z, a$z_hat, weights = a$w, data = a["level"])
+  fit <- function(slopes) suppressWarnings(estimate_mc(
+    vs, z_hat = main$z_hat, K = 7L, main_weights = main$n, data = main,
+    misclass_formula = ~ level, control = control_mc(misclass_slopes = slopes)))
+  sh <- fit("shared")
+  se <- fit("separate")
+  # with a factor covariate both models are saturated in "misclassified or
+  # not": recall is the design-weighted share in each (class, level) cell,
+  # and the average Pi weights the main rows by main_weights
+  rec <- tapply(a$w * (a$z_hat == a$z), list(a$z, a$level), sum) /
+    tapply(a$w, list(a$z, a$level), sum)
+  expected <- vapply(0:6, function(l)
+    sum(main$n * rec[l + 1L, as.character(main$level)]) / sum(main$n), 0)
+  expect_equal(unname(diag(sh$Pi)), expected, tolerance = 1e-6)
+  expect_equal(unname(diag(se$Pi)), expected, tolerance = 1e-5)
+  expect_lt(max(abs(sh$eta)), 50)
+})

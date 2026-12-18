@@ -29,6 +29,10 @@ misclassified on the covariates and the constant split of the errors
 among the other categories, so the fit is a weighted logistic
 regression plus proportions (intercept of error type \eqn{c}: the
 logit intercept plus \eqn{\log} of its share). Error types fixed at
-zero are left out.
+zero are left out. The weights are scaled to mean 1 for the logit,
+which leaves its estimating equations unchanged: \code{glm.fit()}'s
+binomial starting values treat weights as numbers of trials, so large
+design weights start it at fitted probabilities near 0 and 1, from
+which it can diverge.
 }
 \keyword{internal}

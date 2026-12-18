@@ -328,6 +328,9 @@ test_that("frequency weights equal the expanded data with the formulas", {
               mc_control = .mf_quiet)
   expect_equal(unname(fw$mc_estimate$eta), unname(fe$mc_estimate$eta),
                tolerance = 1e-6)
+  # the reported averages weight the main rows by their frequency weights
+  expect_equal(fw$mc_estimate$Pi, fe$mc_estimate$Pi, tolerance = 1e-8)
+  expect_equal(fw$mc_estimate$pi, fe$mc_estimate$pi, tolerance = 1e-8)
   for (mm in meths) {
     expect_equal(coef(fw, method = mm), coef(fe, method = mm),
                  tolerance = 1e-6, label = mm)

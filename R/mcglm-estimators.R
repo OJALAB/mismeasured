@@ -13,7 +13,8 @@
   if (is.null(wt)) {
     fit <- stats::glm(y ~ . - 1, data = dat, family = fam)
   } else {
-    fit <- stats::glm(y ~ . - 1, data = dat, family = fam, weights = wt)
+    fit <- stats::glm(y ~ . - 1, data = dat, family = fam, weights = wt,
+                      method = .glm_fit_wt)
   }
   list(
     coefficients = unname(stats::coef(fit)),
@@ -132,7 +133,8 @@
   if (is.null(wt)) {
     fit <- stats::glm(y ~ . - 1, data = dat, family = fam)
   } else {
-    fit <- stats::glm(y ~ . - 1, data = dat, family = fam, weights = wt)
+    fit <- stats::glm(y ~ . - 1, data = dat, family = fam, weights = wt,
+                      method = .glm_fit_wt)
   }
   list(
     coefficients = unname(stats::coef(fit)),

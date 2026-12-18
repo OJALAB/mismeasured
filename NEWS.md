@@ -166,6 +166,11 @@
   category l, proxy j) is fixed at probability 0 with a warning, instead
   of stopping `estimate_mc()`; `print()` lists the fixed errors. Every
   true category still needs correctly classified validation units.
+* **Averages of a covariate-dependent estimate are weighted.** The
+  average `Pi` and `pi` that `estimate_mc()` (and `"il"`) report weight the
+  main-study rows by `main_weights`, so frequency-weighted (aggregated)
+  data give the same averages as the expanded data; averages over
+  validation rows use their design weights.
 * **`"cs_akn"` stops on a near-singular per-row transform.** With rates
   that vary by row (estimated, or supplied per observation),
   `"cs_akn"` stops when `|1 - p01(x) - p10(x)|` (K = 2), or the smallest
@@ -253,6 +258,17 @@
   frequencies (`glm()` reads them as precisions); `print()` and `summary()`
   report the degrees of freedom of the expanded data. Coefficients and
   `vcov()` of every method already equalled those of the expanded data.
+* **Large frequency weights with a binomial outcome.** `glm()` reads
+  binomial weights as trial counts when it picks starting values, so
+  weights in the thousands made the naive fit diverge (coefficients near
+  1e15), and every method of `mcglm()` and `simex()` that starts from it
+  diverged too; the starting values of the multinomial `"onestep"` failed
+  already at weights in the hundreds. Starting values now come from the
+  weights rescaled to mean 1, so estimates no longer depend on the scale of
+  the weights, and standard errors still treat them as frequencies.
+* **Shared slopes for K > 2 with large design weights** (new in this
+  version) gave wrong misclassification rates for the same reason; the
+  binary fit behind them now uses the weights rescaled to mean 1.
 * Internal validation stratified by the proxy (`strata = "z_hat"`) with
   main-study frequency weights: the default stratum weights `N_h / n_h`
   now count the validated units with their frequency weights, as `N_h`

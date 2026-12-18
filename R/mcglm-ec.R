@@ -596,9 +596,11 @@
   if (has_mis)   # average over the main-study rows, as in estimate_mc()
     Pi <- .mc_average_par(list(alpha = u$alpha, beta = u$beta),
                           list(prev = list(main = w_main),
-                               mis = list(main = V_main)), K)$Pi
+                               mis = list(main = V_main)), K,
+                          w_main = w)$Pi
   dimnames(Pi) <- list(z_hat = lev, z = lev)
-  pi <- stats::setNames(if (has_model) colMeans(u$P) else u$pi, lev)
+  pi <- stats::setNames(if (has_model) colSums(w * u$P) / sum(w) else u$pi,
+                        lev)
   W <- NULL
   if (!has_model) {
     W <- .mcglm_predictive_matrix(u$Pi, u$pi)

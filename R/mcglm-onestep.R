@@ -61,7 +61,7 @@
   xi_hat <- cbind(z_hat, x)
   naive_fit <- stats::glm(y ~ . - 1,
     data = data.frame(y = y, xi_hat),
-    family = fam, weights = wt_data
+    family = fam, weights = wt_data, method = .glm_fit_wt
   )
   b_init <- unname(stats::coef(naive_fit))
 
@@ -138,7 +138,7 @@
   xi_hat <- cbind(d_hat, x)
   naive_fit <- stats::glm(y ~ . - 1,
     data = data.frame(y = y, xi_hat),
-    family = fam, weights = wt_data
+    family = fam, weights = wt_data, method = .glm_fit_wt
   )
   b_init <- unname(stats::coef(naive_fit))
 
@@ -226,7 +226,8 @@
     tryCatch({
       fit_j <- stats::glm(y_bin ~ . - 1,
         data = data.frame(y_bin = y_bin, xi_naive),
-        family = stats::binomial(), weights = wt_data
+        family = stats::binomial(), weights = wt_data,
+        method = .glm_fit_wt
       )
       theta_init[((jj - 1) * block_size + 1):(jj * block_size)] <-
         unname(stats::coef(fit_j))
@@ -291,7 +292,8 @@
     tryCatch({
       fit_j <- stats::glm(y_bin ~ . - 1,
         data = data.frame(y_bin = y_bin, xi),
-        family = stats::binomial(), weights = wt_data
+        family = stats::binomial(), weights = wt_data,
+        method = .glm_fit_wt
       )
       psi[((jj - 1) * block_size + 1):(jj * block_size)] <-
         unname(stats::coef(fit_j))

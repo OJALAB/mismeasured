@@ -356,7 +356,8 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
                                  columns = colnames(if (is.null(d$main)) d$v
                                                     else d$main))
     nuis$prevalence$model <- if (has_prev) describe(prev)
-    par <- .mc_average_par(nuis$map(nuis$eta), designs, K)
+    par <- .mc_average_par(nuis$map(nuis$eta), designs, K,
+                           w_main = main_weights, w_v = vb$d * vb$w_v)
   }
   dimnames(par$Pi) <- list(z_hat = levels, z = levels)
   if (!is.null(par$W)) dimnames(par$W) <- list(z_hat = levels, z = levels)
@@ -399,26 +400,31 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
 #' Average probabilities of a covariate-dependent estimate
 #'
 #' With a prevalence or misclassification model, reports
-#' \eqn{\bar\pi_\ell} (the mean of \eqn{\Pr(Z = \ell \mid x_i)}) and the
-#' marginal \eqn{\Pi_{j\ell} = \sum_i \Pr(\hat Z = j \mid Z = \ell, x_i)
-#' \Pr(Z = \ell \mid x_i) / \sum_i \Pr(Z = \ell \mid x_i)} over the
-#' main-study rows, or over the validation rows when the main-study
-#' covariates are not available.
+#' \eqn{\bar\pi_\ell} (the weighted mean of \eqn{\Pr(Z = \ell \mid x_i)})
+#' and the marginal \eqn{\Pi_{j\ell} = \sum_i w_i \Pr(\hat Z = j \mid
+#' Z = \ell, x_i) \Pr(Z = \ell \mid x_i) / \sum_i w_i \Pr(Z = \ell \mid
+#' x_i)} over the main-study rows (\eqn{w_i}: main-study frequency
+#' weights), or over the validation rows (\eqn{w_i}: design weights) when
+#' the main-study covariates are not available.
+#' @param w_main,w_v Weights of the main-study and validation rows
+#'   (\code{NULL}: equal).
 #' @keywords internal
-.mc_average_par <- function(par, designs, K) {
+.mc_average_par <- function(par, designs, K, w_main = NULL, w_v = NULL) {
   pr <- designs$prev
   ms <- designs$mis
   use_main <- !is.null(pr$main) && (is.null(ms) || !is.null(ms$main))
   P <- .mc_prev_probs(par$alpha, if (use_main) pr$main else pr$v)
+  w <- if (use_main) w_main else w_v
+  if (is.null(w)) w <- rep(1, nrow(P))
   if (!is.null(ms)) {
     V <- if (use_main) ms$main else ms$v
     Pi <- matrix(0, K, K)
     for (l in seq_len(K))
       Pi[, l] <- colSums(.mc_mis_probs(par$beta[[l]], V, l - 1L, K) *
-                           P[, l]) / sum(P[, l])
+                           (w * P[, l])) / sum(w * P[, l])
     par$Pi <- Pi
   }
-  par$pi <- colMeans(P)
+  par$pi <- colSums(w * P) / sum(w)
   par$W <- NULL
   par
 }

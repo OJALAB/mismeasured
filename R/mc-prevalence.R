@@ -194,7 +194,11 @@
 #' among the other categories, so the fit is a weighted logistic
 #' regression plus proportions (intercept of error type \eqn{c}: the
 #' logit intercept plus \eqn{\log} of its share). Error types fixed at
-#' zero are left out.
+#' zero are left out. The weights are scaled to mean 1 for the logit,
+#' which leaves its estimating equations unchanged: \code{glm.fit()}'s
+#' binomial starting values treat weights as numbers of trials, so large
+#' design weights start it at fitted probabilities near 0 and 1, from
+#' which it can diverge.
 #' @param code Proxy codes \eqn{(\hat z - \ell) \bmod K} (0: correct).
 #' @param V Design matrix.
 #' @param weights Non-negative weights.
@@ -215,7 +219,8 @@
   }
   fit <- suppressWarnings(stats::glm.fit(
     V[keep, , drop = FALSE], as.numeric(code[keep] != 0L),
-    weights = weights[keep], family = stats::quasibinomial(),
+    weights = weights[keep] / mean(weights[keep]),
+    family = stats::quasibinomial(),
     control = stats::glm.control(epsilon = 1e-12, maxit = 100)))
   b <- fit$coefficients
   b[is.na(b)] <- 0
