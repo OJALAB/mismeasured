@@ -377,6 +377,13 @@
   cc <- if (is.null(est$shrinkage)) 0 else est$shrinkage$c
   Tm <- if (is.null(est$shrinkage)) matrix(0, K, K) else est$shrinkage$T
   n_a <- if (has_mis) sum(con$m) else s * K   # Pi logits or model
+  # pseudo-units of control_mc(misclass_prior = c), each weighing as much
+  # as an audited unit of its class in these equations
+  mprior <- if (has_mis) est$misclass$model$prior
+  u_il <- if (!is.null(mprior)) {
+    if (internal) .mc_mis_prior_unit(vb$z, w[vb$index], vb$w_v, K) else
+      .mc_mis_prior_unit(vb$z, dt, rep(1, vb$n), K)
+  }
   n_b <- s * q_w                     # prevalence logits or model coefficients
   b_cols <- q + n_a + seq_len(n_b)
   softmax_rows <- function(eta) {
@@ -495,6 +502,9 @@
     if (cc > 0)
       out[q + seq_len(n_a)] <- out[q + seq_len(n_a)] +
         .mc_shrink_penalty(unpack(th)$Pi, cc, Tm)
+    if (!is.null(mprior))
+      out[q + seq_len(n_a)] <- out[q + seq_len(n_a)] +
+        .mc_mis_prior_score(unpack(th)$beta, mprior, con, K, u_il)
     out
   }
   # Analytic Jacobian of the score (Louis' identity). For main-study row i
@@ -617,6 +627,9 @@
         j <- q + (l - 1L) * s + seq_len(s)
         J[j, j] <- J[j, j] + Pi_hess(u$Pi[-1L, l], cc * sum(Tm[, l]))
       }
+    if (ext && !is.null(mprior))
+      J[a_cols, a_cols] <- J[a_cols, a_cols] -
+        .mc_mis_prior_info(u$beta, mprior, con, K, u_il)
     J
   }
   total_jac <- function(th) {
@@ -627,6 +640,8 @@
 
   total_loglik <- function(mp, u) {
     ll <- sum(w * mp$loglik) + if (cc > 0) sum(cc * Tm * log(u$Pi)) else 0
+    if (!is.null(mprior))
+      ll <- ll + .mc_mis_prior_loglik(u$beta, mprior, K, u_il)
     if (!internal) {
       L_v <- if (has_mis)
         .mc_mis_at(u$beta, V_ext, vb$proxy, K)[cbind(seq_len(vb$n),
@@ -663,7 +678,8 @@
         V <- rbind(V, V_ext[j, , drop = FALSE])
         wts <- c(wts, dt[j])
       }
-      .mc_mis_fit(code, V, wts, K, con, l)
+      .mc_mis_fit(code, V, wts, K, con, l,
+                  prior = .mc_mis_prior_data(mprior, l, u_il))
     }))
   }
   em_run <- function(th, tol, maxit = 500L) {
@@ -731,6 +747,13 @@
   if (!internal) vb_meat$w_v <- rep(1, vb$n)
   B <- .mc_meat(G_m, G_v, vb_meat, w, n)
   Q <- length(th)
+  B_prior <- NULL
+  if (!is.null(mprior)) {
+    B_prior <- matrix(0, Q, Q)
+    B_prior[q + seq_len(n_a), q + seq_len(n_a)] <-
+      .mc_mis_prior_info(unpack(th)$beta, mprior, con, K, u_il^2)
+    B <- B + B_prior
+  }
   if (control$variance == "conditional") {
     V <- matrix(NA_real_, Q, Q)
     V[seq_len(q), seq_len(q)] <- .mc_sandwich_or_na(
@@ -760,7 +783,7 @@
                                th)
     transport <- .mcglm_il_transport_test(A, G_m, G_v, vb_meat, w, n,
                                           main_parts(th)$G_pi, G_th, n_a, K,
-                                          s, has_mis, est)
+                                          s, has_mis, est, B_prior)
   }
   u <- unpack(th)
   # Delta method from the logits to the reported nuisance parameters (free

@@ -393,8 +393,10 @@
 #'   \emph{Covariate-dependent misclassification} and
 #'   \code{control_mc(misclass_slopes = )} for K > 2). Errors that no
 #'   validation unit shows are fixed at probability 0, with a warning (see
-#'   \code{\link{estimate_mc}}). \code{NULL} (default) estimates one
-#'   misclassification matrix.
+#'   \code{\link{estimate_mc}}); \code{control_mc(misclass_prior = 1)}
+#'   keeps the fit finite when an error type is absent at one level of a
+#'   covariate or a level has no audited unit of a class. \code{NULL}
+#'   (default) estimates one misclassification matrix.
 #' @param prevalence_formula Optional one-sided formula for a prevalence
 #'   \eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
 #'   \code{validation} (with \code{control_mc(prevalence = "validation")},

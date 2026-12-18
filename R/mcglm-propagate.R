@@ -130,7 +130,9 @@
   A <- .mc_num_jacobian(total, theta)
   G_m <- cbind(rows(theta), if (is.null(r$m)) matrix(0, n, q) else r$m)
   G_v <- cbind(matrix(0, vb$n, 2L * p), r$v)
-  V <- .mc_sandwich_or_na(A, .mc_meat(G_m, G_v, vb, w, n), toupper(type))
+  V <- .mc_sandwich_or_na(
+    A, .mc_add_prior_meat(.mc_meat(G_m, G_v, vb, w, n), est, 2L * p),
+    toupper(type))
   V[p + seq_len(p), p + seq_len(p), drop = FALSE]
 }
 

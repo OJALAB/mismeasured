@@ -421,27 +421,48 @@
 #' @param K Number of categories.
 #' @param con Output of \code{.mc_mis_constraint}.
 #' @param l True class (0-based).
+#' @param prior Optional pseudo-units of the class
+#'   (\code{.mc_mis_prior_data}): rows \code{V} with weights \code{a},
+#'   spread over the proxy codes as \code{T}; they enter as fractional
+#'   observations.
 #' @return Free parameters \eqn{\theta_\ell}.
 #' @keywords internal
-.mc_mis_fit <- function(code, V, weights, K, con, l) {
+.mc_mis_fit <- function(code, V, weights, K, con, l, prior = NULL) {
   obs <- which(!con$zero[[l + 1L]])     # error types that are modelled
   if (!length(obs)) return(numeric(0))
   keep <- weights > 0 & code %in% c(0L, obs)
   if (!con$shared) {
     lev <- c(0L, obs)
-    return(as.numeric(.mc_multinom(match(code[keep], lev) - 1L,
-                                   V[keep, , drop = FALSE], weights[keep],
-                                   length(lev))))
+    cd <- match(code[keep], lev) - 1L
+    X <- V[keep, , drop = FALSE]
+    wt <- weights[keep]
+    if (!is.null(prior)) {
+      for (k in seq_along(lev)) {
+        pw <- prior$a * prior$T[lev[k] + 1L]
+        cd <- c(cd, rep(k - 1L, length(pw)))
+        X <- rbind(X, prior$V)
+        wt <- c(wt, pw)
+      }
+    }
+    return(as.numeric(.mc_multinom(cd, X, wt, length(lev))))
+  }
+  y <- as.numeric(code[keep] != 0L)
+  X <- V[keep, , drop = FALSE]
+  wt <- weights[keep]
+  share <- vapply(obs, function(c) sum(weights[keep & code == c]),
+                  numeric(1))
+  if (!is.null(prior)) {
+    y <- c(y, rep(1 - prior$T[1L], nrow(prior$V)))
+    X <- rbind(X, prior$V)
+    wt <- c(wt, prior$a)
+    share <- share + sum(prior$a) * prior$T[obs + 1L]
   }
   fit <- suppressWarnings(stats::glm.fit(
-    V[keep, , drop = FALSE], as.numeric(code[keep] != 0L),
-    weights = weights[keep] / mean(weights[keep]),
+    X, y, weights = wt / mean(wt),
     family = stats::quasibinomial(),
     control = stats::glm.control(epsilon = 1e-12, maxit = 100)))
   b <- fit$coefficients
   b[is.na(b)] <- 0
-  share <- vapply(obs, function(c) sum(weights[keep & code == c]),
-                  numeric(1))
   c(b[con$icol] + log(share / sum(share)), b[-con$icol])
 }
 

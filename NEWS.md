@@ -38,6 +38,46 @@
 
 ## New features
 
+* **`confint()` for `estimate_mc()` objects** (also `fit$mc_estimate`).
+  Wald intervals for the misclassification parameters, and an interval for
+  the prevalence of every class in every cell of a factor
+  `prevalence_formula` (one cell without a formula), including the
+  reference class and classes fixed at 0. With `prevalence = "em"` each
+  cell's maximum likelihood is re-solved without the bound at 0 (with a
+  constant `Pi` this is `Pi^{-1} p`), and its Wald interval, whose
+  sandwich includes the estimation of `Pi`, is kept inside [0, 1]: a
+  class at 0 gets [0, upper], an interior class the usual Wald interval,
+  and an interval that misses [0, 1] is `NA` with a warning (the proxies
+  do not fit the audit's `Pi` there). With `prevalence = "validation"` the
+  audit's shares get Clopper-Pearson intervals at the effective sample
+  size in the cell. In a K = 3 simulation with an external audit and a
+  class with prevalence 0, 0.005, 0.01 or 0.03 in one cell (estimated at 0
+  in 44%, 44%, 38% and 10% of samples under `"em"`), the new intervals
+  covered 94%, 95%, 95% and 96% (`"em"`) and 100%, 99%, 99% and 97%
+  (`"validation"`), where Wald intervals, which do not exist for a class
+  at 0, covered 51-87% and 0-86%.
+* **Pseudo-units for a misclassification model:
+  `control_mc(misclass_prior = c)`.** When an error type never occurs at
+  one level of a covariate (separation), or a level has no audited unit of
+  a class, the maximum-likelihood logits of `misclass_formula` diverge or
+  are not identified and every standard error is `NA`. With `c > 0`, each
+  true class gets `c` pseudo-units per coefficient, spread over the
+  distinct covariate patterns of the audit and the main study by their
+  leverage (with factors, `c` per cell) and classified as the class's
+  audited units are overall: a Dirichlet-type penalty towards the class's
+  constant misclassification probabilities. The pseudo-units weigh as much
+  as an audited unit of the class and also enter the sandwich's meat, so a
+  cell the audit says nothing about keeps the uncertainty of `c` units.
+  `estimate_mc()`, every `mcglm()` method (including `"il"`, its analytic
+  Jacobian and the transport test) and the bootstrap use them. In a K = 3
+  simulation with an external audit in which one class is never
+  misclassified at one level and another has no audited unit there,
+  `"ec"` had `NA` standard errors in all 200 samples without the prior;
+  with `c = 1` they were finite and the class coefficients covered 99% and
+  96% (the first conservatively: mean standard error 0.080 against a
+  standard deviation of 0.065). On data without these problems `c = 1`
+  left coverage at 95-96% and the bias below 0.011. The default `c = 0`
+  keeps maximum likelihood.
 * **Bounded refit when `"sub"`, `"cs"` or `"cs_akn"` find no root.** With
   `control_mc(on_no_root = "bound")` and the `mc()` term as the only
   covariate, the method's own estimating equations (linear in the class

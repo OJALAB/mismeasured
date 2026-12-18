@@ -82,7 +82,9 @@
 #'   the main study. With \code{method = "ec"}, \code{"em"} gives the
 #'   two-step estimator that transports only \eqn{\Pi}. With a saturated
 #'   \code{prevalence_formula} (factors only) the prevalence is estimated in
-#'   each cell, and classes with prevalence 0 in a cell are fixed there.
+#'   each cell, and classes with prevalence 0 in a cell are fixed there;
+#'   \code{\link[=confint.mc_estimate]{confint}()} of the estimate gives
+#'   every class and cell an interval, one-sided for those at 0.
 #' @param on_no_root What \code{\link{mcglm}} does when \code{"sub"},
 #'   \code{"cs"} or \code{"cs_akn"} finds no root of its estimating
 #'   equation (solver code above 2, typically because a class mean implied
@@ -113,6 +115,24 @@
 #'   the penalty (\eqn{\bar\pi} is treated as fixed). The default 0 gives
 #'   the per-cell maximum likelihood; with a single cell the prior changes
 #'   nothing.
+#' @param misclass_prior Pseudo-units \eqn{c \ge 0} added to a
+#'   \code{misclass_formula} model: for every true class, \eqn{c} units per
+#'   coefficient spread over the distinct covariate patterns of the audit
+#'   and the main study by their leverage (with factor covariates, \eqn{c}
+#'   units in each cell), classified as the class's audited units are
+#'   overall. The estimate maximises the likelihood plus their
+#'   log-likelihood, a Dirichlet-type penalty that shrinks each cell
+#'   towards the class's constant misclassification probabilities (with
+#'   separate slopes and factor covariates, the column of a cell is
+#'   \eqn{(n\hat\Pi + c\,u\,T) / (n + c\,u)}, \eqn{u} the mean weight of
+#'   the class's audited units). With \eqn{c > 0} the fit stays finite when
+#'   an error type never occurs at one level of a covariate (separation)
+#'   or a level has no audited unit of a class, where maximum likelihood
+#'   gives \code{NA} standard errors. The pseudo-units also count in the
+#'   variance as if they had been observed, so such a cell keeps the
+#'   uncertainty of \eqn{c} units. The default 0 gives maximum likelihood;
+#'   \eqn{c = 1} is a light prior that changes interior fits little.
+#'   Error types never seen in the audit stay fixed at 0.
 #' @param il_feedback Whether the main study informs the misclassification
 #'   probabilities in \code{method = "il"}: \code{1} (default) maximises
 #'   the joint likelihood of the main study and the audit over all
@@ -189,8 +209,8 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
                        on_ill = c("warn", "error", "none", "regularize"),
                        on_no_root = c("warn", "bound", "error"),
                        bound_solver = c("auto", "lbfgsb", "quadprog"),
-                       prevalence_prior = 0, il_feedback = 1,
-                       em_maxit = 1000L, em_tol = 1e-10,
+                       prevalence_prior = 0, misclass_prior = 0,
+                       il_feedback = 1, em_maxit = 1000L, em_tol = 1e-10,
                        covariate_check = c("warn", "error", "none"),
                        misclass_slopes = c("shared", "separate"),
                        target = c("pooled", "main", "groups", "loglinear",
@@ -213,7 +233,8 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
   num_ok <- function(v) is.numeric(v) && length(v) == 1L && is.finite(v) &&
     v >= 0
   if (!num_ok(kappa_max) || !num_ok(sigma_min) || !num_ok(min_class_n) ||
-      !num_ok(em_maxit) || !num_ok(em_tol) || !num_ok(prevalence_prior))
+      !num_ok(em_maxit) || !num_ok(em_tol) || !num_ok(prevalence_prior) ||
+      !num_ok(misclass_prior))
     stop("control_mc(): thresholds and EM settings must be single ",
          "non-negative numbers.", call. = FALSE)
   if (!is.numeric(il_feedback) || length(il_feedback) != 1L ||
@@ -232,6 +253,7 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
                  on_no_root = match.arg(on_no_root),
                  bound_solver = match.arg(bound_solver),
                  prevalence_prior = prevalence_prior,
+                 misclass_prior = misclass_prior,
                  il_feedback = il_feedback,
                  em_maxit = as.integer(em_maxit), em_tol = em_tol,
                  target = target, groups = groups,
@@ -292,7 +314,12 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
 #'   \eqn{\ell \to j} that no validation unit shows is a structural zero:
 #'   its probability is fixed at 0 at every \eqn{x}, with a warning (and
 #'   listed by \code{print()}); every true class needs correctly classified
-#'   validation units. \code{NULL} (default) estimates one matrix \eqn{\Pi}.
+#'   validation units. An error type that never occurs at one level of a
+#'   covariate (separation) or a level without audited units of a class
+#'   leaves maximum likelihood without finite estimates;
+#'   \code{control_mc(misclass_prior = 1)} adds pseudo-units that keep the
+#'   fit and its standard errors finite. \code{NULL} (default) estimates
+#'   one matrix \eqn{\Pi}.
 #' @param prevalence_formula Optional one-sided formula for a prevalence
 #'   that depends on covariates, \eqn{\Pr(Z = \ell \mid x)}: a multinomial
 #'   logit (binary logit for \eqn{K = 2}; Yi et al., 2019, Section 4.3),
@@ -326,7 +353,7 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
 #' study/validation study designs. \emph{The International Journal of
 #' Biostatistics}, 15(1), 20170002. \doi{10.1515/ijb-2017-0002}.
 #' @seealso \code{\link{validation_sample}}, \code{\link{diagnose_mc}},
-#'   \code{\link{mcglm}}
+#'   \code{\link{confint.mc_estimate}}, \code{\link{mcglm}}
 #' @examples
 #' set.seed(1)
 #' z     <- rbinom(300, 1, 0.4)
@@ -456,13 +483,15 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
            list(K = K, levels = levels, eta = nuis$eta, vcov = nuis$vcov,
                 map = nuis$map, rows = nuis$rows, score = nuis$score,
                 A = nuis$A, shrinkage = nuis$shrinkage,
+                meat_prior = nuis$meat_prior,
                 blocks = nuis$blocks,
                 prevalence = nuis$prevalence,
                 misclass = list(model = if (has_mis)
                   c(describe(designs$mis),
                     list(slopes = if (nuis$mis_con$shared) "shared" else
                            "separate",
-                         constraint = nuis$mis_con))),
+                         constraint = nuis$mis_con,
+                         prior = nuis$mis_prior))),
                 rowwise = rowwise, designs = designs, validation = vb,
                 z_hat = if (needs_main) z_hat else NULL,
                 main_weights = main_weights, control = control,
@@ -713,6 +742,12 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
                               zero)
   }
   n_pi <- if (has_mis) sum(con$m) else K * s
+  # pseudo-units of control_mc(misclass_prior = c) (see mc-misprior.R)
+  mprior <- if (has_mis)
+    .mc_mis_prior_setup(control$misclass_prior, rbind(mis$v, mis$main),
+                        vb$z, vb$proxy, dw, K)
+  u_mis <- if (!is.null(mprior))
+    .mc_mis_prior_unit(vb$z, dw, vb$w_v, K)
 
   # --- misclassification block: starting values ---
   shrink <- NULL
@@ -723,12 +758,13 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     beta0 <- lapply(seq_len(K) - 1L, function(l) {
       i <- vb$z == l
       m_l <- con$m[l + 1L]
-      if (sum(i) <= m_l)
+      if (is.null(mprior) && sum(i) <= m_l)
         stop("misclass_formula: ", sum(i), " validation unit(s) with true ",
-             "category '", levels[l + 1L], "' for ", m_l, " coefficients.",
+             "category '", levels[l + 1L], "' for ", m_l, " coefficients; ",
+             "use control_mc(misclass_prior = 1) or fewer covariates.",
              call. = FALSE)
       .mc_mis_fit((vb$proxy[i] - l) %% K, mis$v[i, , drop = FALSE], dw[i], K,
-                  con, l)
+                  con, l, prior = .mc_mis_prior_data(mprior, l, u_mis))
     })
     start_pi <- unlist(beta0)
     beta0 <- .mc_mis_beta(start_pi, con, K, q_m)
@@ -904,6 +940,9 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     if (!has_mis)
       out[seq_len(n_pi)] <- out[seq_len(n_pi)] +
         .mc_shrink_penalty(map(eta)$Pi, cc, Tm)
+    if (!is.null(mprior))
+      out[seq_len(n_pi)] <- out[seq_len(n_pi)] +
+        .mc_mis_prior_score(map(eta)$beta, mprior, con, K, u_mis)
     out
   }
   eta <- c(start_pi, as.numeric(alpha))
@@ -917,19 +956,26 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
             " model did not converge (termcd = ", sol$termcd, ").",
             call. = FALSE)
   eta <- sol$x
-  if (has_mis) {
+  if (has_mis && is.null(mprior)) {
     lp <- unlist(lapply(seq_len(K), function(l)
       mis$v[vb$z == l - 1L, , drop = FALSE] %*% t(map(eta)$beta[[l]])))
     if (length(lp) && max(abs(lp)) > 15)
       warning("estimate_mc(): the misclassification model predicts ",
               "probabilities within 3e-7 of 0 or 1 for some validation ",
               "units (separation); its estimates and standard errors are ",
-              "unreliable. Use fewer covariates in misclass_formula.",
-              call. = FALSE)
+              "unreliable. Use control_mc(misclass_prior = 1) or fewer ",
+              "covariates in misclass_formula.", call. = FALSE)
   }
   A <- .mc_num_jacobian(total, eta)
   r <- rows(eta)
   B <- .mc_meat(r$m, r$v, vb, wt_m, n_m)
+  meat_prior <- NULL
+  if (!is.null(mprior)) {
+    meat_prior <- matrix(0, length(eta), length(eta))
+    meat_prior[seq_len(n_pi), seq_len(n_pi)] <-
+      .mc_mis_prior_info(map(eta)$beta, mprior, con, K, u_mis^2)
+    B <- B + meat_prior
+  }
   V <- .mc_sandwich_or_na(A, B, "estimate_mc()")
 
   cols_w <- colnames(p_ref)   # model matrices: always named
@@ -961,7 +1007,8 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   names(eta) <- nms
   dimnames(V) <- list(nms, nms)
   list(eta = eta, map = map, rows = rows, score = total, A = A, vcov = V,
-       shrinkage = shrink,
+       shrinkage = shrink, meat_prior = meat_prior,
+       mis_prior = if (!is.null(mprior)) c(mprior, list(u = u_mis)),
        blocks = list(Pi = seq_len(n_pi), prevalence = n_pi + seq_len(n_alpha)),
        mis_con = if (has_mis) con,
        prevalence = list(method = src, em = list(iterations = em_iter),
@@ -1052,6 +1099,11 @@ print.mc_estimate <- function(x, digits = 4L, ...) {
         "; average Pi = P(z_hat = row | z = column):\n", sep = "")
   }
   print(round(x$Pi, digits))
+  if (!is.null(x$misclass$model$prior))
+    cat(sprintf(paste0("Prior: %g pseudo-unit(s) per coefficient (per cell ",
+                       "with factors) and true class, classified as the ",
+                       "class's audited units\n"),
+                x$misclass$model$prior$c))
   zero <- x$misclass$model$constraint$zero
   if (any(unlist(zero))) {
     lev <- rownames(x$Pi)

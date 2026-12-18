@@ -46,7 +46,12 @@ the slopes are shared among the errors of a true class unless
 \eqn{\ell \to j} that no validation unit shows is a structural zero:
 its probability is fixed at 0 at every \eqn{x}, with a warning (and
 listed by \code{print()}); every true class needs correctly classified
-validation units. \code{NULL} (default) estimates one matrix \eqn{\Pi}.}
+validation units. An error type that never occurs at one level of a
+covariate (separation) or a level without audited units of a class
+leaves maximum likelihood without finite estimates;
+\code{control_mc(misclass_prior = 1)} adds pseudo-units that keep the
+fit and its standard errors finite. \code{NULL} (default) estimates
+one matrix \eqn{\Pi}.}
 
 \item{prevalence_formula}{Optional one-sided formula for a prevalence
 that depends on covariates, \eqn{\Pr(Z = \ell \mid x)}: a multinomial
@@ -130,5 +135,5 @@ Biostatistics}, 15(1), 20170002. \doi{10.1515/ijb-2017-0002}.
 }
 \seealso{
 \code{\link{validation_sample}}, \code{\link{diagnose_mc}},
-  \code{\link{mcglm}}
+  \code{\link{confint.mc_estimate}}, \code{\link{mcglm}}
 }

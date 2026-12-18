@@ -17,7 +17,8 @@
   K,
   s,
   has_mis,
-  est
+  est,
+  B_prior = NULL
 )
 }
 \arguments{
@@ -44,6 +45,10 @@ left out of the restricted fit.}
 
 \item{est}{The \code{"mc_estimate"} object (for the class labels and
 the parameter layout of a misclassification model).}
+
+\item{B_prior}{Meat of the pseudo-units of
+\code{control_mc(misclass_prior = )} on the scale of \code{A}, or
+\code{NULL}.}
 }
 \value{
 Object of class \code{"mc_transport"}: \code{statistic},

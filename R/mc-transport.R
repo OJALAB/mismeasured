@@ -31,19 +31,24 @@
 #' @param has_mis Whether a misclassification model is used.
 #' @param est The \code{"mc_estimate"} object (for the class labels and
 #'   the parameter layout of a misclassification model).
+#' @param B_prior Meat of the pseudo-units of
+#'   \code{control_mc(misclass_prior = )} on the scale of \code{A}, or
+#'   \code{NULL}.
 #' @return Object of class \code{"mc_transport"}: \code{statistic},
 #'   \code{df}, \code{p_value} and \code{by_class} (the same test for the
 #'   parameters of each true class), or \code{NULL} when the Jacobian is
 #'   singular.
 #' @keywords internal
 .mcglm_il_transport_test <- function(A, G_m, G_v, vb_meat, w, n, S, G_th,
-                                     n_a, K, s, has_mis, est) {
+                                     n_a, K, s, has_mis, est,
+                                     B_prior = NULL) {
   s_pi <- colSums(w * S)
   M <- tryCatch(G_th %*% solve(A), error = function(e) NULL)
   if (is.null(M) || !all(is.finite(M))) return(NULL)
   H_m <- S - G_m %*% t(M)
   H_v <- -G_v %*% t(M)
   V <- .mc_meat(H_m, H_v, vb_meat, w, n)
+  if (!is.null(B_prior)) V <- V + M %*% B_prior %*% t(M)
   wald <- function(i) {
     Vi <- V[i, i, drop = FALSE]
     e <- eigen((Vi + t(Vi)) / 2, symmetric = TRUE)

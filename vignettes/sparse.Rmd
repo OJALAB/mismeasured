@@ -481,7 +481,7 @@ all methods, with these exceptions (each gives an informative error):
 | `prevalence = "em"` | yes | yes | needs the main study's proxies (always available in `mcglm()`) |
 | `prevalence = "inverse"` | yes | yes | not with `"il"` or a prevalence model |
 | `prevalence_formula = ~ ...` | yes | yes (`validation_sample(data = )` for `prevalence = "validation"`) | not with `"onestep"` |
-| `misclass_formula = ~ ...` | yes | yes (`validation_sample(data = )`) | `estimator = "mle"`; $K > 2$: slopes shared by the errors of a category (`misclass_slopes = "shared"`, the default) need fewer audited errors than `"separate"`; errors the audit never shows are fixed at probability 0 (with a warning), not shrunk; not with `"onestep"`, `variance = "posterior"` |
+| `misclass_formula = ~ ...` | yes | yes (`validation_sample(data = )`) | `estimator = "mle"`; $K > 2$: slopes shared by the errors of a category (`misclass_slopes = "shared"`, the default) need fewer audited errors than `"separate"`; errors the audit never shows are fixed at probability 0 (with a warning), not shrunk; `misclass_prior = 1` keeps cells with no errors or no audited units finite; not with `"onestep"`, `variance = "posterior"` |
 | `variance = "delta"` / `"conditional"` | yes | yes | |
 | `variance = "bootstrap"` | yes | yes | needs the `validation_sample()` itself (not an `estimate_mc()` object) and no supplied probabilities |
 | `variance = "posterior"` | no | yes | constant prevalence only; `"il"`, `"bca"`, `"bcm"` keep the delta method |

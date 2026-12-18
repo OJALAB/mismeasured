@@ -674,7 +674,12 @@ is saturated: the prevalence is estimated in each cell (each region), as
 the audit's class shares or by maximum likelihood with `"em"`. A class
 that the audit never shows in a cell, or whose maximum-likelihood
 prevalence is 0, is fixed at 0 there with a warning, and `print()` and
-`diagnose_mc()` of the estimate list these cells.
+`diagnose_mc()` of the estimate list these cells. `confint()` of the
+estimate (`confint(fit$mc_estimate)` for a fit) gives every class in
+every cell an interval: with `"em"` the Wald interval of the cell's
+prevalence solved without the bound at 0, kept inside $[0, 1]$, which is
+one-sided for a class at 0; with `"validation"` a Clopper-Pearson interval
+at the audit's effective sample size in the cell.
 When the error rates themselves depend on covariates,
 `misclass_formula = ~ x1` fits logits of $p_{01}(x)$ and $p_{10}(x)$
 ($K = 2$), or one multinomial logit of the proxy per true category
@@ -682,7 +687,12 @@ When the error rates themselves depend on covariates,
 `control_mc(misclass_slopes = "separate")`), on the audit in the same way
 (see the mcglm vignette). `"cs_akn"` then inverts the misclassification
 matrix of every row and suits accurate classifiers only; `mcglm()` stops
-when a row comes near singular.
+when a row comes near singular. If an error type never occurs at one level
+of a covariate, or a level has no audited unit of some category, maximum
+likelihood has no finite solution and the standard errors are `NA`;
+`control_mc(misclass_prior = 1)` adds one pseudo-unit per cell and true
+category, classified as that category's audited units are overall, which
+keeps the fit finite and counts in the standard errors.
 
 ## Summary
 

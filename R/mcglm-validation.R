@@ -277,7 +277,7 @@
   G_m <- cbind(psi_rows(psi, par0),
                if (is.null(r$m)) matrix(0, n, q) else r$m)
   G_v <- cbind(matrix(0, vb$n, p), r$v)
-  B <- .mc_meat(G_m, G_v, vb, wt_m, n)
+  B <- .mc_add_prior_meat(.mc_meat(G_m, G_v, vb, wt_m, n), est, p)
 
   V_psi <- .mc_sandwich_or_na(
     if (control$variance == "conditional") A_pp else A,

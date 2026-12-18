@@ -16,6 +16,7 @@ control_mc(
   on_no_root = c("warn", "bound", "error"),
   bound_solver = c("auto", "lbfgsb", "quadprog"),
   prevalence_prior = 0,
+  misclass_prior = 0,
   il_feedback = 1,
   em_maxit = 1000L,
   em_tol = 1e-10,
@@ -56,7 +57,9 @@ weights): \code{"validation"} would then plug the audit's shares into
 the main study. With \code{method = "ec"}, \code{"em"} gives the
 two-step estimator that transports only \eqn{\Pi}. With a saturated
 \code{prevalence_formula} (factors only) the prevalence is estimated in
-each cell, and classes with prevalence 0 in a cell are fixed there.}
+each cell, and classes with prevalence 0 in a cell are fixed there;
+\code{\link[=confint.mc_estimate]{confint}()} of the estimate gives
+every class and cell an interval, one-sided for those at 0.}
 
 \item{variance}{\code{"delta"} (default) propagates the estimation of
 the misclassification probabilities into the regression covariance
@@ -134,6 +137,25 @@ every cell, so no cell is fixed at 0, and the standard errors include
 the penalty (\eqn{\bar\pi} is treated as fixed). The default 0 gives
 the per-cell maximum likelihood; with a single cell the prior changes
 nothing.}
+
+\item{misclass_prior}{Pseudo-units \eqn{c \ge 0} added to a
+\code{misclass_formula} model: for every true class, \eqn{c} units per
+coefficient spread over the distinct covariate patterns of the audit
+and the main study by their leverage (with factor covariates, \eqn{c}
+units in each cell), classified as the class's audited units are
+overall. The estimate maximises the likelihood plus their
+log-likelihood, a Dirichlet-type penalty that shrinks each cell
+towards the class's constant misclassification probabilities (with
+separate slopes and factor covariates, the column of a cell is
+\eqn{(n\hat\Pi + c\,u\,T) / (n + c\,u)}, \eqn{u} the mean weight of
+the class's audited units). With \eqn{c > 0} the fit stays finite when
+an error type never occurs at one level of a covariate (separation)
+or a level has no audited unit of a class, where maximum likelihood
+gives \code{NA} standard errors. The pseudo-units also count in the
+variance as if they had been observed, so such a cell keeps the
+uncertainty of \eqn{c} units. The default 0 gives maximum likelihood;
+\eqn{c = 1} is a light prior that changes interior fits little.
+Error types never seen in the audit stay fixed at 0.}
 
 \item{il_feedback}{Whether the main study informs the misclassification
 probabilities in \code{method = "il"}: \code{1} (default) maximises
