@@ -12,7 +12,7 @@ jobs:
   R-CMD-check:
     runs-on: ${{ matrix.config.os }}
 
-    name: ${{ matrix.config.os }} (${{ matrix.config.r }})
+    name: ${{ matrix.config.os }} (${{ matrix.config.r }})${{ matrix.config.not-cran == 'false' && ' CRAN tests' || '' }}
 
     strategy:
       fail-fast: false
@@ -23,6 +23,8 @@ jobs:
           - {os: ubuntu-latest,  r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,  r: 'release'}
           - {os: ubuntu-latest,  r: 'oldrel-1'}
+          # Only the tests CRAN runs (skip_on_cran() tests skipped)
+          - {os: ubuntu-latest,  r: 'release', not-cran: 'false'}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -47,6 +49,10 @@ jobs:
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
+        env:
+          # setup-r sets NOT_CRAN=true, so GitHub runs every test; the
+          # CRAN job sets it to false to run only what CRAN runs.
+          NOT_CRAN: ${{ matrix.config.not-cran || 'true' }}
         with:
           upload-snapshots: true
           build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'

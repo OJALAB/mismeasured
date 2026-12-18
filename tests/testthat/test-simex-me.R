@@ -79,6 +79,7 @@ test_that("refit changes extrapolation for me() simex", {
 # =========================================================================
 
 test_that("Berkson SIMEX corrects logistic attenuation under a true Berkson DGP", {
+  skip_on_cran()
   # In a *linear* model Berkson error leaves the OLS slope unbiased, so a
   # gaussian DGP has nothing to correct; the bias shows up in nonlinear
   # models. Logistic with X = W + U, U independent of the assigned W:

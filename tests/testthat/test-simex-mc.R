@@ -301,6 +301,7 @@ test_that("refit errors for improved mc()", {
 # =========================================================================
 
 test_that("simex with two mc() terms (standard) corrects attenuation", {
+  skip_on_cran()
   set.seed(42)
   n <- 3000
   x <- rnorm(n)
@@ -438,6 +439,7 @@ test_that("multi-mc with three-level factor works", {
 # =========================================================================
 
 test_that("response mc corrects attenuation (logistic)", {
+  skip_on_cran()
   set.seed(42)
   n <- 3000
   x <- rnorm(n)

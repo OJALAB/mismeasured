@@ -85,6 +85,7 @@
 }
 
 test_that("validation sandwich matches independent derivatives for all GLM families", {
+  skip_on_cran()
   for (K in c(2L, 3L)) for (family in c("poisson", "binomial", "gaussian")) {
     for (type in c("external", "internal")) {
       d <- .csv_fixture(K, type, family)

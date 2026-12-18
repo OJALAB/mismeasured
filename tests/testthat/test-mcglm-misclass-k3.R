@@ -175,6 +175,7 @@ test_that("errors missing from the audit are structural zeros (K = 3)", {
 })
 
 test_that("structural zeros with shared and separate slopes (K = 4)", {
+  skip_on_cran()
   set.seed(22)
   gen <- function(n) {
     x1 <- rnorm(n)
@@ -282,6 +283,7 @@ test_that("misclassification scores skip classes without weight", {
 })
 
 test_that("K = 3 cs, sub and cs_akn match an independent stacked sandwich", {
+  skip_on_cran()
   d <- .k3_data(n = 1200L, nv = 700L, seed = 5L, type = "external")
   fit <- .k3_fit(d, c("naive", "cs", "sub", "cs_akn"),
                  mc_control = .k3_quiet)
@@ -453,6 +455,7 @@ test_that("il with misclass_formula maximises the joint likelihood (K = 2)", {
 })
 
 test_that("il with shared slopes and an external audit (K = 3)", {
+  skip_on_cran()
   d <- .k3_data(n = 1500L, nv = 800L, seed = 8L, type = "external",
                 prev_x = FALSE)
   f <- mcglm(y ~ mc(zh) + x1, data = d$df, validation = d$val, K = 3L,

@@ -1,5 +1,9 @@
 # misclass_formula with K = 4 and K = 5: independent references written for
 # any K (shared-slope logits, stacked sandwich, joint likelihood of "il").
+#
+# K = 4, 5 and 7 repeat the code paths of the K = 3 tests at several times
+# their run time, so they run on GitHub (NOT_CRAN = "true") but not on CRAN.
+skip_on_cran()
 
 # Errors from true class l occur with P = plogis(b0 + b1 x1) and go to
 # (l + c) mod K with probability proportional to dest[c], so the
@@ -223,7 +227,6 @@ for (K in 4:5) {
 }
 
 test_that("K = 5 formulas remove the bias when the probabilities depend on x", {
-  skip_on_cran()
   d <- .kk_data(5L, n = 15000L, nv = 5000L, seed = 41L)
   m <- c("bcm", "cs", "sub", "ec", "il", "cs_akn")
   f <- mcglm(y ~ mc(zh) + x1, data = d$df, K = 5L, validation = d$val,
