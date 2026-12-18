@@ -619,9 +619,11 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
       if (vb$estimator == "hajek") {
         v[, pc] <- d * (Zv[, -1L, drop = FALSE] - rep(pr$pi[-1L], each = vb$n))
       } else if (internal) {
+        # sum_V w d 1(Z = l) - N pi_l = 0, the total N spread over the main
+        # units (N = sum(w) unless validation_sample(N =) says otherwise)
         v[, pc] <- d * Zv[, -1L, drop = FALSE]
         m <- matrix(0, n_m, q)
-        m[, pc] <- -rep(pr$pi[-1L], each = n_m)
+        m[, pc] <- -rep(N_tot / sum(wt_m) * pr$pi[-1L], each = n_m)
       } else {
         v[, pc] <- d * Zv[, -1L, drop = FALSE] -
           rep(N_tot / vb$n * pr$pi[-1L], each = vb$n)
@@ -965,6 +967,19 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
               "units (separation); its estimates and standard errors are ",
               "unreliable. Use control_mc(misclass_prior = 1) or fewer ",
               "covariates in misclass_formula.", call. = FALSE)
+  }
+  if (is.null(cells) && q_w > 1L) {
+    no_mle <- if (src == "validation")
+      .mc_prev_no_mle(map(eta)$alpha, prev$v, vb$z, dw, levels) else
+      .mc_prev_no_mle(map(eta)$alpha, prev$main, levels = levels)
+    if (!is.null(no_mle))
+      warning("estimate_mc(): the prevalence model has no maximum ",
+              "likelihood estimate: ", no_mle, ". There the class's logit ",
+              "runs off to minus infinity, so its coefficients and standard ",
+              "errors are meaningless. A prevalence_formula with factors ",
+              "only fixes such cells at 0 (and confint() gives them ",
+              "intervals); otherwise drop or merge the levels.",
+              call. = FALSE)
   }
   A <- .mc_num_jacobian(total, eta)
   r <- rows(eta)

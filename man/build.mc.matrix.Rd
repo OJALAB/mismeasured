@@ -47,5 +47,6 @@ check.mc.matrix(list(Pi_fixed))
 \references{
 Israel, R.B., Rosenthal, J.S., Wei, J.Z. (2001). Finding generators for
 Markov Chains via empirical transition matrices, with applications to credit
-ratings. \emph{Mathematical Finance}, 11, 245--265.
+ratings. \emph{Mathematical Finance}, 11(2), 245--265.
+\doi{10.1111/1467-9965.00114}
 }

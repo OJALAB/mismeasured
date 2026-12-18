@@ -255,3 +255,32 @@ test_that("the prevalence check follows control_mc(covariate_check)", {
   expect_false("prevalence" %in% fit2$covariate_tests$check)
   expect_true("misclassification" %in% fit2$covariate_tests$check)
 })
+
+test_that("a logit prevalence model without an MLE names the cells", {
+  set.seed(1)
+  n <- 2000
+  v <- data.frame(f = factor(sample(c("a", "b", "c"), n, TRUE)), x = rnorm(n))
+  z <- ifelse(v$f == "c", sample(0:1, n, TRUE), sample(0:2, n, TRUE))
+  zh <- ifelse(runif(n) < .85, z, (z + 1) %% 3)
+  vs <- validation_sample(factor(z, 0:2), z_hat = factor(zh, 0:2), data = v)
+  expect_warning(
+    estimate_mc(vs, levels = c("0", "1", "2"), prevalence_formula = ~ f + x),
+    "no maximum likelihood estimate: class '2' at fc\\.")
+  w <- character()
+  withCallingHandlers(
+    estimate_mc(vs, z_hat = factor(zh, 0:2), levels = c("0", "1", "2"),
+                prevalence_formula = ~ f + x, data = v,
+                control = control_mc(prevalence = "em")),
+    warning = function(cnd) {
+      w <<- c(w, conditionMessage(cnd))
+      invokeRestart("muffleWarning")
+    })
+  expect_true(any(grepl("no maximum likelihood estimate: class '2' \\(coefficient of fc",
+                        w)))
+  # interior data: no warning
+  z3 <- sample(0:2, n, TRUE)
+  zh3 <- ifelse(runif(n) < .85, z3, (z3 + 1) %% 3)
+  expect_no_warning(estimate_mc(
+    validation_sample(factor(z3, 0:2), z_hat = factor(zh3, 0:2), data = v),
+    levels = c("0", "1", "2"), prevalence_formula = ~ f + x))
+})

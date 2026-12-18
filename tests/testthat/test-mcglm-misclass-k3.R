@@ -501,3 +501,27 @@ test_that("K = 3 formulas remove the bias when the probabilities depend on x", {
               label = mm)
   expect_gt(max(abs(coef(f, method = "naive") - truth) / f$se$naive), 5)
 })
+
+test_that("estfun() and bread() of cs use the per-row probabilities", {
+  d <- .k3_data(type = "external", seed = 21L)
+  f <- suppressWarnings(mcglm(
+    y ~ mc(zh) + x1, data = d$df, family = poisson(), method = "cs",
+    validation = d$val, misclass_formula = ~ x1, prevalence_formula = ~ x1,
+    mc_control = .k3_quiet))
+  ef <- sandwich::estfun(f, method = "cs")
+  expect_lt(max(abs(colMeans(ef))), 1e-8)
+  # bread = inverse of the Jacobian of the mean estimating function
+  psi <- coef(f, method = "cs")
+  g <- function(b) {
+    f2 <- f
+    f2$coefficients$cs <- stats::setNames(b, names(psi))
+    colMeans(sandwich::estfun(f2, method = "cs"))
+  }
+  J <- vapply(seq_along(psi), function(k) {
+    h <- 1e-6 * max(1, abs(psi[k]))
+    e <- replace(numeric(length(psi)), k, h)
+    (g(psi + e) - g(psi - e)) / (2 * h)
+  }, numeric(length(psi)))
+  expect_equal(unname(solve(-J)), unname(sandwich::bread(f, method = "cs")),
+               tolerance = 1e-5)
+})

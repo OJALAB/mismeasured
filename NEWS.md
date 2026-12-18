@@ -416,6 +416,25 @@
 
 ## Bug fixes
 
+* With `control_mc(variance = "posterior")`, `bca` and `bcm` now keep the
+  stacked (delta-method) covariance that the documentation describes;
+  they kept the conditional drifting-regime one, which ignores the
+  estimation of `Pi` and `pi`.
+* `estfun()` and `bread()` for `"cs"` with K > 2 and
+  `misclass_formula`/`prevalence_formula` now use the per-row
+  probabilities the fit used, not their averages (the scores did not sum
+  to zero at the estimate).
+* An internal audit with `validation_sample(estimator = "ht", N = )` and
+  `N` different from the main study's total: the prevalence estimating
+  function now has the point estimate as its root, so the sandwich is
+  evaluated at the estimate.
+* A non-saturated `prevalence_formula` without a maximum likelihood
+  estimate (a class that no audited unit has at some level of a factor)
+  now gives a warning that names the cells, instead of silent logits near
+  -25 with meaningless standard errors.
+* README: the Poisson MC-SIMEX example said "improved (default)"; the
+  default outside the Gaussian family is "standard". The Battaglia et al.
+  and Israel et al. references now carry their DOIs.
 * **Frequency weights.** When `pi_z` is estimated from the proxy
   frequencies it now uses the weighted frequencies (the weights were
   ignored). `nobs()` returns the sum of the weights, so `BIC()` equals that

@@ -575,6 +575,50 @@
   ex / rowSums(ex)
 }
 
+#' Classes of a prevalence logit model without a maximum likelihood estimate
+#'
+#' A non-saturated prevalence model has no maximum likelihood estimate when
+#' a class's fitted probability goes to 0 on some rows, typically because no
+#' audited unit of that class has some level of a factor. The logit then
+#' runs off to minus infinity, with an arbitrary large coefficient and a
+#' meaningless standard error.
+#'
+#' @param alpha Prevalence logit coefficients, (K - 1) x columns of \code{V}.
+#' @param V Model matrix of the rows that inform the model.
+#' @param z,w True classes (0-based) and weights of those rows, when they are
+#'   audited units (\code{prevalence = "validation"}); \code{NULL} otherwise.
+#' @param levels Category labels.
+#' @return \code{NULL} if every fitted probability is at least 3e-7,
+#'   otherwise a description of the cells: the classes absent from a level
+#'   of a factor (indicator columns of \code{V}) when \code{z} is given and
+#'   such a level exists, else the coefficients beyond 15 in absolute value.
+#' @keywords internal
+.mc_prev_no_mle <- function(alpha, V, z = NULL, w = NULL, levels) {
+  K <- nrow(alpha) + 1L
+  P <- .mc_prev_probs(alpha, V)
+  if (!length(P) || min(P) >= 3e-7) return(NULL)
+  cols <- colnames(V)
+  found <- character(0)
+  if (!is.null(z)) {
+    ind <- which(cols != "(Intercept)" &
+                   apply(V, 2L, function(v) all(v == 0 | v == 1)))
+    for (k in ind) {
+      on <- V[, k] == 1
+      tot <- vapply(seq_len(K) - 1L, function(l) sum(w[on & z == l]),
+                    numeric(1))
+      for (l in which(tot == 0))
+        found <- c(found, sprintf("class '%s' at %s", levels[l], cols[k]))
+    }
+  }
+  if (!length(found)) {
+    big <- which(abs(alpha) > 15, arr.ind = TRUE)
+    found <- sprintf("class '%s' (coefficient of %s: %.1f)",
+                     levels[big[, 1L] + 1L], cols[big[, 2L]], alpha[big])
+  }
+  if (!length(found)) found <- "some rows"
+  paste(found, collapse = ", ")
+}
+
 #' Weighted multinomial logit fit with nnet::multinom
 #'
 #' @param codes 0-based class codes.

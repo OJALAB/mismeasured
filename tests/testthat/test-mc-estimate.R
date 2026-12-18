@@ -195,3 +195,21 @@ test_that("target = 'main' averages the accuracy over the main study's classes",
   expect_true(e$main_dependent)
   expect_error(estimate_mc(vs, K = K, control = ctl), "target = 'main'")
 })
+
+test_that("internal Horvitz-Thompson prevalence solves its equation for any N", {
+  set.seed(1)
+  n <- 2000
+  z <- sample(0:2, n, TRUE, c(.5, .3, .2))
+  zh <- ifelse(runif(n) < .85, z, (z + 1) %% 3)
+  idx <- sort(sample.int(n, 400))
+  d <- runif(400, 3, 7)
+  for (N in c(n, 1.2 * n)) {
+    vs <- validation_sample(factor(z[idx], 0:2), index = idx, weights = d,
+                            estimator = "ht", N = N)
+    e <- estimate_mc(vs, z_hat = factor(zh, 0:2), levels = c("0", "1", "2"))
+    expect_equal(unname(e$pi[2:3]),
+                 c(sum(d * (z[idx] == 1)), sum(d * (z[idx] == 2))) / N,
+                 tolerance = 1e-12)
+    expect_lt(max(abs(e$score(e$eta))), 1e-8)
+  }
+})

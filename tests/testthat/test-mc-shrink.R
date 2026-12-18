@@ -181,6 +181,10 @@ test_that("bootstrap and posterior variances", {
   dl <- mcglm(y ~ mc(z) + x1, data = df, method = c("sub", "bca", "il"),
               validation = d$val)
   expect_identical(post$se$il, dl$se$il)
+  expect_identical(post$se$bca, dl$se$bca)   # stacked, not conditional
+  cond <- mcglm(y ~ mc(z) + x1, data = df, method = "bca", validation = d$val,
+                mc_control = control_mc(variance = "conditional"))
+  expect_true(all(dl$se$bca > cond$se$bca))
 
   int <- .sh_sparse(K = 2L, n = 600L, nv = 100L, seed = 1331L)
   dfi <- data.frame(y = int$y, z = int$z_hat, x1 = int$x[, 2])
