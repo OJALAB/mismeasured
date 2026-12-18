@@ -34,6 +34,7 @@ reference:
       - validation_sample
       - as_validation_sample
       - estimate_mc
+      - confint.mc_estimate
       - control_mc
       - diagnose_mc
       - suggest_merge
