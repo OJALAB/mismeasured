@@ -81,7 +81,11 @@ corrected score. In a simulation with \eqn{K = 3} and error rates
 reaching about 0.5 at extreme covariate values the stop fired in about
 a third of the samples, and the fits it let through still had
 heavy-tailed standard errors. Otherwise use \code{"sub"}, \code{"ec"}
-or \code{"il"} with a prevalence model.}
+or \code{"il"} with a prevalence model.
+When \code{"sub"}, \code{"cs"} or \code{"cs_akn"} finds no root,
+their estimates are \code{NA} and a warning reports a range test of
+the class means implied by \eqn{\Pi} (see \code{\link{diagnose_mc}}
+and \code{\link{control_mc}(on_no_root = )}).}
 
 \item{p01}{False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
 (\code{K = 2} only): one value, or one per observation (see
@@ -181,7 +185,16 @@ depends on the method:
     \code{$nuisance} and \code{$mc_estimate}.}
   \item{\code{"ec"}}{as \code{"sub"}: the estimated probabilities are
     plugged into the expectation-corrected score and the stacked
-    sandwich propagates their uncertainty.}
+    sandwich propagates their uncertainty. With an external audit
+    whose class shares differ from the main study's, use
+    \code{control_mc(prevalence = "em")}: \eqn{\Pi} then comes from
+    the audit alone and \eqn{\pi} and \eqn{\psi} from the main study
+    (a two-step estimator). With the default \code{"validation"} the
+    audit's shares are used for the main study. \code{"ec"} returns
+    the solution on the boundary when a class mean implied by
+    \eqn{\Pi} lies outside the range of the outcome, where
+    \code{"sub"}, \code{"cs"} and \code{"cs_akn"} have none (see
+    \code{\link{diagnose_mc}}).}
   \item{\code{"il"}}{the misclassification probabilities are
     estimated \emph{jointly} with \eqn{\psi} by maximising the
     likelihood of the main study and the validation sample, so the

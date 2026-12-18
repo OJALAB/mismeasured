@@ -135,10 +135,9 @@
     -crossprod(xi_hat * w, D) / N
   }
 
+  # no warning here: mcglm() reports a failure with a range test
   sol <- nleqslv::nleqslv(psi_init, score_mean, jac = score_jac,
                           control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2)
-    warning("SUB solver did not converge (termcd = ", sol$termcd, ")")
   list(coefficients = sol$x, converged = sol$termcd <= 2,
        termcd = sol$termcd, iterations = sol$iter)
 }
@@ -160,7 +159,8 @@
     -crossprod(xi_hat * w,
                .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, par$Wi)$D)
   .mcglm_fit_validated(psi_init, est, y, x, z_hat, K, fam, U_fun, J_fun,
-                       wt = wt, control = control, label = "SUB")
+                       wt = wt, control = control, label = "SUB",
+                       warn = FALSE)
 }
 
 #' Sandwich variance of the subtraction-corrected estimator

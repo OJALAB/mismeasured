@@ -13,6 +13,7 @@ control_mc(
   sigma_min = 0.05,
   min_class_n = 10,
   on_ill = c("warn", "error", "none", "regularize"),
+  on_no_root = c("warn", "error"),
   em_maxit = 1000L,
   em_tol = 1e-10,
   covariate_check = c("warn", "error", "none"),
@@ -43,7 +44,15 @@ validation sample; Hajek or Horvitz--Thompson as set in
 the main study's proxy frequencies given \eqn{\hat\Pi}; only
 \eqn{\Pi} is transported from the validation sample) or
 \code{"inverse"} (\eqn{\hat\Pi^{-1}\hat p}; errors if outside the
-simplex).}
+simplex). \code{"validation"} suits an internal audit and an external
+one drawn from the main study's population. Use \code{"em"} for an
+external audit whose class shares differ from the main study's (label
+shift, e.g. an audit that over-samples rare classes without design
+weights): \code{"validation"} would then plug the audit's shares into
+the main study. With \code{method = "ec"}, \code{"em"} gives the
+two-step estimator that transports only \eqn{\Pi}. With a saturated
+\code{prevalence_formula} (factors only) the prevalence is estimated in
+each cell, and classes with prevalence 0 in a cell are fixed there.}
 
 \item{variance}{\code{"delta"} (default) propagates the estimation of
 the misclassification probabilities into the regression covariance
@@ -82,6 +91,14 @@ that vary by observation, a near-singular per-row transform
 \eqn{Q(x_i)} below \code{sigma_min} or its condition number above
 \code{kappa_max}) stops the fit under every setting except
 \code{"none"}.}
+
+\item{on_no_root}{What \code{\link{mcglm}} does when \code{"sub"},
+\code{"cs"} or \code{"cs_akn"} finds no root of its estimating
+equation (solver code above 2, typically because a class mean implied
+by \eqn{\Pi} lies outside the range of the outcome):
+\code{"warn"} (default) sets that method's estimates and covariance to
+\code{NA} and warns with a range test of the implied class means (see
+\code{\link{diagnose_mc}}); \code{"error"} stops.}
 
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
 prevalence.}

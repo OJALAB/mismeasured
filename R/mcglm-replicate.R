@@ -104,6 +104,7 @@
   base <- args
   base$mc_control$variance <- "conditional"
   base$mc_control$on_ill <- "none"
+  base$mc_control$on_no_root <- "warn"
   base$mc_control$covariate_check <- "none"
   refit <- function(a) tryCatch(suppressWarnings(do.call(mcglm, a)),
                                 error = function(e) NULL)
@@ -145,13 +146,20 @@
   if (type == "posterior")
     keep_methods <- setdiff(methods, c("il", "bca", "bcm"))
   reps <- list()
+  # a method without a root in the fit keeps NA; replicates in which it
+  # has no root (NA coefficients) are left out of its covariance
+  keep_methods <- keep_methods[!vapply(keep_methods, function(m)
+    anyNA(out$coefficients[[m]]), NA)]
   for (m in keep_methods) {
     coefs <- do.call(rbind, lapply(draws, function(d) d$coef[[m]]))
+    ok_m <- stats::complete.cases(coefs)
     reps[[m]] <- coefs
-    V <- stats::cov(coefs)
+    V <- if (sum(ok_m) >= 2L) stats::cov(coefs[ok_m, , drop = FALSE]) else
+      matrix(NA_real_, ncol(coefs), ncol(coefs))
     if (type == "posterior") {
-      Vb <- Reduce(`+`, lapply(draws, function(d) d$vcov[[m]])) / length(draws)
-      V <- Vb + (1 + 1 / length(draws)) * V
+      Vb <- Reduce(`+`, lapply(draws[ok_m], function(d) d$vcov[[m]])) /
+        sum(ok_m)
+      V <- Vb + (1 + 1 / sum(ok_m)) * V
     }
     dimnames(V) <- dimnames(out$vcov[[m]])
     out$vcov[[m]] <- V

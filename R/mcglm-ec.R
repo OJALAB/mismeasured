@@ -342,6 +342,9 @@
   has_model <- isTRUE(est$rowwise)
   has_mis <- !is.null(est$misclass$model)
   w_main <- est$designs$prev$main
+  # Saturated prevalence designs (cell indicators, including ~ 1) have a
+  # closed-form prevalence M-step: the weighted class shares in each cell.
+  cells <- if (has_model) est$designs$prev$cells
   w_v <- if (has_model && v_prev) est$designs$prev$v else NULL
   q_w <- if (has_model) ncol(w_main) else 1L
   if (has_mis) {
@@ -498,10 +501,15 @@
   # nnet::multinom (prevalence model) for the prevalence, weighted GLM for
   # (psi, tau).
   par_est <- est$map(est$eta)
+  cell_logits <- function(Pc)          # K x q class shares -> (K - 1) x q
+    as.numeric(apply(Pc, 2L, pi_logits))
+  b_start <- if (!has_model) pi_logits(unname(est$pi)) else
+    if (is.null(cells)) as.numeric(par_est$alpha) else
+      cell_logits(unclass(par_est$alpha))
   th <- c(.mcglm_ec_start(psi_naive, model, xi_hat, wt),
           if (has_mis) unname(est$eta[est$blocks$Pi]) else
             Pi_logits(unname(est$Pi)),
-          if (has_model) as.numeric(par_est$alpha) else pi_logits(unname(est$pi)))
+          b_start)
   mis_mstep <- function(om) {
     unlist(lapply(seq_len(K) - 1L, function(l) {
       code <- (z_hat - l) %% K
@@ -527,7 +535,11 @@
       if (!internal) cnt <- cnt + crossprod(Hv * dt, Zv)
       a_new <- Pi_logits(sweep(cnt, 2, colSums(cnt), "/"))
     }
-    if (has_model) {
+    if (!is.null(cells)) {
+      pc <- crossprod(w_main, w * om)
+      if (v_prev) pc <- pc + crossprod(w_v, dt * Zv)
+      b_new <- cell_logits(t(pc / rowSums(pc)))
+    } else if (has_model) {
       codes <- rep(0:s, each = n)
       design <- w_main[rep(seq_len(n), K), , drop = FALSE]
       wts <- as.numeric(w * om)
@@ -576,16 +588,26 @@
   # Delta method from the logits to the reported nuisance parameters (free
   # entries of Pi or the misclassification-model coefficients, then pi or
   # the prevalence-model coefficients).
+  # (saturated prevalence designs: the class shares of each cell, as in
+  # estimate_mc(), but all of them)
   to_eta <- function(lg) {
     uu <- unpack(c(th[seq_len(q)], lg))
     c(if (has_mis) lg[seq_len(n_a)] else as.numeric(uu$Pi[-1L, , drop = FALSE]),
-      if (has_model) as.numeric(uu$alpha) else uu$pi[-1L])
+      if (!has_model) uu$pi[-1L] else if (is.null(cells))
+        as.numeric(uu$alpha) else
+          as.numeric(apply(rbind(0, uu$alpha), 2L, function(v)
+            exp(v - max(v)) / sum(exp(v - max(v))))[-1L, , drop = FALSE]))
   }
   Jp <- .mc_num_jacobian(to_eta, th[-seq_len(q)])
   V_eta <- Jp %*% V[-seq_len(q), -seq_len(q), drop = FALSE] %*% t(Jp)
   eta_names <- names(est$eta)
   if (!has_model && est$prevalence$method == "inverse")
     eta_names <- NULL
+  if (!is.null(cells))
+    eta_names <- c(eta_names[est$blocks$Pi],
+                   if (q_w == 1L) sprintf("pi[%d]", seq_len(s)) else
+                     as.vector(outer(seq_len(s), cells$labels,
+                                     function(l, k) sprintf("pi[%d,%s]", l, k))))
   if (is.null(eta_names) || length(eta_names) != nrow(V_eta))
     eta_names <- c(as.vector(outer(seq_len(s), 0:s,
                                    function(j, l) sprintf("Pi[%d,%d]", j, l))),

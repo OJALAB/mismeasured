@@ -19,6 +19,7 @@
   label = "method",
   true_fun = NULL,
   psi_fixed = NULL,
+  warn = TRUE,
   beta_equation = NULL
 )
 }
@@ -47,6 +48,9 @@ sum-scale Jacobian). Defaults to the canonical GLM score
 \item{psi_fixed}{Optional point estimate; when given the equation is not
 solved and only the stacked sandwich is computed at it (used for
 estimators whose point estimate comes from elsewhere).}
+
+\item{warn}{Warn when the solver does not converge (\code{FALSE} for
+\code{sub} and \code{cs_akn}, which \code{mcglm()} reports itself).}
 
 \item{beta_equation}{Optional override of \code{control$beta_equation};
 \code{"none"} keeps the corrected score on every row (no true-category

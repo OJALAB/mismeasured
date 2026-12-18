@@ -201,8 +201,10 @@ for (K in 4:5) {
     X <- cbind(1, d$df$x1)
     a <- d$audit
     nll <- function(th) {
-      al <- th[s + 2L + K * K + seq_len(s)]
-      pz <- exp(c(0, al)) / sum(exp(c(0, al)))
+      # the prevalence is reported as the class shares pi[1], ..., pi[K - 1]
+      pr <- th[s + 2L + K * K + seq_len(s)]
+      pz <- c(1 - sum(pr), pr)
+      if (any(pz <= 0)) return(Inf)
       g <- c(0, th[seq_len(s)])
       dens <- 0
       ll <- 0

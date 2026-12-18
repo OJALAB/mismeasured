@@ -115,9 +115,7 @@
 
   sol <- nleqslv::nleqslv(psi_init, phi_mean, jac = phi_jac,
                            control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2) {
-    warning("CS solver did not converge (termcd = ", sol$termcd, ")")
-  }
+  # no warning here: mcglm() reports a failure with a range test
   list(coefficients = sol$x, converged = sol$termcd <= 2,
        termcd = sol$termcd, iterations = sol$iter)
 }
@@ -246,9 +244,7 @@
 
   sol <- nleqslv::nleqslv(psi_init, phi_mean, jac = phi_jac,
                            control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2) {
-    warning("CS solver did not converge (termcd = ", sol$termcd, ")")
-  }
+  # no warning here: mcglm() reports a failure with a range test
   list(coefficients = sol$x, converged = sol$termcd <= 2,
        termcd = sol$termcd, iterations = sol$iter)
 }

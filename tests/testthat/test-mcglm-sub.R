@@ -311,17 +311,15 @@ test_that("sub guards against zero proxy probability and unidentified systems", 
           p01 = 0, p10 = 1, pi_z = 0.5),
     "P\\(Z_hat = j\\) implied by Pi and pi_z is zero")
   # Pi with identical columns: P(Z | Z_hat) is constant and gamma is not
-  # identified; the fit warns, records the failure and reports no variance.
+  # identified; the fit warns, records the failure and reports NA.
   for (fam in c("gaussian", "poisson")) {
     y <- if (fam == "gaussian") rnorm(n) else y_p
-    fit <- suppressWarnings(
-      mcglm(y, z_hat = zh, x = x, family = fam, method = "sub",
-            p01 = 0.5, p10 = 0.5, pi_z = 0.5))
-    expect_false(fit$convergence$sub$converged, info = fam)
-    expect_error(vcov(fit, method = "sub"), "No variance", info = fam)
     expect_warning(
-      mcglm(y, z_hat = zh, x = x, family = fam, method = "sub",
-            p01 = 0.5, p10 = 0.5, pi_z = 0.5),
-      "did not converge")
+      fit <- mcglm(y, z_hat = zh, x = x, family = fam, method = "sub",
+                   p01 = 0.5, p10 = 0.5, pi_z = 0.5),
+      "'sub' found no root.*class means are not identified")
+    expect_false(fit$convergence$sub$converged, info = fam)
+    expect_true(all(is.na(coef(fit, method = "sub"))), info = fam)
+    expect_true(all(is.na(vcov(fit, method = "sub"))), info = fam)
   }
 })

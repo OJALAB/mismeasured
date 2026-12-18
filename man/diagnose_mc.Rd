@@ -12,21 +12,41 @@ diagnose_mc(
 )
 }
 \arguments{
-\item{object}{An \code{"mc_estimate"} from \code{\link{estimate_mc}}.}
+\item{object}{An \code{"mc_estimate"} from \code{\link{estimate_mc}}, or
+a fit from \code{\link{mcglm}}.}
 
 \item{kappa_max, sigma_min, min_class_n}{Thresholds; default to those in
 the estimate's \code{\link{control_mc}}.}
 }
 \value{
 An object of class \code{"mc_diagnostics"}; its
-  \code{problems} element lists the thresholds that are violated.
+  \code{problems} element lists the thresholds that are violated, and
+  for an \code{mcglm} fit \code{range} holds the range test (class,
+  implied mean, standard error and status \code{"inside"},
+  \code{"boundary"}, \code{"outside"} or \code{"unidentified"}).
 }
 \description{
 Reports quantities that signal an unreliable correction: the smallest
 singular value and condition number of \eqn{\hat\Pi}, the number of
 validation units per true category, empty cells, the conditioning of the
 matrix inverted by the AKN corrected score (\code{method = "cs_akn"}),
-and whether the estimated prevalence lies on the boundary.
+whether the estimated prevalence lies on the boundary, and the classes
+whose prevalence is fixed at 0 in a cell of a saturated
+\code{prevalence_formula} (or, without one, with \code{misclass_formula}).
+}
+\details{
+For a fit from \code{\link{mcglm}} it adds a range test of the class
+means implied by the misclassification model (element \code{range}):
+the linear system \eqn{E\{Y 1(\hat Z = j)\} = \sum_\ell
+\Pi_{j\ell}\pi_\ell\mu_\ell} solved for the class means \eqn{\mu}
+without link or covariates, with delta-method standard errors. A class
+mean outside the range of the outcome (\eqn{[0, 1]} for binomial
+outcomes, \eqn{[0, \infty)} for counts) by more than two standard
+errors means that \eqn{\Pi} does not fit the study (it does not
+transport from the audit, or the errors are differential); one outside
+by less is a mean on the boundary within sampling noise. Methods
+\code{"sub"}, \code{"cs"} and \code{"cs_akn"} have no solution in either
+case; \code{"ec"} returns the boundary solution.
 }
 \seealso{
 \code{\link{estimate_mc}}

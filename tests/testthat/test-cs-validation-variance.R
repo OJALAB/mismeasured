@@ -274,15 +274,15 @@ test_that("formula, matrix and mclm interfaces agree with a validation list", {
   expect_length(coef(fit_lm, method = "cs"), 3L)
 })
 
-test_that("cs_akn solver failure warns and is recorded in the convergence status", {
-  expect_warning(
+test_that("cs_akn solver failure is recorded in the convergence status", {
+  # the solver itself is silent; mcglm() warns (see test-no-root.R)
+  expect_no_warning(
     res <- mismeasured:::.mcglm_fit_cs_akn(
       c(30, -30), c(rep(100, 5), rep(0, 5)),
       matrix(c(rep(-10, 5), rep(10, 5)), 10, 1),
       matrix(c(rep(1, 5), rep(-1, 5)), 10, 1),
       K = 2L, family = "poisson"
-    ),
-    "did not converge"
+    )
   )
   expect_false(res$converged)
   expect_gt(res$termcd, 2)

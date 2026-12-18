@@ -154,8 +154,12 @@ fit2_audit <- mcglm(y ~ mc(z) + x1, data = df, method = "sub",
 fit2_em    <- mcglm(y ~ mc(z) + x1, data = df, method = "sub",
                     validation = val2,
                     mc_control = control_mc(prevalence = "em"))
-rbind(prevalence_from_audit = coef(fit2_audit),
-      prevalence_from_df    = coef(fit2_em))
+fit2_ec    <- mcglm(y ~ mc(z) + x1, data = df, method = "ec",
+                    validation = val2,
+                    mc_control = control_mc(prevalence = "em"))
+rbind(prevalence_from_audit    = coef(fit2_audit),
+      prevalence_from_df       = coef(fit2_em),
+      ec_prevalence_from_df    = coef(fit2_ec))
 ```
 
 ```{r ext-shift-numbers, include = FALSE}
@@ -175,6 +179,14 @@ as `r f3(pi_em)` and the intercept becomes `r f3(int_em)`.
 If $\hat\Pi^{-1}\hat p$ falls outside the simplex, EM returns the boundary
 estimate with a warning instead of clamping; the standard errors are then
 not available.
+
+For an external audit from another population, `"ec"` with
+`prevalence = "em"` is the two-step estimator: $\Pi$ comes from the
+benchmark alone, and the prevalence and the regression from `df`. Its
+standard errors include the estimation of both. `"il"` also uses `df` to
+estimate $\Pi$, which makes it more precise when the error rates carry
+over exactly but biased when they do not, so `"ec"` is the safer choice
+for an external audit.
 
 ## Scenario 3: internal simple random subsample
 
@@ -526,6 +538,26 @@ standard errors from the true value; in repeated samples of this design
 all three are unbiased and their standard errors match the sampling
 spread (see the package tests).
 
+### When `"sub"`, `"cs"` or `"cs_akn"` find no solution
+
+In a model with only the category (and no covariates), `"sub"`, `"cs"`
+and `"cs_akn"` solve the same equations: the proxy-class means of $y$
+equal $\Pi$ applied to the true-class means. When the true-class means
+that solve them fall outside the range of $y$ (below 0 for a binary
+outcome, say), there is no solution and the solvers diverge. `mcglm()`
+then sets those methods' estimates to `NA` and warns with a range test of
+the implied class means; `control_mc(on_no_root = "error")` stops
+instead. `diagnose_mc()` runs the same test on any fit:
+
+```{r range-test}
+diagnose_mc(fit3_all)$range
+```
+
+A class mean outside the range by more than two standard errors means
+that $\Pi$ does not fit the study (it does not carry over from the audit,
+or the errors depend on the outcome). One outside by less is a true mean
+near the bound, and `"ec"` then returns the estimate on the boundary.
+
 ## When the true category depends on the covariates
 
 `"sub"`, `"ec"` and `"il"` (and `"cs"`) assume that $Z$ is independent of
@@ -610,6 +642,12 @@ smaller standard errors than `"cs_akn"`. For an external audit, give its
 covariates with `validation_sample(z, z_hat, data = audit_df)`, or estimate
 the model from the regression data's proxies with
 `prevalence_formula = ~ x1` and `control_mc(prevalence = "em")`.
+A formula made of factors only, such as `prevalence_formula = ~ region`,
+is saturated: the prevalence is estimated in each cell (each region), as
+the audit's class shares or by maximum likelihood with `"em"`. A class
+that the audit never shows in a cell, or whose maximum-likelihood
+prevalence is 0, is fixed at 0 there with a warning, and `print()` and
+`diagnose_mc()` of the estimate list these cells.
 When the error rates themselves depend on covariates,
 `misclass_formula = ~ x1` fits logits of $p_{01}(x)$ and $p_{10}(x)$
 ($K = 2$), or one multinomial logit of the proxy per true category
@@ -624,7 +662,7 @@ when a row comes near singular.
 | Audit design | `validation_sample()` call | Notes |
 |---|---|---|
 | External, same population | `(z, z_hat)` | assumes $\Pi$ and $\pi$ carry over |
-| External, different population | `(z, z_hat)` + `control_mc(prevalence = "em")` | only $\Pi$ carries over |
+| External, different population | `(z, z_hat)` + `control_mc(prevalence = "em")` | only $\Pi$ carries over; `method = "ec"` is the two-step estimator |
 | Internal SRS | `(z, index = rows)` | audited rows use their true category |
 | Internal, fixed $n$ per predicted class | `(z, index = rows, strata = "z_hat")` | weights $N_j/n_j$ from the data |
 | Internal, unequal known probabilities | `(z, index = rows, weights = 1/p)` | design-weighted equation; Hajek or `estimator = "ht"` |

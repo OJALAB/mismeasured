@@ -14,8 +14,52 @@
   drift constants are always derived from `p01`, `p10` and `pi_z` (or `Pi`).
   They cannot determine `P(Z | Z_hat)`, which `"sub"`, `"ec"` and `"il"`
   need, and supplying them bypassed the input checks.
+* **`"sub"`, `"cs"` and `"cs_akn"` return `NA` when they find no root.**
+  Their solvers used to stop at a diverged iterate (coefficients near
+  -44 000 in a K = 3 example) with only a "did not converge" warning. The
+  estimates and covariance of such a method are now `NA`, and one warning
+  explains the failure with a range test of the class means implied by
+  `Pi` (see `diagnose_mc()`); `control_mc(on_no_root = "error")` stops
+  instead.
+* **Prevalence parameters of factor formulas are class shares.** With a
+  `prevalence_formula` made of factors (e.g. `~ region`), or with
+  `misclass_formula` and no prevalence formula, `estimate_mc()` reports
+  the prevalence as the class shares of each cell (`pi[l,region]`,
+  `pi[l]`) instead of multinomial logits (`alpha[l,...]`), and so does
+  `fit$nuisance$il`. Estimates and standard errors of the regression are
+  unchanged.
 
 ## New features
+
+* **Prevalence by cell with exact zeros.** A `prevalence_formula` made of
+  factors is saturated, and its prevalence is now estimated cell by cell
+  on the probability scale: the design-weighted class shares of the audit,
+  or with `control_mc(prevalence = "em")` the maximum-likelihood prevalence
+  of each cell with exact zeros. A class that the audit never shows in a
+  cell, or whose maximum-likelihood prevalence is 0, is fixed at 0 there
+  with a warning; `print()` and `diagnose_mc()` list these cells. Sparse
+  audits (e.g. K = 7 with one empty class-by-level cell) used to end with
+  a non-converged prevalence model and `NA` standard errors; every free
+  parameter now has a finite standard error. A cell of the main study
+  without validation units is an error.
+* **Range test of the implied class means.** `diagnose_mc()` accepts an
+  `mcglm()` fit and solves `E{Y 1(Z_hat = j)} = sum_l Pi_jl pi_l mu_l` for
+  the class means `mu` (no link, no covariates), with delta-method standard
+  errors that include the estimation of `Pi` and `pi`. A class mean outside
+  the range of the outcome by more than two standard errors means that `Pi`
+  does not fit the study (it does not transport, or the errors are
+  differential); one outside by less is a mean at the bound within
+  sampling noise. `"sub"`, `"cs"` and `"cs_akn"` have no root in either
+  case, while `"ec"` returns the boundary solution.
+* **Faster `"il"` with `misclass_formula`.** The prevalence step of its EM
+  uses the closed-form class shares of each cell (one cell without a
+  prevalence formula) instead of `nnet::multinom()`: about 40% less time
+  for K = 5 and K = 7 in the package tests, with the same estimates.
+* **External audits under label shift.** The documentation of
+  `control_mc(prevalence = )`, `mcglm()` and the validation vignette
+  recommends `"ec"` with `prevalence = "em"`, a two-step estimator that
+  transports only `Pi`, for an external audit whose class shares differ
+  from the main study's.
 
 * **Covariate-dependent misclassification with known probabilities
   (K = 2).** `p01`, `p10` and `pi_z` accept one value per observation,

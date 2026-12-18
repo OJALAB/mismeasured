@@ -247,6 +247,10 @@
 #'   a third of the samples, and the fits it let through still had
 #'   heavy-tailed standard errors. Otherwise use \code{"sub"}, \code{"ec"}
 #'   or \code{"il"} with a prevalence model.
+#'   When \code{"sub"}, \code{"cs"} or \code{"cs_akn"} finds no root,
+#'   their estimates are \code{NA} and a warning reports a range test of
+#'   the class means implied by \eqn{\Pi} (see \code{\link{diagnose_mc}}
+#'   and \code{\link{control_mc}(on_no_root = )}).
 #' @param p01 False-positive rate \eqn{p_{01} = \Pr(\hat Z = 1 \mid Z = 0)}
 #'   (\code{K = 2} only): one value, or one per observation (see
 #'   \emph{Covariate-dependent misclassification}). Auto-extracted from
@@ -316,7 +320,16 @@
 #'       \code{$nuisance} and \code{$mc_estimate}.}
 #'     \item{\code{"ec"}}{as \code{"sub"}: the estimated probabilities are
 #'       plugged into the expectation-corrected score and the stacked
-#'       sandwich propagates their uncertainty.}
+#'       sandwich propagates their uncertainty. With an external audit
+#'       whose class shares differ from the main study's, use
+#'       \code{control_mc(prevalence = "em")}: \eqn{\Pi} then comes from
+#'       the audit alone and \eqn{\pi} and \eqn{\psi} from the main study
+#'       (a two-step estimator). With the default \code{"validation"} the
+#'       audit's shares are used for the main study. \code{"ec"} returns
+#'       the solution on the boundary when a class mean implied by
+#'       \eqn{\Pi} lies outside the range of the outcome, where
+#'       \code{"sub"}, \code{"cs"} and \code{"cs_akn"} have none (see
+#'       \code{\link{diagnose_mc}}).}
 #'     \item{\code{"il"}}{the misclassification probabilities are
 #'       estimated \emph{jointly} with \eqn{\psi} by maximising the
 #'       likelihood of the main study and the validation sample, so the
@@ -1295,11 +1308,39 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     convergence$cs_akn <- akn_fit[c("converged", "termcd", "iterations")]
     nuisance$cs_akn    <- akn_fit$nuisance
   }
+
+  # sub, cs and cs_akn solve one moment system in a class-saturated model:
+  # without a root (a class mean implied by Pi outside the range of y) the
+  # solver diverges. Report NA with a range test of the implied class means.
+  no_root <- intersect(c("sub", "cs", "cs_akn"), names(convergence))
+  no_root <- no_root[!vapply(convergence[no_root],
+                             function(cv) isTRUE(cv$converged), NA)]
+  if (length(no_root)) {
+    rt <- tryCatch(
+      .mcglm_range_test(y, z_hat, K, family, wt, est, Pi, pi_z, p01, p10,
+                        .mcglm_model_levels(z_levels, K)),
+      error = function(e) NULL)
+    codes <- vapply(convergence[no_root], function(cv) as.numeric(cv$termcd),
+                    numeric(1))
+    msg <- paste0("mcglm(): ", paste0("'", no_root, "'", collapse = ", "),
+                  " found no root of the estimating equation (solver code ",
+                  paste(codes, collapse = ", "), ")")
+    diagnosis <- if (is.null(rt)) "" else paste0(" ", .mc_range_message(rt))
+    if (mc_control$on_no_root == "error")
+      stop(msg, ".", diagnosis, call. = FALSE)
+    warning(msg, "; ", if (length(no_root) > 1L) "their" else "its",
+            " estimates are set to NA.", diagnosis, call. = FALSE)
+    for (m in no_root) {
+      results[[m]][] <- NA_real_
+      extra_vcov[[m]] <- NULL
+      nuisance[[m]] <- NULL
+    }
+  }
   # Plug-in methods: point estimates use the estimated probabilities;
   # with variance = "delta" their covariance adds the estimation
   # uncertainty through the stacked estimating functions.
   if (!is.null(vd) && !is_multinomial && mc_control$variance == "delta") {
-    if ("cs" %in% method)
+    if ("cs" %in% method && !"cs" %in% no_root)
       extra_vcov$cs <- .mcglm_cs_validated_vcov(
         unname(results$cs), y, xi_hat, z_hat, x, K, family, est, wt = wt,
         control = mc_control)
@@ -1389,7 +1430,9 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     for (nm in names(results)) {
       psi_nm <- unname(results[[nm]])
       V <- tryCatch(
-        if (nm %in% names(extra_vcov)) {
+        if (nm %in% no_root) {
+          matrix(NA_real_, p_total, p_total)
+        } else if (nm %in% names(extra_vcov)) {
           extra_vcov[[nm]]
         } else if (nm == "naive") {
           if (is_binary)

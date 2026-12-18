@@ -99,9 +99,10 @@
   for (nm in names(what)) {
     d <- est$designs[[nm]]
     if (is.null(d) || !is.null(d$main)) next
-    est$designs[[nm]]$main <- .mc_model_design(
-      d$formula, data, what[[nm]], n = n, terms = d$terms,
-      xlevels = d$xlevels)$x
+    x <- .mc_model_design(d$formula, data, what[[nm]], n = n,
+                          terms = d$terms, xlevels = d$xlevels)
+    est$designs[[nm]]$main <- if (is.null(d$cells)) x$x else
+      .mc_cell_indicator(d$cells, x)
   }
   est
 }
@@ -168,6 +169,8 @@
 #' @param control A \code{\link{control_mc}} object (\code{beta_equation},
 #'   \code{variance}).
 #' @param label Method label for messages.
+#' @param warn Warn when the solver does not converge (\code{FALSE} for
+#'   \code{sub} and \code{cs_akn}, which \code{mcglm()} reports itself).
 #' @param psi_fixed Optional point estimate; when given the equation is not
 #'   solved and only the stacked sandwich is computed at it (used for
 #'   estimators whose point estimate comes from elsewhere).
@@ -186,6 +189,7 @@
                                  U_fun, J_fun, wt = NULL,
                                  control = control_mc(), label = "method",
                                  true_fun = NULL, psi_fixed = NULL,
+                                 warn = TRUE,
                                  beta_equation = NULL) {
   .mcglm_check_estimate(est, z_hat, K, wt)
   vb  <- est$validation
@@ -240,7 +244,7 @@
       function(psi) colSums(wt_m * psi_rows(psi, par0)) / N,
       jac = function(psi) psi_jac(psi, par0) / N,
       control = list(maxit = 500, ftol = 1e-12))
-    if (sol$termcd > 2)
+    if (warn && sol$termcd > 2)
       warning(label, " solver did not converge (termcd = ", sol$termcd, ")")
     psi <- sol$x
   } else {
