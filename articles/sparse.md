@@ -519,8 +519,8 @@ exceptions (each gives an informative error):
 | `prevalence = "validation"` | yes | yes | assumes the audit’s prevalence is the main study’s for external audits |
 | `prevalence = "em"` | yes | yes | needs the main study’s proxies (always available in [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)) |
 | `prevalence = "inverse"` | yes | yes | not with `"il"` or a prevalence model |
-| `prevalence_formula = ~ ...` | yes | yes (`validation_sample(data = )` for `prevalence = "validation"`) | $`K > 2`$: only with `"sub"`, `"ec"`, `"il"`, `"cs_akn"` |
-| `misclass_formula = ~ ...` | yes | yes (`validation_sample(data = )`) | $`K = 2`$, `estimator = "mle"`; not with `"il"`, `"onestep"`, `variance = "posterior"` |
+| `prevalence_formula = ~ ...` | yes | yes (`validation_sample(data = )` for `prevalence = "validation"`) | not with `"onestep"` |
+| `misclass_formula = ~ ...` | yes | yes (`validation_sample(data = )`) | `estimator = "mle"`; $`K > 2`$: slopes shared by the errors of a category (`misclass_slopes = "shared"`, the default) need fewer audited errors than `"separate"`; errors the audit never shows are fixed at probability 0 (with a warning), not shrunk; not with `"onestep"`, `variance = "posterior"` |
 | `variance = "delta"` / `"conditional"` | yes | yes |  |
 | `variance = "bootstrap"` | yes | yes | needs the [`validation_sample()`](https://ojalab.github.io/mismeasured/reference/validation_sample.md) itself (not an [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md) object) and no supplied probabilities |
 | `variance = "posterior"` | no | yes | constant prevalence only; `"il"`, `"bca"`, `"bcm"` keep the delta method |

@@ -6,14 +6,18 @@ row of the predictive matrix for constant probabilities, otherwise
 \(L_{i\ell} = \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)\). With a
 prevalence or misclassification model it also adds P (n x K
 prevalences) and, for K = 2, the per-row p01_i, p10_i and
-rho_i."><meta property="og:description" content="Adds to the parameters returned by an estimate's map():
+rho_i; for K &amp;gt; 2, Pi_i: the n x K x K array of per-row
+misclassification matrices, or the constant \(\Pi\) without a
+misclassification model."><meta property="og:description" content="Adds to the parameters returned by an estimate's map():
 Wi (n x K, \(\Pr(Z = \ell \mid \hat Z_i, x_i)\)): the proxy's
 row of the predictive matrix for constant probabilities, otherwise
 \(L_{i\ell}\pi_\ell(x_i) / \sum_m L_{im}\pi_m(x_i)\) with
 \(L_{i\ell} = \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)\). With a
 prevalence or misclassification model it also adds P (n x K
 prevalences) and, for K = 2, the per-row p01_i, p10_i and
-rho_i."></head><body>
+rho_i; for K &amp;gt; 2, Pi_i: the n x K x K array of per-row
+misclassification matrices, or the constant \(\Pi\) without a
+misclassification model."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -61,7 +65,9 @@ row of the predictive matrix for constant probabilities, otherwise
 \(L_{i\ell} = \Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)\). With a
 prevalence or misclassification model it also adds <code>P</code> (n x K
 prevalences) and, for K = 2, the per-row <code>p01_i</code>, <code>p10_i</code> and
-<code>rho_i</code>.</p>
+<code>rho_i</code>; for K &gt; 2, <code>Pi_i</code>: the n x K x K array of per-row
+misclassification matrices, or the constant \(\Pi\) without a
+misclassification model.</p>
     </div>
 
     <div class="section level2">

@@ -22,13 +22,16 @@
 <url><loc>https://ojalab.github.io/mismeasured/reference/control_mc.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/diag.block.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/diagnose_mc.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_Q_row.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_build_Q.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_check_Q.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_check_Q_rows.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_check_rates.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_fit_gaussian_closed.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_flag.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_information.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_phi.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_surrogate_rows.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-akn_unbiased_surrogate.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-apply_k_improved_correction.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-build_multi_xi_hat.html</loc></url>
@@ -42,6 +45,7 @@
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-estimate_pi_vec.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-estimate_pi_x.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-find_optimal_lambda.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-glm_fit_wt.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-k_improved_transform.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-make_multi_param_names.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-make_param_names.html</loc></url>
@@ -57,8 +61,13 @@
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_homogeneity_p.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_independence_test.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_meat.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_mis_array.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_mis_at.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_mis_beta.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_mis_constraint.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_mis_fit.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_mis_probs.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_mis_scores.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_misclass_test.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_model_design.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mc_multinom.html</loc></url>
@@ -129,6 +138,7 @@
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_fit_sub_validated.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_fit_validated.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_formula_labels.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_joint_rows.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_known_Wi.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_linear_predictor.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_make_multinomial_names.html</loc></url>

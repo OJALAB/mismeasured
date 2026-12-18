@@ -156,12 +156,13 @@ $`\Pr(Z \mid x)`$.
 a larger variance, from dividing by $`1 - p_{01} - p_{10}`$ (inverting
 $`Q`$), and instability when the classifier is weak;
 [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
-flags this through `control_mc(sigma_min, kappa_max)`. For $`K = 2`$ the
-error rates may vary with $`x`$: with per-observation `p01` and `p10`
+flags this through `control_mc(sigma_min, kappa_max)`. The error rates
+may vary with $`x`$: with per-observation `p01` and `p10` ($`K = 2`$)
 the surrogate is
 $`\{\hat Z_i - p_{01}(x_i)\} / \{1 - p_{01}(x_i) - p_{10}(x_i)\}`$ (Yi
-et al., 2019, eq. 17); with constant rates that in fact vary with $`x`$
-it is biased.
+et al., 2019, eq. 17), and with `misclass_formula` it uses $`Q(x_i)`$
+row by row; a row where this is near singular stops the fit. With
+constant rates that in fact vary with $`x`$ it is biased.
 
 ## Expectation correction and induced likelihood: `method = "ec"`, `"il"`
 
@@ -237,10 +238,13 @@ response distribution for identification. It requires the RTMB package.
   per-observation `pi_z` ($`K = 2`$), fit a prevalence model to an audit
   (`prevalence_formula = ~ ...`), or use `cs_akn`, which needs no model
   for $`Z`$ at the cost of a larger variance.
-- **The error rates depend on $`x`$ ($`K = 2`$):** supply
-  per-observation `p01` and `p10`, or fit them to an audit
-  (`misclass_formula = ~ ...`; every method except `il` and `onestep`).
-  `cs_akn` is not protected here: its surrogate uses the error rates.
+- **The error rates depend on $`x`$:** supply per-observation `p01` and
+  `p10` ($`K = 2`$), or fit them to an audit
+  (`misclass_formula = ~ ...`, any $`K`$; every method except
+  `onestep`). `cs_akn` is not protected here: its surrogate uses the
+  error rates. With `misclass_formula` it suits accurate classifiers
+  only, since it inverts the misclassification matrix of every row;
+  prefer `sub`, `ec` or `il`.
 - **Checks.** With an internal audit without design weights,
   [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
   tests whether the true category, or the misclassification within each

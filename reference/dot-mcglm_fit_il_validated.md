@@ -16,9 +16,15 @@ validation sample over \\(\psi, \tau, \Pi, \pi)\\:
   `prevalence = "em"` (only \\\Pi\\ transported), with design weights
   normalised to sum to \\n_V\\.
 
-Fitted by EM (closed-form M-steps for \\\Pi, \pi\\) followed by Newton
-steps; inference by the sandwich over units in the logit parametrisation
-of \\(\Pi, \pi)\\.
+With a misclassification model, \\\Pi\_{\hat z \ell}\\ becomes
+\\\Pr(\hat Z = \hat z \mid Z = \ell, v)\\ of the per-class logits (same
+coefficients and slope constraint as the
+[`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+object); with a prevalence model, \\\pi\_\ell\\ becomes \\\Pr(Z = \ell
+\mid w)\\. Fitted by EM (closed-form or weighted logit M-steps for
+\\\Pi, \pi\\) followed by Newton steps; inference by the sandwich over
+units in the logit parametrisation of \\(\Pi, \pi)\\ (the model
+coefficients with a model).
 
 ## Usage
 

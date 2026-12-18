@@ -12,7 +12,8 @@ Class probabilities of a prevalence model
 
 - alpha:
 
-  (K - 1) x q coefficient matrix.
+  (K - 1) x q coefficient matrix; an attribute `"zero"` (logical, length
+  K - 1) fixes those classes at probability 0.
 
 - w:
 

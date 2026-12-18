@@ -91,7 +91,21 @@ mcglm(
   and `"il"`, does not assume that \\Z\\ is independent of \\x\\; the
   price is a larger variance. A nearly singular \\Q\\ is flagged
   according to `mc_control` (`kappa_max` for \\K \> 2\\, `sigma_min` for
-  \\\|1 - p\_{01} - p\_{10}\|\\ when \\K = 2\\).
+  \\\|1 - p\_{01} - p\_{10}\|\\ when \\K = 2\\). With rates that vary by
+  observation (supplied per observation or estimated with
+  `misclass_formula`), \\\|1 - p\_{01}(x_i) - p\_{10}(x_i)\|\\ below
+  `sigma_min` in any row (for \\K \> 2\\: the smallest singular value of
+  \\Q(x_i)\\ below `sigma_min` or its condition number above
+  `kappa_max`) stops the fit unless `on_ill = "none"`. With
+  `misclass_formula`, use `"cs_akn"` only for accurate classifiers,
+  whose estimated error rates stay far from chance at every observed
+  covariate value: it inverts \\Q(x_i)\\ row by row, so a few rows where
+  the classifier is close to guessing dominate the corrected score. In a
+  simulation with \\K = 3\\ and error rates reaching about 0.5 at
+  extreme covariate values the stop fired in about a third of the
+  samples, and the fits it let through still had heavy-tailed standard
+  errors. Otherwise use `"sub"`, `"ec"` or `"il"` with a prevalence
+  model.
 
 - p01:
 
@@ -285,9 +299,11 @@ mcglm(
 
   Optional one-sided formula, e.g. `~ x1 + region`, for
   misclassification probabilities that depend on covariates, estimated
-  from `validation` (K = 2; see *Covariate-dependent
-  misclassification*). `NULL` (default) estimates one misclassification
-  matrix.
+  from `validation` (see *Covariate-dependent misclassification* and
+  `control_mc(misclass_slopes = )` for K \> 2). Errors that no
+  validation unit shows are fixed at probability 0, with a warning (see
+  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)).
+  `NULL` (default) estimates one misclassification matrix.
 
 - prevalence_formula:
 
@@ -540,18 +556,23 @@ per-observation rates cannot be combined with `Pi`, and with
 `validation` they are estimated instead (below).
 
 *Estimated probabilities.* With `validation`, `misclass_formula = ~ v`
-fits logits of \\p\_{01}(v)\\ and \\p\_{10}(v)\\ on the validation rows
-with \\Z = 0\\ and \\Z = 1\\ (K = 2), and `prevalence_formula = ~ v` a
-multinomial logit of \\\Pr(Z = \ell \mid v)\\ (any K). Both use the
-audit's design weights, which matter when the audit is stratified on
-\\\hat Z\\. The methods then use the per-row probabilities as above, and
-the coefficients of both models enter the stacked sandwich
-(`variance = "bootstrap"` refits them). The covariates \\v\\ may include
-variables outside the outcome model; this assumes \\Y \perp v \mid (Z,
-x)\\ and misclassification that is nondifferential given \\(Z, x, v)\\.
-Supported: `"bca"`, `"bcm"`, `"cs"` (K = 2), `"sub"`, `"ec"` and
-`"cs_akn"` (the prevalence model is not used by `"cs_akn"`), and `"il"`
-with `prevalence_formula` only. Not available for `"onestep"`.
+fits, for each true category \\\ell\\, a multinomial logit of \\\hat Z\\
+on \\v\\ with the correct classification as baseline, on the validation
+rows with \\Z = \ell\\: for K = 2 the logits of \\p\_{01}(v)\\ and
+\\p\_{10}(v)\\; for K \> 2 the slopes are shared by the errors of a
+category unless `control_mc(misclass_slopes = "separate")`.
+`prevalence_formula = ~ v` fits a multinomial logit of \\\Pr(Z = \ell
+\mid v)\\. Both use the audit's design weights, which matter when the
+audit is stratified on \\\hat Z\\. The methods then use the per-row
+probabilities (for K \> 2, per-row matrices \\\Pi(v_i)\\ and
+prevalences), and the coefficients of both models enter the stacked
+sandwich (`variance = "bootstrap"` refits them); `"il"` estimates them
+jointly with the regression. The covariates \\v\\ may include variables
+outside the outcome model; this assumes \\Y \perp v \mid (Z, x)\\ and
+misclassification that is nondifferential given \\(Z, x, v)\\. Every
+corrected method except `"onestep"` accepts both formulas (the
+prevalence model is not used by `"cs_akn"`, which suits accurate
+classifiers only; see `method`).
 
 ## References
 

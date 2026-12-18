@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-17</h4>
+            <h4 data-toc-skip class="date">2026-12-18</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/mcglm.Rmd" class="external-link"><code>vignettes/mcglm.Rmd</code></a></small>
       <div class="d-none name"><code>mcglm.Rmd</code></div>
@@ -554,7 +554,7 @@ are audited:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">idx_x</span> <span class="op">&lt;-</span> <span class="fl">1</span><span class="op">:</span><span class="fl">800</span></span>
 <span><span class="va">val_x</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/validation_sample.html">validation_sample</a></span><span class="op">(</span><span class="va">z</span><span class="op">[</span><span class="va">idx_x</span><span class="op">]</span>, index <span class="op">=</span> <span class="va">idx_x</span><span class="op">)</span></span>
-<span><span class="va">mv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"cs"</span>, <span class="st">"sub"</span>, <span class="st">"ec"</span>, <span class="st">"cs_akn"</span><span class="op">)</span></span>
+<span><span class="va">mv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"cs"</span>, <span class="st">"sub"</span>, <span class="st">"ec"</span>, <span class="st">"il"</span>, <span class="st">"cs_akn"</span><span class="op">)</span></span>
 <span><span class="va">fit_v</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">dfx</span>, method <span class="op">=</span> <span class="va">mv</span>, validation <span class="op">=</span> <span class="va">val_x</span>,</span>
 <span>               misclass_formula <span class="op">=</span> <span class="op">~</span> <span class="va">x1</span>, prevalence_formula <span class="op">=</span> <span class="op">~</span> <span class="va">x1</span><span class="op">)</span></span>
 <span><span class="va">fit_v0</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span></span>
@@ -563,10 +563,10 @@ are audited:</p>
 <span>            formulas    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">mv</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_v</span>, method <span class="op">=</span> <span class="va">k</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>,</span>
 <span>            se_formulas <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">mv</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="va">fit_v</span><span class="op">$</span><span class="va">se</span><span class="op">[[</span><span class="va">k</span><span class="op">]</span><span class="op">]</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">gv</span>, <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="co">#&gt;             naive    cs   sub    ec cs_akn</span></span>
-<span><span class="co">#&gt; constant    0.456 0.653 0.585 0.587  0.777</span></span>
-<span><span class="co">#&gt; formulas    0.456 0.660 0.637 0.638  0.655</span></span>
-<span><span class="co">#&gt; se_formulas 0.034 0.060 0.052 0.045  0.067</span></span></code></pre></div>
+<span><span class="co">#&gt;             naive    cs   sub    ec    il cs_akn</span></span>
+<span><span class="co">#&gt; constant    0.456 0.653 0.585 0.587 0.588  0.777</span></span>
+<span><span class="co">#&gt; formulas    0.456 0.660 0.637 0.638 0.641  0.655</span></span>
+<span><span class="co">#&gt; se_formulas 0.034 0.060 0.052 0.045 0.046  0.067</span></span></code></pre></div>
 <p>With constant probabilities <code>cs_akn</code> gives 0.777 and
 <code>sub</code> 0.585; with the formulas the corrected estimates lie
 between 0.637 and 0.660, within one standard error of 0.6. Without the
@@ -579,13 +579,128 @@ that the audit contradicts them; the tests are kept in the fit:</p>
 <span><span class="co">#&gt; 2 misclassification   p01  35.77141  1 2.218803e-09</span></span>
 <span><span class="co">#&gt; 3 misclassification   p10  12.11917  1 4.990620e-04</span></span>
 <span><span class="co">#&gt; 4 misclassification   all  47.89058  2 3.987436e-11</span></span></code></pre></div>
-<p><code>il</code> and <code>onestep</code> are not yet available with
-<code>misclass_formula</code>.</p>
+<p><code>il</code> estimates the model coefficients jointly with the
+regression. <code>onestep</code> is not available with the formulas.
+<code>cs_akn</code> suits accurate classifiers only here: it inverts the
+estimated misclassification matrix of every row, and stops when the
+classifier is close to guessing at some covariate value.</p>
+</div>
+<div class="section level3">
+<h3 id="covariate-dependent-misclassification-k-2-1">Covariate-dependent misclassification
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>&gt;</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K &gt; 2</annotation></semantics></math>)<a class="anchor" aria-label="anchor" href="#covariate-dependent-misclassification-k-2-1"></a>
+</h3>
+<p>For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>&gt;</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K &gt; 2</annotation></semantics></math>,
+<code>misclass_formula</code> fits one multinomial logit of the proxy
+per true category
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℓ</mi><annotation encoding="application/x-tex">\ell</annotation></semantics></math>,
+with the correct classification as baseline:
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mi>ℓ</mi><mo>+</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mrow><mspace width="0.222em"></mspace><mrow><mi mathvariant="normal">mod</mi><mo>⁡</mo></mrow><mspace width="0.222em"></mspace><mi>K</mi></mrow><mo>∣</mo><mi>Z</mi><mo>=</mo><mi>ℓ</mi><mo>,</mo><mi>v</mi><mo stretchy="false" form="postfix">)</mo><mo>∝</mo><mrow><mi mathvariant="normal">exp</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>a</mi><mrow><mi>ℓ</mi><mi>c</mi></mrow></msub><mo>+</mo><msup><mi>v</mi><mi>⊤</mi></msup><msub><mi>b</mi><mi>ℓ</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="1.0em"></mspace><mi>c</mi><mo>=</mo><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>K</mi><mo>−</mo><mn>1</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">
+\Pr(\hat Z = (\ell + c) \bmod K \mid Z = \ell, v)
+\propto \exp(a_{\ell c} + v^\top b_\ell), \quad c = 1, \dots, K - 1.
+</annotation></semantics></math> Each error type keeps its own intercept
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mrow><mi>ℓ</mi><mi>c</mi></mrow></msub><annotation encoding="application/x-tex">a_{\ell c}</annotation></semantics></math>,
+and the slopes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>b</mi><mi>ℓ</mi></msub><annotation encoding="application/x-tex">b_\ell</annotation></semantics></math>
+are shared by the errors of category
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℓ</mi><annotation encoding="application/x-tex">\ell</annotation></semantics></math>:
+the covariates change how often a category is misclassified, not where
+its errors go. That needs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo stretchy="false" form="prefix">(</mo><mi>K</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mi>K</mi><mo stretchy="false" form="prefix">(</mo><mi>q</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">K(K - 1) + K(q - 1)</annotation></semantics></math>
+coefficients for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>
+design columns instead of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo stretchy="false" form="prefix">(</mo><mi>K</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>q</mi></mrow><annotation encoding="application/x-tex">K(K - 1)q</annotation></semantics></math>.
+<code>control_mc(misclass_slopes = "separate")</code> gives every error
+type its own slopes, which needs a larger audit. Below, category 1 is
+misclassified more often for large
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>,
+category 2 for small
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>,
+and the prevalence depends on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>
+too:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">n</span>   <span class="op">&lt;-</span> <span class="fl">5000</span></span>
+<span><span class="va">x1</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
+<span><span class="va">e</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="fl">0</span>, <span class="op">-</span><span class="fl">0.3</span> <span class="op">+</span> <span class="va">x1</span>, <span class="op">-</span><span class="fl">0.8</span> <span class="op">-</span> <span class="va">x1</span><span class="op">)</span>          <span class="co"># P(Z = l | x1)</span></span>
+<span><span class="va">Z</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/apply.html" class="external-link">apply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">e</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">rowSums</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">e</span><span class="op">)</span><span class="op">)</span>, <span class="fl">1</span>, <span class="kw">function</span><span class="op">(</span><span class="va">p</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fl">0</span><span class="op">:</span><span class="fl">2</span>, <span class="fl">1</span>, prob <span class="op">=</span> <span class="va">p</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">err</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">2.5</span>, <span class="op">-</span><span class="fl">2.2</span>, <span class="op">-</span><span class="fl">2.2</span><span class="op">)</span><span class="op">[</span><span class="va">Z</span> <span class="op">+</span> <span class="fl">1</span><span class="op">]</span> <span class="op">+</span></span>
+<span>                             <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1.2</span>, <span class="op">-</span><span class="fl">1.2</span><span class="op">)</span><span class="op">[</span><span class="va">Z</span> <span class="op">+</span> <span class="fl">1</span><span class="op">]</span> <span class="op">*</span> <span class="va">x1</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">Zh</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">err</span> <span class="op">==</span> <span class="fl">1</span>, <span class="op">(</span><span class="va">Z</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span>, <span class="va">n</span>, <span class="cn">TRUE</span>, prob <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.7</span>, <span class="fl">0.3</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/Arithmetic.html" class="external-link">%%</a></span> <span class="fl">3</span>, <span class="va">Z</span><span class="op">)</span></span>
+<span><span class="va">y3</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="va">n</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fl">0.3</span> <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="op">(</span><span class="va">Z</span> <span class="op">==</span> <span class="fl">1</span><span class="op">)</span> <span class="op">-</span> <span class="fl">0.4</span> <span class="op">*</span> <span class="op">(</span><span class="va">Z</span> <span class="op">==</span> <span class="fl">2</span><span class="op">)</span> <span class="op">+</span> <span class="fl">0.3</span> <span class="op">*</span> <span class="va">x1</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">df3</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">y3</span>, z <span class="op">=</span> <span class="va">Zh</span>, x1 <span class="op">=</span> <span class="va">x1</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">val3</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/validation_sample.html">validation_sample</a></span><span class="op">(</span><span class="va">Z</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">1000</span><span class="op">]</span>, index <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">1000</span><span class="op">)</span></span>
+<span><span class="va">m3</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"bca"</span>, <span class="st">"cs"</span>, <span class="st">"sub"</span>, <span class="st">"ec"</span>, <span class="st">"il"</span><span class="op">)</span></span>
+<span><span class="va">fit3x</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df3</span>, K <span class="op">=</span> <span class="fl">3</span>, method <span class="op">=</span> <span class="va">m3</span>,</span>
+<span>               validation <span class="op">=</span> <span class="va">val3</span>, misclass_formula <span class="op">=</span> <span class="op">~</span> <span class="va">x1</span>,</span>
+<span>               prevalence_formula <span class="op">=</span> <span class="op">~</span> <span class="va">x1</span><span class="op">)</span></span>
+<span><span class="va">fit30</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df3</span>, K <span class="op">=</span> <span class="fl">3</span>, method <span class="op">=</span> <span class="va">m3</span>, validation <span class="op">=</span> <span class="va">val3</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">g3</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">m3</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit30</span>, method <span class="op">=</span> <span class="va">k</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">m3</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit3x</span>, method <span class="op">=</span> <span class="va">k</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">m3</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="va">fit3x</span><span class="op">$</span><span class="va">se</span><span class="op">[[</span><span class="va">k</span><span class="op">]</span><span class="op">]</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">g3</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"constant"</span>, <span class="st">"constant"</span>, <span class="st">"formulas"</span>, <span class="st">"formulas"</span>,</span>
+<span>                        <span class="st">"se_formulas"</span>, <span class="st">"se_formulas"</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"gamma1"</span>, <span class="st">"gamma2"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">g3</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                     naive    bca     cs    sub     ec     il</span></span>
+<span><span class="co">#&gt; constant gamma1     0.383  0.451  0.462  0.468  0.482  0.481</span></span>
+<span><span class="co">#&gt; constant gamma2    -0.022 -0.093 -0.156 -0.178 -0.227 -0.248</span></span>
+<span><span class="co">#&gt; formulas gamma1     0.383  0.488  0.528  0.540  0.533  0.533</span></span>
+<span><span class="co">#&gt; formulas gamma2    -0.022 -0.132 -0.266 -0.352 -0.329 -0.349</span></span>
+<span><span class="co">#&gt; se_formulas gamma1  0.026  0.033  0.038  0.036  0.031  0.031</span></span>
+<span><span class="co">#&gt; se_formulas gamma2  0.033  0.051  0.084  0.070  0.049  0.049</span></span></code></pre></div>
+<p>The true effects are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>0.5</mn><mo>,</mo><mi>−</mi><mn>0.4</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\gamma = (0.5, -0.4)</annotation></semantics></math>.
+With constant probabilities <code>il</code> gives -0.248 for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>γ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\gamma_2</annotation></semantics></math>;
+with the formulas -0.349 (standard error 0.049). <code>bca</code>
+corrects only to first order and stays biased; <code>cs</code> has the
+largest standard errors. <code>cs_akn</code> is left out: categories 1
+and 2 are misclassified about half the time at extreme
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>,
+where it is not suitable. The fitted model is in the
+<code>mc_estimate</code> component:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fit3x</span><span class="op">$</span><span class="va">mc_estimate</span></span>
+<span><span class="co">#&gt; Estimated misclassification (K = 3) from an internal validation sample (n = 1000)</span></span>
+<span><span class="co">#&gt; Prevalence: validation; estimator: Hajek</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Misclassification model ~x1 (slopes shared within each true class); average Pi = P(z_hat = row | z = column):</span></span>
+<span><span class="co">#&gt;      z</span></span>
+<span><span class="co">#&gt; z_hat      0      1      2</span></span>
+<span><span class="co">#&gt;     0 0.9404 0.0749 0.1226</span></span>
+<span><span class="co">#&gt;     1 0.0422 0.7813 0.0920</span></span>
+<span><span class="co">#&gt;     2 0.0174 0.1438 0.7854</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Prevalence model ~x1; average latent prevalence:</span></span>
+<span><span class="co">#&gt;      0      1      2 </span></span>
+<span><span class="co">#&gt; 0.3993 0.3399 0.2608</span></span>
+<span><span class="va">eta3</span> <span class="op">&lt;-</span> <span class="va">fit3x</span><span class="op">$</span><span class="va">mc_estimate</span><span class="op">$</span><span class="va">eta</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">eta3</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/startsWith.html" class="external-link">startsWith</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">eta3</span><span class="op">)</span>, <span class="st">"Pi"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">2</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Pi[1,0]:(Intercept) Pi[2,0]:(Intercept)        Pi[err,0]:x1 Pi[2,1]:(Intercept) </span></span>
+<span><span class="co">#&gt;               -3.13               -4.02               -0.19               -2.81 </span></span>
+<span><span class="co">#&gt; Pi[0,1]:(Intercept)        Pi[err,1]:x1 Pi[0,2]:(Intercept) Pi[1,2]:(Intercept) </span></span>
+<span><span class="co">#&gt;               -3.46                1.21               -2.93               -3.22 </span></span>
+<span><span class="co">#&gt;        Pi[err,2]:x1 </span></span>
+<span><span class="co">#&gt;               -1.19</span></span></code></pre></div>
+<p><code>Pi[j,l]:(Intercept)</code> is the intercept
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mrow><mi>ℓ</mi><mi>c</mi></mrow></msub><annotation encoding="application/x-tex">a_{\ell c}</annotation></semantics></math>
+of the error
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℓ</mi><mo>→</mo><mi>j</mi></mrow><annotation encoding="application/x-tex">\ell \to j</annotation></semantics></math>
+and <code>Pi[err,l]:x1</code> the shared slope
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>b</mi><mi>ℓ</mi></msub><annotation encoding="application/x-tex">b_\ell</annotation></semantics></math>:
+close to 0, 1.2 and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1.2</mn></mrow><annotation encoding="application/x-tex">-1.2</annotation></semantics></math>
+here. An error that no audited unit shows is fixed at probability 0 with
+a warning, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> lists it, so a sparse audit still
+fits; every true category needs correctly classified audited units.</p>
 </div>
 <div class="section level3">
 <h3 id="confidence-intervals">Confidence intervals<a class="anchor" aria-label="anchor" href="#confidence-intervals"></a>
 </h3>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span>, method <span class="op">=</span> <span class="st">"sub"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                  2.5 %     97.5 %</span></span>
 <span><span class="co">#&gt; gamma        0.7841311  0.9261835</span></span>
@@ -608,7 +723,7 @@ probabilities but relies on the mixture being identified by the response
 distribution; with <code>fix_omega = TRUE</code> and known probabilities
 it equals <code>il</code> and <code>ec</code>. It uses
 <code>RTMB</code>.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_os</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>                method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"onestep"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_os</span>, method <span class="op">=</span> <span class="st">"onestep"</span><span class="op">)</span></span>
@@ -625,7 +740,7 @@ with <code>family = "gaussian"</code>, in the spirit of base R’s
 <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm()</a></code> versus <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>. All other arguments forward
 unchanged and the returned object remains of class
 <code>"mcglm"</code>.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">n</span>  <span class="op">&lt;-</span> <span class="fl">4000</span></span>
 <span><span class="va">Pi</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.9</span>, <span class="fl">0.1</span>, <span class="fl">0.1</span>, <span class="fl">0.9</span><span class="op">)</span>, <span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="va">z</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fl">0.4</span><span class="op">)</span>; <span class="va">zh</span> <span class="op">&lt;-</span> <span class="va">z</span></span>
@@ -639,10 +754,10 @@ unchanged and the returned object remains of class
 <span>             method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"sub"</span>, <span class="st">"il"</span>, <span class="st">"cs_akn"</span><span class="op">)</span>, pi_z <span class="op">=</span> <span class="fl">0.4</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="va">fitg</span><span class="op">$</span><span class="va">coefficients</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;        gamma (Intercept)    x1</span></span>
-<span><span class="co">#&gt; naive  0.601      -0.415 0.698</span></span>
-<span><span class="co">#&gt; cs_akn 0.765      -0.466 0.700</span></span>
-<span><span class="co">#&gt; sub    0.763      -0.468 0.698</span></span>
-<span><span class="co">#&gt; il     0.776      -0.472 0.697</span></span></code></pre></div>
+<span><span class="co">#&gt; naive  0.623      -0.435 0.700</span></span>
+<span><span class="co">#&gt; cs_akn 0.791      -0.490 0.694</span></span>
+<span><span class="co">#&gt; sub    0.791      -0.490 0.700</span></span>
+<span><span class="co">#&gt; il     0.799      -0.493 0.699</span></span></code></pre></div>
 <p>For the Gaussian family <code>sub</code> and <code>cs_akn</code> have
 closed forms (linear estimating equations), and <code>il</code>
 estimates the residual standard deviation jointly
@@ -672,12 +787,16 @@ which needs only
 Without either, all other methods are biased; with an internal audit
 <code><a href="../reference/mcglm.html">mcglm()</a></code> tests for this association and warns.</li>
 <li>
-<strong>The error rates may depend on the covariates
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>):</strong>
-add <code>misclass_formula = ~ ...</code> (all methods except
-<code>il</code> and <code>onestep</code>); <code>cs_akn</code> relies on
-the error rates and is biased without it. <code><a href="../reference/mcglm.html">mcglm()</a></code> tests
-this too in internal audits.</li>
+<strong>The error rates may depend on the covariates:</strong> add
+<code>misclass_formula = ~ ...</code> (all methods except
+<code>onestep</code>); <code>cs_akn</code> relies on the error rates and
+is biased without it. <code><a href="../reference/mcglm.html">mcglm()</a></code> tests this too in internal
+audits. With <code>misclass_formula</code>, use <code>cs_akn</code> only
+for accurate classifiers: it inverts the misclassification matrix of
+every row, so rows where the classifier is close to guessing dominate
+it, and <code><a href="../reference/mcglm.html">mcglm()</a></code> stops when any row comes near singular.
+Prefer <code>sub</code>, <code>ec</code> or <code>il</code> with a
+prevalence model.</li>
 <li>
 <strong>Only
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>

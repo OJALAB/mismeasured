@@ -77,7 +77,21 @@ mclm(
   and `"il"`, does not assume that \\Z\\ is independent of \\x\\; the
   price is a larger variance. A nearly singular \\Q\\ is flagged
   according to `mc_control` (`kappa_max` for \\K \> 2\\, `sigma_min` for
-  \\\|1 - p\_{01} - p\_{10}\|\\ when \\K = 2\\).
+  \\\|1 - p\_{01} - p\_{10}\|\\ when \\K = 2\\). With rates that vary by
+  observation (supplied per observation or estimated with
+  `misclass_formula`), \\\|1 - p\_{01}(x_i) - p\_{10}(x_i)\|\\ below
+  `sigma_min` in any row (for \\K \> 2\\: the smallest singular value of
+  \\Q(x_i)\\ below `sigma_min` or its condition number above
+  `kappa_max`) stops the fit unless `on_ill = "none"`. With
+  `misclass_formula`, use `"cs_akn"` only for accurate classifiers,
+  whose estimated error rates stay far from chance at every observed
+  covariate value: it inverts \\Q(x_i)\\ row by row, so a few rows where
+  the classifier is close to guessing dominate the corrected score. In a
+  simulation with \\K = 3\\ and error rates reaching about 0.5 at
+  extreme covariate values the stop fired in about a third of the
+  samples, and the fits it let through still had heavy-tailed standard
+  errors. Otherwise use `"sub"`, `"ec"` or `"il"` with a prevalence
+  model.
 
 - p01:
 
@@ -271,9 +285,11 @@ mclm(
 
   Optional one-sided formula, e.g. `~ x1 + region`, for
   misclassification probabilities that depend on covariates, estimated
-  from `validation` (K = 2; see *Covariate-dependent
-  misclassification*). `NULL` (default) estimates one misclassification
-  matrix.
+  from `validation` (see *Covariate-dependent misclassification* and
+  `control_mc(misclass_slopes = )` for K \> 2). Errors that no
+  validation unit shows are fixed at probability 0, with a warning (see
+  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)).
+  `NULL` (default) estimates one misclassification matrix.
 
 - prevalence_formula:
 

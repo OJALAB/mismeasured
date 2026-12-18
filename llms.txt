@@ -44,9 +44,10 @@ Yan, Liao & Spiegelman, 2019; Battaglia, Christensen, Hansen & Sacher,
   multiplicative bias corrections
 - **One-step** — joint mixture-likelihood via automatic differentiation
   (RTMB)
-- **Covariate-dependent misclassification** (binary): `p01`, `p10` and
-  `pi_z` given per observation, or estimated from an audit with
-  `misclass_formula = ~ x` and `prevalence_formula = ~ x`
+- **Covariate-dependent misclassification**: `p01`, `p10` and `pi_z`
+  given per observation (binary), or estimated from an audit with
+  `misclass_formula = ~ x` and `prevalence_formula = ~ x` (any number of
+  categories)
 - **Validation samples**: misclassification probabilities estimated from
   internal or external audits
   ([`validation_sample()`](https://ojalab.github.io/mismeasured/reference/validation_sample.md),

@@ -12,9 +12,14 @@ external validation units: \(\tilde d_v \{\log
     \Pi_{\hat z_v z_v} + \log \pi_{z_v}\}\), without the prevalence term
     for prevalence = &quot;em&quot; (only \(\Pi\) transported), with
     design weights normalised to sum to \(n_V\).
-Fitted by EM (closed-form M-steps for \(\Pi, \pi\)) followed by Newton
-steps; inference by the sandwich over units in the logit
-parametrisation of \((\Pi, \pi)\)."><meta property="og:description" content="Maximises the joint (pseudo-)likelihood of the main study and the
+With a misclassification model, \(\Pi_{\hat z \ell}\) becomes
+\(\Pr(\hat Z = \hat z \mid Z = \ell, v)\) of the per-class logits
+(same coefficients and slope constraint as the estimate_mc()
+object); with a prevalence model, \(\pi_\ell\) becomes
+\(\Pr(Z = \ell \mid w)\). Fitted by EM (closed-form or weighted
+logit M-steps for \(\Pi, \pi\)) followed by Newton steps; inference by
+the sandwich over units in the logit parametrisation of
+\((\Pi, \pi)\) (the model coefficients with a model)."><meta property="og:description" content="Maximises the joint (pseudo-)likelihood of the main study and the
 validation sample over \((\psi, \tau, \Pi, \pi)\):
 main-study rows: \(\log \sum_\ell \Pi_{\hat z_i \ell}
     \pi_\ell f(y_i \mid \ell, x_i)\);
@@ -27,9 +32,14 @@ external validation units: \(\tilde d_v \{\log
     \Pi_{\hat z_v z_v} + \log \pi_{z_v}\}\), without the prevalence term
     for prevalence = &quot;em&quot; (only \(\Pi\) transported), with
     design weights normalised to sum to \(n_V\).
-Fitted by EM (closed-form M-steps for \(\Pi, \pi\)) followed by Newton
-steps; inference by the sandwich over units in the logit
-parametrisation of \((\Pi, \pi)\)."></head><body>
+With a misclassification model, \(\Pi_{\hat z \ell}\) becomes
+\(\Pr(\hat Z = \hat z \mid Z = \ell, v)\) of the per-class logits
+(same coefficients and slope constraint as the estimate_mc()
+object); with a prevalence model, \(\pi_\ell\) becomes
+\(\Pr(Z = \ell \mid w)\). Fitted by EM (closed-form or weighted
+logit M-steps for \(\Pi, \pi\)) followed by Newton steps; inference by
+the sandwich over units in the logit parametrisation of
+\((\Pi, \pi)\) (the model coefficients with a model)."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -82,9 +92,14 @@ validation sample over \((\psi, \tau, \Pi, \pi)\):</p><ul><li><p>main-study rows
     \Pi_{\hat z_v z_v} + \log \pi_{z_v}\}\), without the prevalence term
     for <code>prevalence = "em"</code> (only \(\Pi\) transported), with
     design weights normalised to sum to \(n_V\).</p></li>
-</ul><p>Fitted by EM (closed-form M-steps for \(\Pi, \pi\)) followed by Newton
-steps; inference by the sandwich over units in the logit
-parametrisation of \((\Pi, \pi)\).</p>
+</ul><p>With a misclassification model, \(\Pi_{\hat z \ell}\) becomes
+\(\Pr(\hat Z = \hat z \mid Z = \ell, v)\) of the per-class logits
+(same coefficients and slope constraint as the <code><a href="estimate_mc.html">estimate_mc()</a></code>
+object); with a prevalence model, \(\pi_\ell\) becomes
+\(\Pr(Z = \ell \mid w)\). Fitted by EM (closed-form or weighted
+logit M-steps for \(\Pi, \pi\)) followed by Newton steps; inference by
+the sandwich over units in the logit parametrisation of
+\((\Pi, \pi)\) (the model coefficients with a model).</p>
     </div>
 
     <div class="section level2">

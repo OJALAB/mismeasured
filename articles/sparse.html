@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-17</h4>
+            <h4 data-toc-skip class="date">2026-12-18</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/sparse.Rmd" class="external-link"><code>vignettes/sparse.Rmd</code></a></small>
       <div class="d-none name"><code>sparse.Rmd</code></div>
@@ -799,10 +799,7 @@ audits</td>
 <td>yes</td>
 <td>yes (<code>validation_sample(data = )</code> for
 <code>prevalence = "validation"</code>)</td>
-<td>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>&gt;</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K &gt; 2</annotation></semantics></math>:
-only with <code>"sub"</code>, <code>"ec"</code>, <code>"il"</code>,
-<code>"cs_akn"</code>
+<td>not with <code>"onestep"</code>
 </td>
 </tr>
 <tr class="even">
@@ -810,8 +807,12 @@ only with <code>"sub"</code>, <code>"ec"</code>, <code>"il"</code>,
 <td>yes</td>
 <td>yes (<code>validation_sample(data = )</code>)</td>
 <td>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>,
-<code>estimator = "mle"</code>; not with <code>"il"</code>,
+<code>estimator = "mle"</code>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>&gt;</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K &gt; 2</annotation></semantics></math>:
+slopes shared by the errors of a category
+(<code>misclass_slopes = "shared"</code>, the default) need fewer
+audited errors than <code>"separate"</code>; errors the audit never
+shows are fixed at probability 0 (with a warning), not shrunk; not with
 <code>"onestep"</code>, <code>variance = "posterior"</code>
 </td>
 </tr>

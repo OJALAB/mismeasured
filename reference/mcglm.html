@@ -164,7 +164,21 @@ al. (2019, eq. 17) and, unlike <code>"cs"</code>, <code>"sub"</code>,
 independent of \(x\); the price is a larger variance. A nearly
 singular \(Q\) is flagged according to <code>mc_control</code>
 (<code>kappa_max</code> for \(K &gt; 2\), <code>sigma_min</code> for
-\(|1 - p_{01} - p_{10}|\) when \(K = 2\)).</p></dd>
+\(|1 - p_{01} - p_{10}|\) when \(K = 2\)). With rates that vary
+by observation (supplied per observation or estimated with
+<code>misclass_formula</code>), \(|1 - p_{01}(x_i) - p_{10}(x_i)|\) below
+<code>sigma_min</code> in any row (for \(K &gt; 2\): the smallest singular
+value of \(Q(x_i)\) below <code>sigma_min</code> or its condition number
+above <code>kappa_max</code>) stops the fit unless <code>on_ill = "none"</code>.
+With <code>misclass_formula</code>, use <code>"cs_akn"</code> only for accurate
+classifiers, whose estimated error rates stay far from chance at every
+observed covariate value: it inverts \(Q(x_i)\) row by row, so a
+few rows where the classifier is close to guessing dominate the
+corrected score. In a simulation with \(K = 3\) and error rates
+reaching about 0.5 at extreme covariate values the stop fired in about
+a third of the samples, and the fits it let through still had
+heavy-tailed standard errors. Otherwise use <code>"sub"</code>, <code>"ec"</code>
+or <code>"il"</code> with a prevalence model.</p></dd>
 
 
 <dt id="arg-p-">p01<a class="anchor" aria-label="anchor" href="#arg-p-"></a></dt>
@@ -355,9 +369,12 @@ frequencies.</p></dd>
 <dt id="arg-misclass-formula">misclass_formula<a class="anchor" aria-label="anchor" href="#arg-misclass-formula"></a></dt>
 <dd><p>Optional one-sided formula, e.g. <code>~ x1 +
 region</code>, for misclassification probabilities that depend on
-covariates, estimated from <code>validation</code> (K = 2; see
-<em>Covariate-dependent misclassification</em>). <code>NULL</code> (default)
-estimates one misclassification matrix.</p></dd>
+covariates, estimated from <code>validation</code> (see
+<em>Covariate-dependent misclassification</em> and
+<code>control_mc(misclass_slopes = )</code> for K &gt; 2). Errors that no
+validation unit shows are fixed at probability 0, with a warning (see
+<code><a href="estimate_mc.html">estimate_mc</a></code>). <code>NULL</code> (default) estimates one
+misclassification matrix.</p></dd>
 
 
 <dt id="arg-prevalence-formula">prevalence_formula<a class="anchor" aria-label="anchor" href="#arg-prevalence-formula"></a></dt>
@@ -590,20 +607,25 @@ for <code>family = "multinomial"</code>; per-observation rates cannot be
 combined with <code>Pi</code>, and with <code>validation</code> they are estimated
 instead (below).</p>
 <p><em>Estimated probabilities.</em> With <code>validation</code>,
-<code>misclass_formula = ~ v</code> fits logits of \(p_{01}(v)\) and
-\(p_{10}(v)\) on the validation rows with \(Z = 0\) and \(Z = 1\)
-(K = 2), and <code>prevalence_formula = ~ v</code> a multinomial logit of
-\(\Pr(Z = \ell \mid v)\) (any K). Both use the audit's design weights,
+<code>misclass_formula = ~ v</code> fits, for each true category \(\ell\),
+a multinomial logit of \(\hat Z\) on \(v\) with the correct
+classification as baseline, on the validation rows with
+\(Z = \ell\): for K = 2 the logits of \(p_{01}(v)\) and
+\(p_{10}(v)\); for K &gt; 2 the slopes are shared by the errors of a
+category unless <code>control_mc(misclass_slopes = "separate")</code>.
+<code>prevalence_formula = ~ v</code> fits a multinomial logit of
+\(\Pr(Z = \ell \mid v)\). Both use the audit's design weights,
 which matter when the audit is stratified on \(\hat Z\). The methods
-then use the per-row probabilities as above, and the coefficients of
-both models enter the stacked sandwich (<code>variance = "bootstrap"</code>
-refits them). The covariates \(v\) may include variables outside the
-outcome model; this assumes \(Y \perp v \mid (Z, x)\) and
-misclassification that is nondifferential given \((Z, x, v)\).
-Supported: <code>"bca"</code>, <code>"bcm"</code>, <code>"cs"</code> (K = 2),
-<code>"sub"</code>, <code>"ec"</code> and <code>"cs_akn"</code> (the prevalence model is
-not used by <code>"cs_akn"</code>), and <code>"il"</code> with
-<code>prevalence_formula</code> only. Not available for <code>"onestep"</code>.</p>
+then use the per-row probabilities (for K &gt; 2, per-row matrices
+\(\Pi(v_i)\) and prevalences), and the coefficients of both models
+enter the stacked sandwich (<code>variance = "bootstrap"</code> refits them);
+<code>"il"</code> estimates them jointly with the regression. The covariates
+\(v\) may include variables outside the outcome model; this assumes
+\(Y \perp v \mid (Z, x)\) and misclassification that is
+nondifferential given \((Z, x, v)\). Every corrected method except
+<code>"onestep"</code> accepts both formulas (the prevalence model is not used
+by <code>"cs_akn"</code>, which suits accurate classifiers only; see
+<code>method</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

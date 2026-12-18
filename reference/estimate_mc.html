@@ -114,10 +114,16 @@ own labels. Use it so that the estimate matches the levels of the
 <dt id="arg-misclass-formula">misclass_formula<a class="anchor" aria-label="anchor" href="#arg-misclass-formula"></a></dt>
 <dd><p>Optional one-sided formula for misclassification
 that depends on covariates, \(\Pr(\hat Z = j \mid Z = \ell, x)\):
-for \(K = 2\), logits of \(p_{01}(x)\) and \(p_{10}(x)\), fitted
-on the validation rows with \(Z = 0\) and \(Z = 1\) using their
-design weights. <code>NULL</code> (default) estimates one matrix \(\Pi\).
-Available for \(K = 2\).</p></dd>
+for each true class \(\ell\) a multinomial logit of the proxy with
+the correct classification as baseline, fitted on the validation rows
+with \(Z = \ell\) using their design weights. For \(K = 2\) these
+are logits of \(p_{01}(x)\) and \(p_{10}(x)\); for \(K &gt; 2\)
+the slopes are shared among the errors of a true class unless
+<code>control_mc(misclass_slopes = "separate")</code>. An error
+\(\ell \to j\) that no validation unit shows is a structural zero:
+its probability is fixed at 0 at every \(x\), with a warning (and
+listed by <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>); every true class needs correctly classified
+validation units. <code>NULL</code> (default) estimates one matrix \(\Pi\).</p></dd>
 
 
 <dt id="arg-prevalence-formula">prevalence_formula<a class="anchor" aria-label="anchor" href="#arg-prevalence-formula"></a></dt>

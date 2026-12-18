@@ -17,6 +17,7 @@ control_mc(
   em_maxit = 1000L,
   em_tol = 1e-10,
   covariate_check = c("warn", "error", "none"),
+  misclass_slopes = c("shared", "separate"),
   target = c("pooled", "groups", "loglinear", "matrix"),
   groups = NULL,
   target_matrix = NULL,
@@ -87,6 +88,11 @@ control_mc(
   flags a problem: `"warn"` (default), `"error"`, `"none"` or
   `"regularize"` (re-estimate \\\Pi\\ with `estimator = "eb"`, target
   `"groups"` when `groups` is given and `"pooled"` otherwise, and warn).
+  For `"cs_akn"` with rates that vary by observation, a near-singular
+  per-row transform (\\\|1 - p\_{01}(x_i) - p\_{10}(x_i)\|\\ below
+  `sigma_min` for \\K = 2\\; for \\K \> 2\\, the smallest singular value
+  of \\Q(x_i)\\ below `sigma_min` or its condition number above
+  `kappa_max`) stops the fit under every setting except `"none"`.
 
 - em_maxit, em_tol:
 
@@ -99,6 +105,16 @@ control_mc(
   reject a constant-probability assumption in an internal validation
   sample (`fit$covariate_tests`): `"warn"` (default), `"error"` or
   `"none"`.
+
+- misclass_slopes:
+
+  Covariate slopes of a `misclass_formula` for \\K \> 2\\: `"shared"`
+  (default) gives each error type \\\ell \to j\\ its own intercept and
+  shares the slopes among the errors of a true class, \\K(K-1) +
+  K(q-1)\\ coefficients for \\q\\ columns, so covariates change how
+  often class \\\ell\\ is misclassified but not where its errors go;
+  `"separate"` fits slopes per error type, \\K(K-1)q\\ coefficients, and
+  needs a large audit. The two are the same model for \\K = 2\\.
 
 - target:
 

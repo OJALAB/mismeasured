@@ -6,7 +6,9 @@ matrix for constant probabilities, otherwise \\L\_{i\ell}\pi\_\ell(x_i)
 / \sum_m L\_{im}\pi_m(x_i)\\ with \\L\_{i\ell} = \Pr(\hat Z = \hat z_i
 \mid Z = \ell, x_i)\\. With a prevalence or misclassification model it
 also adds `P` (n x K prevalences) and, for K = 2, the per-row `p01_i`,
-`p10_i` and `rho_i`.
+`p10_i` and `rho_i`; for K \> 2, `Pi_i`: the n x K x K array of per-row
+misclassification matrices, or the constant \\\Pi\\ without a
+misclassification model.
 
 ## Usage
 

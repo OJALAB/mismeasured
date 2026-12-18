@@ -57,6 +57,7 @@
 <span>  em_maxit <span class="op">=</span> <span class="fl">1000L</span>,</span>
 <span>  em_tol <span class="op">=</span> <span class="fl">1e-10</span>,</span>
 <span>  covariate_check <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"warn"</span>, <span class="st">"error"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
+<span>  misclass_slopes <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"shared"</span>, <span class="st">"separate"</span><span class="op">)</span>,</span>
 <span>  target <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pooled"</span>, <span class="st">"groups"</span>, <span class="st">"loglinear"</span>, <span class="st">"matrix"</span><span class="op">)</span>,</span>
 <span>  groups <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  target_matrix <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -130,7 +131,13 @@ validation units per true category.</p></dd>
 <code>"warn"</code> (default), <code>"error"</code>, <code>"none"</code> or
 <code>"regularize"</code> (re-estimate \(\Pi\) with <code>estimator =
 "eb"</code>, target <code>"groups"</code> when <code>groups</code> is given and
-<code>"pooled"</code> otherwise, and warn).</p></dd>
+<code>"pooled"</code> otherwise, and warn). For <code>"cs_akn"</code> with rates
+that vary by observation, a near-singular per-row transform
+(\(|1 - p_{01}(x_i) - p_{10}(x_i)|\) below <code>sigma_min</code> for
+\(K = 2\); for \(K &gt; 2\), the smallest singular value of
+\(Q(x_i)\) below <code>sigma_min</code> or its condition number above
+<code>kappa_max</code>) stops the fit under every setting except
+<code>"none"</code>.</p></dd>
 
 
 <dt id="arg-em-maxit-em-tol">em_maxit, em_tol<a class="anchor" aria-label="anchor" href="#arg-em-maxit-em-tol"></a></dt>
@@ -143,6 +150,17 @@ prevalence.</p></dd>
 <code><a href="mcglm.html">mcglm</a></code> reject a constant-probability assumption in an
 internal validation sample (<code>fit$covariate_tests</code>):
 <code>"warn"</code> (default), <code>"error"</code> or <code>"none"</code>.</p></dd>
+
+
+<dt id="arg-misclass-slopes">misclass_slopes<a class="anchor" aria-label="anchor" href="#arg-misclass-slopes"></a></dt>
+<dd><p>Covariate slopes of a <code>misclass_formula</code>
+for \(K &gt; 2\): <code>"shared"</code> (default) gives each error type
+\(\ell \to j\) its own intercept and shares the slopes among the
+errors of a true class, \(K(K-1) + K(q-1)\) coefficients for
+\(q\) columns, so covariates change how often class \(\ell\) is
+misclassified but not where its errors go; <code>"separate"</code> fits
+slopes per error type, \(K(K-1)q\) coefficients, and needs a large
+audit. The two are the same model for \(K = 2\).</p></dd>
 
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>

@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-17</h4>
+            <h4 data-toc-skip class="date">2026-12-18</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/validation.Rmd" class="external-link"><code>vignettes/validation.Rmd</code></a></small>
       <div class="d-none name"><code>validation.Rmd</code></div>
@@ -1029,13 +1029,20 @@ given as <code>prevalence_formula</code>:</p>
 the model from the regression data’s proxies with
 <code>prevalence_formula = ~ x1</code> and
 <code>control_mc(prevalence = "em")</code>. When the error rates
-themselves depend on covariates
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>),
-<code>misclass_formula = ~ x1</code> fits logits of
+themselves depend on covariates, <code>misclass_formula = ~ x1</code>
+fits logits of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_{01}(x)</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>10</mn></msub><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_{10}(x)</annotation></semantics></math>
-on the audit in the same way (see the mcglm vignette).</p>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>),
+or one multinomial logit of the proxy per true category
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>&gt;</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K &gt; 2</annotation></semantics></math>,
+slopes shared by the errors of a category unless
+<code>control_mc(misclass_slopes = "separate")</code>), on the audit in
+the same way (see the mcglm vignette). <code>"cs_akn"</code> then
+inverts the misclassification matrix of every row and suits accurate
+classifiers only; <code><a href="../reference/mcglm.html">mcglm()</a></code> stops when a row comes near
+singular.</p>
 </div>
 <div class="section level2">
 <h2 id="summary">Summary<a class="anchor" aria-label="anchor" href="#summary"></a>
@@ -1108,11 +1115,12 @@ from the data</td>
 </td>
 </tr>
 <tr class="even">
-<td>Error rates depend on covariates
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>)</td>
+<td>Error rates depend on covariates</td>
 <td>any of the above + <code>misclass_formula = ~ x1 + ...</code>
 </td>
-<td>external audits need <code>validation_sample(data = )</code>
+<td>external audits need <code>validation_sample(data = )</code>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>&gt;</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K &gt; 2</annotation></semantics></math>:
+<code>control_mc(misclass_slopes = )</code>
 </td>
 </tr>
 </tbody>

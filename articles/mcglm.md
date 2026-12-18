@@ -298,7 +298,7 @@ audited:
 
 idx_x <- 1:800
 val_x <- validation_sample(z[idx_x], index = idx_x)
-mv <- c("naive", "cs", "sub", "ec", "cs_akn")
+mv <- c("naive", "cs", "sub", "ec", "il", "cs_akn")
 fit_v <- mcglm(y ~ mc(z) + x1, data = dfx, method = mv, validation = val_x,
                misclass_formula = ~ x1, prevalence_formula = ~ x1)
 fit_v0 <- suppressWarnings(
@@ -307,10 +307,10 @@ gv <- rbind(constant    = sapply(mv, function(k) coef(fit_v0, method = k)[[1]]),
             formulas    = sapply(mv, function(k) coef(fit_v, method = k)[[1]]),
             se_formulas = sapply(mv, function(k) fit_v$se[[k]][[1]]))
 round(gv, 3)
-#>             naive    cs   sub    ec cs_akn
-#> constant    0.456 0.653 0.585 0.587  0.777
-#> formulas    0.456 0.660 0.637 0.638  0.655
-#> se_formulas 0.034 0.060 0.052 0.045  0.067
+#>             naive    cs   sub    ec    il cs_akn
+#> constant    0.456 0.653 0.585 0.587 0.588  0.777
+#> formulas    0.456 0.660 0.637 0.638 0.641  0.655
+#> se_formulas 0.034 0.060 0.052 0.045 0.046  0.067
 ```
 
 With constant probabilities `cs_akn` gives 0.777 and `sub` 0.585; with
@@ -330,7 +330,105 @@ fit_v0$covariate_tests[, c("check", "part", "statistic", "df", "p.value")]
 #> 4 misclassification   all  47.89058  2 3.987436e-11
 ```
 
-`il` and `onestep` are not yet available with `misclass_formula`.
+`il` estimates the model coefficients jointly with the regression.
+`onestep` is not available with the formulas. `cs_akn` suits accurate
+classifiers only here: it inverts the estimated misclassification matrix
+of every row, and stops when the classifier is close to guessing at some
+covariate value.
+
+### Covariate-dependent misclassification ($`K > 2`$)
+
+For $`K > 2`$, `misclass_formula` fits one multinomial logit of the
+proxy per true category $`\ell`$, with the correct classification as
+baseline:
+``` math
+\Pr(\hat Z = (\ell + c) \bmod K \mid Z = \ell, v)
+\propto \exp(a_{\ell c} + v^\top b_\ell), \quad c = 1, \dots, K - 1.
+```
+Each error type keeps its own intercept $`a_{\ell c}`$, and the slopes
+$`b_\ell`$ are shared by the errors of category $`\ell`$: the covariates
+change how often a category is misclassified, not where its errors go.
+That needs $`K(K - 1) + K(q - 1)`$ coefficients for $`q`$ design columns
+instead of $`K(K - 1)q`$. `control_mc(misclass_slopes = "separate")`
+gives every error type its own slopes, which needs a larger audit.
+Below, category 1 is misclassified more often for large $`x_1`$,
+category 2 for small $`x_1`$, and the prevalence depends on $`x_1`$ too:
+
+``` r
+
+n   <- 5000
+x1  <- rnorm(n)
+e   <- cbind(0, -0.3 + x1, -0.8 - x1)          # P(Z = l | x1)
+Z   <- apply(exp(e) / rowSums(exp(e)), 1, function(p) sample(0:2, 1, prob = p))
+err <- rbinom(n, 1, plogis(c(-2.5, -2.2, -2.2)[Z + 1] +
+                             c(0, 1.2, -1.2)[Z + 1] * x1))
+Zh  <- ifelse(err == 1, (Z + sample(1:2, n, TRUE, prob = c(0.7, 0.3))) %% 3, Z)
+y3  <- rpois(n, exp(0.3 + 0.5 * (Z == 1) - 0.4 * (Z == 2) + 0.3 * x1))
+df3 <- data.frame(y = y3, z = Zh, x1 = x1)
+
+val3 <- validation_sample(Z[1:1000], index = 1:1000)
+m3 <- c("naive", "bca", "cs", "sub", "ec", "il")
+fit3x <- mcglm(y ~ mc(z) + x1, data = df3, K = 3, method = m3,
+               validation = val3, misclass_formula = ~ x1,
+               prevalence_formula = ~ x1)
+fit30 <- suppressWarnings(
+  mcglm(y ~ mc(z) + x1, data = df3, K = 3, method = m3, validation = val3))
+g3 <- rbind(sapply(m3, function(k) coef(fit30, method = k)[1:2]),
+            sapply(m3, function(k) coef(fit3x, method = k)[1:2]),
+            sapply(m3, function(k) fit3x$se[[k]][1:2]))
+rownames(g3) <- paste(c("constant", "constant", "formulas", "formulas",
+                        "se_formulas", "se_formulas"), c("gamma1", "gamma2"))
+round(g3, 3)
+#>                     naive    bca     cs    sub     ec     il
+#> constant gamma1     0.383  0.451  0.462  0.468  0.482  0.481
+#> constant gamma2    -0.022 -0.093 -0.156 -0.178 -0.227 -0.248
+#> formulas gamma1     0.383  0.488  0.528  0.540  0.533  0.533
+#> formulas gamma2    -0.022 -0.132 -0.266 -0.352 -0.329 -0.349
+#> se_formulas gamma1  0.026  0.033  0.038  0.036  0.031  0.031
+#> se_formulas gamma2  0.033  0.051  0.084  0.070  0.049  0.049
+```
+
+The true effects are $`\gamma = (0.5, -0.4)`$. With constant
+probabilities `il` gives -0.248 for $`\gamma_2`$; with the formulas
+-0.349 (standard error 0.049). `bca` corrects only to first order and
+stays biased; `cs` has the largest standard errors. `cs_akn` is left
+out: categories 1 and 2 are misclassified about half the time at extreme
+$`x_1`$, where it is not suitable. The fitted model is in the
+`mc_estimate` component:
+
+``` r
+
+fit3x$mc_estimate
+#> Estimated misclassification (K = 3) from an internal validation sample (n = 1000)
+#> Prevalence: validation; estimator: Hajek
+#> 
+#> Misclassification model ~x1 (slopes shared within each true class); average Pi = P(z_hat = row | z = column):
+#>      z
+#> z_hat      0      1      2
+#>     0 0.9404 0.0749 0.1226
+#>     1 0.0422 0.7813 0.0920
+#>     2 0.0174 0.1438 0.7854
+#> 
+#> Prevalence model ~x1; average latent prevalence:
+#>      0      1      2 
+#> 0.3993 0.3399 0.2608
+eta3 <- fit3x$mc_estimate$eta
+round(eta3[startsWith(names(eta3), "Pi")], 2)
+#> Pi[1,0]:(Intercept) Pi[2,0]:(Intercept)        Pi[err,0]:x1 Pi[2,1]:(Intercept) 
+#>               -3.13               -4.02               -0.19               -2.81 
+#> Pi[0,1]:(Intercept)        Pi[err,1]:x1 Pi[0,2]:(Intercept) Pi[1,2]:(Intercept) 
+#>               -3.46                1.21               -2.93               -3.22 
+#>        Pi[err,2]:x1 
+#>               -1.19
+```
+
+`Pi[j,l]:(Intercept)` is the intercept $`a_{\ell c}`$ of the error
+$`\ell \to j`$ and `Pi[err,l]:x1` the shared slope $`b_\ell`$: close to
+0, 1.2 and $`-1.2`$ here. An error that no audited unit shows is fixed
+at probability 0 with a warning, and
+[`print()`](https://rdrr.io/r/base/print.html) lists it, so a sparse
+audit still fits; every true category needs correctly classified audited
+units.
 
 ### Confidence intervals
 
@@ -390,10 +488,10 @@ fitg <- mclm(y ~ mc(z, Pi) + x1, data = dfg,
              method = c("naive", "sub", "il", "cs_akn"), pi_z = 0.4)
 round(do.call(rbind, fitg$coefficients), 3)
 #>        gamma (Intercept)    x1
-#> naive  0.601      -0.415 0.698
-#> cs_akn 0.765      -0.466 0.700
-#> sub    0.763      -0.468 0.698
-#> il     0.776      -0.472 0.697
+#> naive  0.623      -0.435 0.700
+#> cs_akn 0.791      -0.490 0.694
+#> sub    0.791      -0.490 0.700
+#> il     0.799      -0.493 0.699
 ```
 
 For the Gaussian family `sub` and `cs_akn` have closed forms (linear
@@ -415,11 +513,17 @@ deviation jointly (`fitg$nuisance$il$sigma`).
   internal audit
   [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
   tests for this association and warns.
-- **The error rates may depend on the covariates ($`K = 2`$):** add
-  `misclass_formula = ~ ...` (all methods except `il` and `onestep`);
-  `cs_akn` relies on the error rates and is biased without it.
+- **The error rates may depend on the covariates:** add
+  `misclass_formula = ~ ...` (all methods except `onestep`); `cs_akn`
+  relies on the error rates and is biased without it.
   [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
-  tests this too in internal audits.
+  tests this too in internal audits. With `misclass_formula`, use
+  `cs_akn` only for accurate classifiers: it inverts the
+  misclassification matrix of every row, so rows where the classifier is
+  close to guessing dominate it, and
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  stops when any row comes near singular. Prefer `sub`, `ec` or `il`
+  with a prevalence model.
 - **Only $`\Pi`$ is credible (e.g. an external benchmark with another
   prevalence):** `cs_akn`, or the other methods with the prevalence
   re-estimated from the main study (`control_mc(prevalence = "em")`).

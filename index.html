@@ -88,8 +88,7 @@
 <li>
 <strong>One-step</strong> — joint mixture-likelihood via automatic differentiation (RTMB)</li>
 <li>
-<strong>Covariate-dependent misclassification</strong> (binary): <code>p01</code>, <code>p10</code> and <code>pi_z</code> given per observation, or estimated from an audit with <code>misclass_formula = ~ x</code> and <code>prevalence_formula = ~ x</code>
-</li>
+<strong>Covariate-dependent misclassification</strong>: <code>p01</code>, <code>p10</code> and <code>pi_z</code> given per observation (binary), or estimated from an audit with <code>misclass_formula = ~ x</code> and <code>prevalence_formula = ~ x</code> (any number of categories)</li>
 <li>
 <strong>Validation samples</strong>: misclassification probabilities estimated from internal or external audits (<code><a href="reference/validation_sample.html">validation_sample()</a></code>, <code><a href="reference/estimate_mc.html">estimate_mc()</a></code>), with design weights, strata, covariate-dependent prevalence and error rates, shrinkage for sparse audits, checks of the constant-probability assumptions, and their uncertainty propagated into the standard errors</li>
 <li>Supports binary and multicategory misclassified covariates, Poisson/Binomial/Gaussian families, and multinomial response models</li>

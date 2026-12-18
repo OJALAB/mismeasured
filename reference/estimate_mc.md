@@ -59,10 +59,18 @@ estimate_mc(
 - misclass_formula:
 
   Optional one-sided formula for misclassification that depends on
-  covariates, \\\Pr(\hat Z = j \mid Z = \ell, x)\\: for \\K = 2\\,
-  logits of \\p\_{01}(x)\\ and \\p\_{10}(x)\\, fitted on the validation
-  rows with \\Z = 0\\ and \\Z = 1\\ using their design weights. `NULL`
-  (default) estimates one matrix \\\Pi\\. Available for \\K = 2\\.
+  covariates, \\\Pr(\hat Z = j \mid Z = \ell, x)\\: for each true class
+  \\\ell\\ a multinomial logit of the proxy with the correct
+  classification as baseline, fitted on the validation rows with \\Z =
+  \ell\\ using their design weights. For \\K = 2\\ these are logits of
+  \\p\_{01}(x)\\ and \\p\_{10}(x)\\; for \\K \> 2\\ the slopes are
+  shared among the errors of a true class unless
+  `control_mc(misclass_slopes = "separate")`. An error \\\ell \to j\\
+  that no validation unit shows is a structural zero: its probability is
+  fixed at 0 at every \\x\\, with a warning (and listed by
+  [`print()`](https://rdrr.io/r/base/print.html)); every true class
+  needs correctly classified validation units. `NULL` (default)
+  estimates one matrix \\\Pi\\.
 
 - prevalence_formula:
 

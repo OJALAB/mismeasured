@@ -129,7 +129,21 @@ al. (2019, eq. 17) and, unlike <code>"cs"</code>, <code>"sub"</code>,
 independent of \(x\); the price is a larger variance. A nearly
 singular \(Q\) is flagged according to <code>mc_control</code>
 (<code>kappa_max</code> for \(K &gt; 2\), <code>sigma_min</code> for
-\(|1 - p_{01} - p_{10}|\) when \(K = 2\)).</p></dd>
+\(|1 - p_{01} - p_{10}|\) when \(K = 2\)). With rates that vary
+by observation (supplied per observation or estimated with
+<code>misclass_formula</code>), \(|1 - p_{01}(x_i) - p_{10}(x_i)|\) below
+<code>sigma_min</code> in any row (for \(K &gt; 2\): the smallest singular
+value of \(Q(x_i)\) below <code>sigma_min</code> or its condition number
+above <code>kappa_max</code>) stops the fit unless <code>on_ill = "none"</code>.
+With <code>misclass_formula</code>, use <code>"cs_akn"</code> only for accurate
+classifiers, whose estimated error rates stay far from chance at every
+observed covariate value: it inverts \(Q(x_i)\) row by row, so a
+few rows where the classifier is close to guessing dominate the
+corrected score. In a simulation with \(K = 3\) and error rates
+reaching about 0.5 at extreme covariate values the stop fired in about
+a third of the samples, and the fits it let through still had
+heavy-tailed standard errors. Otherwise use <code>"sub"</code>, <code>"ec"</code>
+or <code>"il"</code> with a prevalence model.</p></dd>
 
 
 <dt id="arg-p-">p01<a class="anchor" aria-label="anchor" href="#arg-p-"></a></dt>
@@ -320,9 +334,12 @@ frequencies.</p></dd>
 <dt id="arg-misclass-formula">misclass_formula<a class="anchor" aria-label="anchor" href="#arg-misclass-formula"></a></dt>
 <dd><p>Optional one-sided formula, e.g. <code>~ x1 +
 region</code>, for misclassification probabilities that depend on
-covariates, estimated from <code>validation</code> (K = 2; see
-<em>Covariate-dependent misclassification</em>). <code>NULL</code> (default)
-estimates one misclassification matrix.</p></dd>
+covariates, estimated from <code>validation</code> (see
+<em>Covariate-dependent misclassification</em> and
+<code>control_mc(misclass_slopes = )</code> for K &gt; 2). Errors that no
+validation unit shows are fixed at probability 0, with a warning (see
+<code><a href="estimate_mc.html">estimate_mc</a></code>). <code>NULL</code> (default) estimates one
+misclassification matrix.</p></dd>
 
 
 <dt id="arg-prevalence-formula">prevalence_formula<a class="anchor" aria-label="anchor" href="#arg-prevalence-formula"></a></dt>

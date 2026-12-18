@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-17</h4>
+            <h4 data-toc-skip class="date">2026-12-18</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/cheatsheet.Rmd" class="external-link"><code>vignettes/cheatsheet.Rmd</code></a></small>
       <div class="d-none name"><code>cheatsheet.Rmd</code></div>
@@ -371,14 +371,18 @@ larger variance, from dividing by
 (inverting
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>),
 and instability when the classifier is weak; <code><a href="../reference/mcglm.html">mcglm()</a></code> flags
-this through <code>control_mc(sigma_min, kappa_max)</code>. For
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>
-the error rates may vary with
+this through <code>control_mc(sigma_min, kappa_max)</code>. The error
+rates may vary with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>:
-with per-observation <code>p01</code> and <code>p10</code> the surrogate
-is
+with per-observation <code>p01</code> and <code>p10</code>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>)
+the surrogate is
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mo>−</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mi>/</mi><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mn>01</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mi>p</mi><mn>10</mn></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\hat Z_i - p_{01}(x_i)\} / \{1 - p_{01}(x_i) - p_{10}(x_i)\}</annotation></semantics></math>
-(Yi et al., 2019, eq. 17); with constant rates that in fact vary with
+(Yi et al., 2019, eq. 17), and with <code>misclass_formula</code> it
+uses
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">Q(x_i)</annotation></semantics></math>
+row by row; a row where this is near singular stops the fit. With
+constant rates that in fact vary with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
 it is biased.</p>
 </div>
@@ -580,12 +584,16 @@ which needs no model for
 at the cost of a larger variance.</li>
 <li>
 <strong>The error rates depend on
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>):</strong>
-supply per-observation <code>p01</code> and <code>p10</code>, or fit
-them to an audit (<code>misclass_formula = ~ ...</code>; every method
-except <code>il</code> and <code>onestep</code>). <code>cs_akn</code> is
-not protected here: its surrogate uses the error rates.</li>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>:</strong>
+supply per-observation <code>p01</code> and <code>p10</code>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>),
+or fit them to an audit (<code>misclass_formula = ~ ...</code>, any
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>;
+every method except <code>onestep</code>). <code>cs_akn</code> is not
+protected here: its surrogate uses the error rates. With
+<code>misclass_formula</code> it suits accurate classifiers only, since
+it inverts the misclassification matrix of every row; prefer
+<code>sub</code>, <code>ec</code> or <code>il</code>.</li>
 <li>
 <strong>Checks.</strong> With an internal audit without design
 weights, <code><a href="../reference/mcglm.html">mcglm()</a></code> tests whether the true category, or the
