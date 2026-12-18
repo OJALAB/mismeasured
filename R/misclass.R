@@ -107,7 +107,8 @@ misclass <- function(data.org, mc.matrix, k = 1) {
 #' @references
 #' Israel, R.B., Rosenthal, J.S., Wei, J.Z. (2001). Finding generators for
 #' Markov Chains via empirical transition matrices, with applications to credit
-#' ratings. \emph{Mathematical Finance}, 11, 245--265.
+#' ratings. \emph{Mathematical Finance}, 11(2), 245--265.
+#' \doi{10.1111/1467-9965.00114}
 #'
 #' @examples
 #' Pi <- matrix(c(0.989, 0.01, 0.001, 0.17, 0.829, 0.001, 0.001, 0.18, 0.819),

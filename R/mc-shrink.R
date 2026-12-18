@@ -15,17 +15,27 @@
 #' Shrinkage target for the misclassification matrix
 #'
 #' @param C K x K (weighted) counts, rows proxy, columns true category.
-#' @param target \code{"pooled"}, \code{"groups"}, \code{"loglinear"} or
-#'   \code{"matrix"}.
+#' @param target \code{"pooled"}, \code{"main"}, \code{"groups"},
+#'   \code{"loglinear"} or \code{"matrix"}.
+#' @param main_share Class shares of the main study for \code{"main"}.
 #' @param groups Category-to-group map (length K) for \code{"groups"} and
 #'   optionally \code{"loglinear"}.
 #' @param target_matrix User target (K x K, columns summing to one).
 #' @return K x K column-stochastic matrix.
 #' @keywords internal
-.mc_shrink_target <- function(C, target, groups = NULL, target_matrix = NULL) {
+.mc_shrink_target <- function(C, target, groups = NULL, target_matrix = NULL,
+                              main_share = NULL) {
   K <- nrow(C)
   N <- sum(C)
   diag_rate <- sum(diag(C)) / N
+  if (target == "main") {
+    # the pooled target with the accuracy averaged over the main study's
+    # classes instead of the audit's: sum_l pi_l C_ll / n_l
+    n_l <- colSums(C)
+    acc <- ifelse(n_l > 0, diag(C) / pmax(n_l, 1e-300), diag_rate)
+    diag_rate <- sum(main_share * acc) / sum(main_share)
+    target <- "pooled"
+  }
   if (target == "matrix") {
     T <- as.matrix(target_matrix)
     if (!identical(dim(T), c(K, K)) || any(!is.finite(T)) || any(T < 0) ||
@@ -96,13 +106,29 @@
 #'
 #' @param C K x K counts normalised to the number of validation units.
 #' @param control A \code{\link{control_mc}} object.
+#' @param z_hat,wt Main-study proxies (0-based) and frequency weights, for
+#'   \code{target = "main"}.
 #' @return \code{NULL} for \code{estimator = "mle"}, otherwise a list with
 #'   \code{c} (concentration), \code{T} (target), \code{target} and
 #'   \code{estimator}.
 #' @keywords internal
-.mc_shrink_setup <- function(C, control) {
+.mc_shrink_setup <- function(C, control, z_hat = NULL, wt = NULL) {
   if (control$estimator == "mle") return(NULL)
   K <- nrow(C)
+  main_share <- NULL
+  if (control$estimator == "eb" && control$target == "main") {
+    if (!length(z_hat))
+      stop("target = 'main' needs the main-study proxies: pass z_hat to ",
+           "estimate_mc(), or fit with mcglm().", call. = FALSE)
+    # main-study class shares: EM from the proxy shares, with Pi shrunk
+    # towards the pooled target (column proportions can be empty)
+    T0 <- .mc_shrink_target(C, "pooled")
+    c0 <- .mc_shrink_concentration(C, T0)
+    Pi0 <- (C + c0 * T0) / rep(colSums(C) + c0, each = K)
+    w <- if (is.null(wt)) rep(1, length(z_hat)) else wt
+    p <- vapply(seq_len(K) - 1L, function(j) sum(w[z_hat == j]), 0)
+    main_share <- .mc_prevalence_em(p / sum(p), Pi0)$pi
+  }
   if (control$estimator == "dirichlet") {
     T <- matrix(1 / K, K, K)
     warning("estimator = 'dirichlet' shrinks towards the uniform matrix, ",
@@ -112,7 +138,7 @@
                 estimator = "dirichlet"))
   }
   T <- .mc_shrink_target(C, control$target, control$groups,
-                         control$target_matrix)
+                         control$target_matrix, main_share = main_share)
   kap <- tryCatch(kappa(T, exact = TRUE), error = function(e) Inf)
   if (!is.finite(kap) || kap > control$kappa_max)
     stop("The shrinkage target (", control$target, ") is ill-conditioned ",
@@ -120,7 +146,8 @@
          "would make Pi unidentifiable. Use another target.", call. = FALSE)
   cc <- if (identical(control$concentration, "ml"))
     .mc_shrink_concentration(C, T) else control$concentration
-  list(c = cc, T = T, target = control$target, estimator = "eb")
+  list(c = cc, T = T, target = control$target, estimator = "eb",
+       main_share = main_share)
 }
 
 #' Shrinkage penalty in the estimating function of the free Pi entries

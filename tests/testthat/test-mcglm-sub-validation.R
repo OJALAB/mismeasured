@@ -218,7 +218,9 @@ test_that("main-study prevalence: EM boundary warns, inversion errors", {
       invokeRestart("muffleWarning")
     })
   expect_true(any(grepl("boundary", msgs)))
-  expect_true(any(grepl("singular Jacobian", msgs)))
+  # sub has no root here: one warning, no sandwich at the diverged iterate
+  expect_true(any(grepl("'sub' found no root", msgs)))
+  expect_false(any(grepl("singular Jacobian", msgs)))
   expect_true(all(is.na(fit$se$sub)))
 })
 

@@ -4,12 +4,15 @@
 \alias{.mc_shrink_setup}
 \title{Shrinkage specification from validation counts}
 \usage{
-.mc_shrink_setup(C, control)
+.mc_shrink_setup(C, control, z_hat = NULL, wt = NULL)
 }
 \arguments{
 \item{C}{K x K counts normalised to the number of validation units.}
 
 \item{control}{A \code{\link{control_mc}} object.}
+
+\item{z_hat, wt}{Main-study proxies (0-based) and frequency weights, for
+\code{target = "main"}.}
 }
 \value{
 \code{NULL} for \code{estimator = "mle"}, otherwise a list with

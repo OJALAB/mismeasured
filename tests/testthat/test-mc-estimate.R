@@ -162,3 +162,54 @@ test_that("delta-method SEs of design-weighted estimates are calibrated", {
   ratio <- colMeans(out[, 4:6]) / apply(out[, 1:3], 2, sd)
   expect_true(all(ratio > 0.85 & ratio < 1.2))
 })
+
+test_that("target = 'main' averages the accuracy over the main study's classes", {
+  set.seed(11)
+  K <- 3L
+  acc <- c(0.95, 0.7, 0.7)
+  Pi <- sapply(1:K, function(l) {
+    v <- rep((1 - acc[l]) / 2, K)
+    v[l] <- acc[l]
+    v
+  })
+  draw <- function(n, pr) {
+    z <- sample(0:2, n, TRUE, pr)
+    list(z = z, zh = vapply(z, function(l) sample.int(K, 1, prob = Pi[, l + 1]) - 1L, 1L))
+  }
+  a <- draw(300, c(0.2, 0.4, 0.4))
+  m <- draw(3000, c(0.7, 0.2, 0.1))
+  vs <- validation_sample(a$z, z_hat = a$zh)
+  ctl <- control_mc(estimator = "eb", target = "main", concentration = 10)
+  e <- estimate_mc(vs, K = K, z_hat = m$zh, control = ctl)
+  sh <- e$shrinkage
+  expect_identical(sh$target, "main")
+  C <- unclass(table(factor(a$zh, levels = 0:2), factor(a$z, levels = 0:2)))
+  expect_equal(unname(diag(sh$T))[1L],
+               sum(sh$main_share * diag(C) / colSums(C)), tolerance = 1e-12)
+  # the main study is mostly the accurate class: a higher target accuracy
+  ep <- estimate_mc(vs, K = K, z_hat = m$zh,
+                    control = control_mc(estimator = "eb", target = "pooled",
+                                         concentration = 10))
+  expect_gt(sh$T[1, 1], ep$shrinkage$T[1, 1])
+  expect_gt(sh$main_share[1L], 0.6)
+  expect_true(e$main_dependent)
+  expect_error(estimate_mc(vs, K = K, control = ctl), "target = 'main'")
+})
+
+test_that("internal Horvitz-Thompson prevalence solves its equation for any N", {
+  set.seed(1)
+  n <- 2000
+  z <- sample(0:2, n, TRUE, c(.5, .3, .2))
+  zh <- ifelse(runif(n) < .85, z, (z + 1) %% 3)
+  idx <- sort(sample.int(n, 400))
+  d <- runif(400, 3, 7)
+  for (N in c(n, 1.2 * n)) {
+    vs <- validation_sample(factor(z[idx], 0:2), index = idx, weights = d,
+                            estimator = "ht", N = N)
+    e <- estimate_mc(vs, z_hat = factor(zh, 0:2), levels = c("0", "1", "2"))
+    expect_equal(unname(e$pi[2:3]),
+                 c(sum(d * (z[idx] == 1)), sum(d * (z[idx] == 2))) / N,
+                 tolerance = 1e-12)
+    expect_lt(max(abs(e$score(e$eta))), 1e-8)
+  }
+})

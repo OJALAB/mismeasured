@@ -119,8 +119,9 @@
 #'
 #' @param Wi n x K matrix of \eqn{\Pr(Z = \ell \mid \hat Z_i, x_i)}
 #'   (see \code{.mcglm_known_Wi}).
-#' @return List with \code{coefficients}, \code{converged}, \code{termcd}
-#'   and \code{iterations}.
+#' @return List with \code{coefficients}, \code{converged}, \code{termcd},
+#'   \code{iterations} and \code{rows} (\code{function(psi)}: the
+#'   estimating-function rows).
 #' @keywords internal
 .mcglm_fit_sub <- function(psi_init, y, xi_hat, x, K, family, Wi,
                            wt = NULL) {
@@ -135,12 +136,13 @@
     -crossprod(xi_hat * w, D) / N
   }
 
+  # no warning here: mcglm() reports a failure with a range test
   sol <- nleqslv::nleqslv(psi_init, score_mean, jac = score_jac,
                           control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2)
-    warning("SUB solver did not converge (termcd = ", sol$termcd, ")")
   list(coefficients = sol$x, converged = sol$termcd <= 2,
-       termcd = sol$termcd, iterations = sol$iter)
+       termcd = sol$termcd, iterations = sol$iter,
+       rows = function(psi)
+         .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, Wi)$U)
 }
 
 #' Subtraction correction with estimated misclassification probabilities
@@ -160,7 +162,8 @@
     -crossprod(xi_hat * w,
                .mcglm_sub_parts(psi, y, xi_hat, x, K, fam, par$Wi)$D)
   .mcglm_fit_validated(psi_init, est, y, x, z_hat, K, fam, U_fun, J_fun,
-                       wt = wt, control = control, label = "SUB")
+                       wt = wt, control = control, label = "SUB",
+                       warn = FALSE)
 }
 
 #' Sandwich variance of the subtraction-corrected estimator

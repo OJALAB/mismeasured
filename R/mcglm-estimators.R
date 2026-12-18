@@ -85,8 +85,9 @@
 #' Solves \eqn{N^{-1}\sum_i w_i\{\hat\xi_i(Y_i - \mu(\psi^\top\hat\xi_i)) -
 #' m_i(\psi)\} = 0}; \code{c1} and \code{c2} are scalars or, for
 #' covariate-dependent misclassification, one value per observation.
-#' @return List with \code{coefficients}, \code{converged}, \code{termcd}
-#'   and \code{iterations}.
+#' @return List with \code{coefficients}, \code{converged}, \code{termcd},
+#'   \code{iterations} and \code{rows} (\code{function(psi)}: the
+#'   estimating-function rows).
 #' @keywords internal
 .mcglm_fit_cs_bin <- function(psi_init, y, xi_hat, x, family, c1, c2,
                               wt = NULL) {
@@ -115,11 +116,12 @@
 
   sol <- nleqslv::nleqslv(psi_init, phi_mean, jac = phi_jac,
                            control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2) {
-    warning("CS solver did not converge (termcd = ", sol$termcd, ")")
-  }
+  # no warning here: mcglm() reports a failure with a range test
   list(coefficients = sol$x, converged = sol$termcd <= 2,
-       termcd = sol$termcd, iterations = sol$iter)
+       termcd = sol$termcd, iterations = sol$iter,
+       rows = function(psi)
+         xi_hat * (y - fam$linkinv(drop(xi_hat %*% psi))) -
+           .mcglm_compute_m_bin(psi, x, fam$linkinv, c1, c2))
 }
 
 
@@ -246,9 +248,10 @@
 
   sol <- nleqslv::nleqslv(psi_init, phi_mean, jac = phi_jac,
                            control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2) {
-    warning("CS solver did not converge (termcd = ", sol$termcd, ")")
-  }
+  # no warning here: mcglm() reports a failure with a range test
   list(coefficients = sol$x, converged = sol$termcd <= 2,
-       termcd = sol$termcd, iterations = sol$iter)
+       termcd = sol$termcd, iterations = sol$iter,
+       rows = function(psi)
+         xi_hat * (y - fam$linkinv(drop(xi_hat %*% psi))) -
+           .mcglm_compute_m_multi(psi, x, K, fam$linkinv, Pi, pi_z))
 }

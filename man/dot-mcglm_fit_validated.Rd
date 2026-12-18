@@ -19,6 +19,7 @@
   label = "method",
   true_fun = NULL,
   psi_fixed = NULL,
+  warn = TRUE,
   beta_equation = NULL
 )
 }
@@ -48,6 +49,9 @@ sum-scale Jacobian). Defaults to the canonical GLM score
 solved and only the stacked sandwich is computed at it (used for
 estimators whose point estimate comes from elsewhere).}
 
+\item{warn}{Warn when the solver does not converge (\code{FALSE} for
+\code{sub} and \code{cs_akn}, which \code{mcglm()} reports itself).}
+
 \item{beta_equation}{Optional override of \code{control$beta_equation};
 \code{"none"} keeps the corrected score on every row (no true-category
 rows), for methods whose estimate does not use the audit's true
@@ -55,7 +59,9 @@ categories.}
 }
 \value{
 List with \code{coefficients}, convergence fields, \code{vcov}
-  (psi block), \code{nuisance} and \code{beta_equation}.
+  (psi block), \code{nuisance}, \code{beta_equation} and \code{rows}
+  (\code{function(psi, par)}: the estimating-function rows of the main
+  study, with the true-category rows of an internal audit).
 }
 \description{
 Generic solver and stacked sandwich for a method whose corrected

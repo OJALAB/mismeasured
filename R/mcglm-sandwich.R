@@ -66,7 +66,9 @@ estfun.mcglm <- function(x, method = NULL, ...) {
     if (x$K == 2L) {
       ef <- ef - .mcglm_compute_m_bin(psi, x$x, fam$linkinv, mc$c1, mc$c2)
     } else {
-      ef <- ef - .mcglm_compute_m_multi(psi, x$x, x$K, fam$linkinv, mc$Pi, mc$pi_z)
+      pr <- .mcglm_cs_probs(mc)
+      ef <- ef - .mcglm_compute_m_multi(psi, x$x, x$K, fam$linkinv, pr$Pi,
+                                        pr$pi_z)
     }
   }
 
@@ -116,8 +118,9 @@ bread.mcglm <- function(x, method = NULL, ...) {
                                    wt = wt)
     if (method == "cs") {
       mc <- x$misclass
-      J <- J + .mcglm_compute_Mhat_multi(psi, x$x, x$K, fam$linkinv, mc$Pi,
-                                         mc$pi_z, wt = wt,
+      pr <- .mcglm_cs_probs(mc)
+      J <- J + .mcglm_compute_Mhat_multi(psi, x$x, x$K, fam$linkinv, pr$Pi,
+                                         pr$pi_z, wt = wt,
                                          mu_dot_fun = fam$mu.eta)
     }
   }
@@ -135,6 +138,14 @@ bread.mcglm <- function(x, method = NULL, ...) {
   nms <- names(stats::coef(x, method = method))
   dimnames(B) <- list(nms, nms)
   B
+}
+
+#' Probabilities that a K > 2 cs fit used: per row with formula models,
+#' else the constant ones
+#' @keywords internal
+.mcglm_cs_probs <- function(mc) {
+  if (is.null(mc$Pi_rows)) list(Pi = mc$Pi, pi_z = mc$pi_z) else
+    list(Pi = mc$Pi_rows, pi_z = mc$pi_rows)
 }
 
 #' Method for estfun() and bread(): the one given, or the last fitted one

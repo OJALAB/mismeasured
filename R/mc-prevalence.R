@@ -115,7 +115,223 @@
     mf <- stats::model.frame(terms, data, xlev = xlevels,
                              na.action = stats::na.fail)
   }
-  list(x = stats::model.matrix(terms, mf), terms = terms, xlevels = xlevels)
+  x <- stats::model.matrix(terms, mf)
+  list(x = x, terms = terms, xlevels = xlevels,
+       cells = .mc_design_cells(mf, xlevels, nrow(x)))
+}
+
+#' Cell of each row of a design built from factors only
+#'
+#' @param mf Model frame.
+#' @param xlevels Factor levels of the design.
+#' @param n Number of rows.
+#' @return \code{NULL} when a variable is not a factor (or character);
+#'   otherwise a list with \code{label} (levels joined by ":", "(all)"
+#'   without variables) and \code{code} (integer, in the order of the
+#'   factor levels) for each row.
+#' @keywords internal
+.mc_design_cells <- function(mf, xlevels, n) {
+  if (!ncol(mf)) return(list(label = rep("(all)", n), code = rep(1L, n)))
+  nms <- names(mf)
+  if (!all(nms %in% names(xlevels)) ||
+      !all(vapply(mf, function(v) is.factor(v) || is.character(v), NA)))
+    return(NULL)
+  code <- rep(1L, n)
+  for (nm in nms) {
+    lev <- xlevels[[nm]]
+    code <- (code - 1L) * length(lev) + match(as.character(mf[[nm]]), lev)
+  }
+  list(label = do.call(paste, c(lapply(mf, as.character), sep = ":")),
+       code = code)
+}
+
+#' Saturated prevalence designs as cell indicators
+#'
+#' A prevalence formula made of factors whose model matrix has one column
+#' per observed combination of their levels (\code{~ region},
+#' \code{~ region * sex} with every combination observed, or \code{~ 1})
+#' is saturated: the prevalence is a free probability vector in each cell.
+#' The model matrices are then replaced by cell indicators, so that
+#' \code{.mc_nuisance_model} can estimate the prevalence cell by cell on
+#' the probability scale.
+#' @param prev Design from \code{.estimate_mc_codes} (\code{main}, \code{v},
+#'   \code{cells_main}, \code{cells_v}).
+#' @param src Prevalence source: the cells come from the validation rows
+#'   (\code{"validation"}) or from the main-study rows (\code{"em"}).
+#' @return \code{prev}, with \code{main} and \code{v} replaced by indicator
+#'   matrices (columns named by cell) and \code{cells} (labels and the
+#'   model-matrix row of each cell) when the design is saturated.
+#' @keywords internal
+.mc_prev_cell_design <- function(prev, src) {
+  use_v <- src == "validation"
+  has <- c(main = !is.null(prev$main), v = !is.null(prev$v))
+  if (!any(has) || (has["main"] && is.null(prev$cells_main)) ||
+      (has["v"] && is.null(prev$cells_v)))
+    return(prev)
+  x <- rbind(prev$main, prev$v)
+  code <- c(prev$cells_main$code, prev$cells_v$code)
+  label <- c(prev$cells_main$label, prev$cells_v$label)
+  q <- ncol(x)
+  first <- which(!duplicated(code))
+  if (length(first) != q || qr(x[first, , drop = FALSE])$rank < q)
+    return(prev)
+  first <- first[order(code[first])]
+  codes <- code[first]
+  labels <- label[first]
+  est <- if (use_v) prev$cells_v else prev$cells_main
+  miss <- !codes %in% est$code
+  if (any(miss))
+    stop("prevalence_formula: cell(s) ",
+         paste0("'", labels[miss], "'", collapse = ", "), " have no ",
+         if (use_v)
+           paste0("validation unit; their prevalence cannot be estimated ",
+                  "from the audit (merge the cells, or use ",
+                  "control_mc(prevalence = \"em\"))")
+         else "main-study row",
+         ".", call. = FALSE)
+  indicator <- function(cl) {
+    if (is.null(cl)) return(NULL)
+    m <- outer(match(cl$code, codes), seq_len(q), "==") * 1
+    dimnames(m) <- list(NULL, labels)
+    m
+  }
+  prev$main <- indicator(prev$cells_main)
+  prev$v <- indicator(prev$cells_v)
+  prev$cells <- list(labels = labels, code = codes,
+                     x = x[first, , drop = FALSE])
+  prev
+}
+
+#' Describe the classes fixed at prevalence 0
+#'
+#' @param zero Data frame with \code{class} and \code{cell}.
+#' @return "class 'a' in 'x', class 'b' in 'y'" (without cells for an
+#'   intercept-only design).
+#' @keywords internal
+.mc_format_zero_cells <- function(zero) {
+  paste0("class '", zero$class, "'",
+         ifelse(zero$cell == "(all)", "", paste0(" in '", zero$cell, "'")),
+         collapse = ", ")
+}
+
+#' Cell indicators of a model matrix for a saturated prevalence design
+#'
+#' @param cells \code{cells} element of a prevalence design.
+#' @param design Output of \code{.mc_model_design} for new rows.
+#' @keywords internal
+.mc_cell_indicator <- function(cells, design) {
+  k <- match(design$cells$code, cells$code)
+  if (is.null(design$cells) || anyNA(k))
+    stop("prevalence_formula: the main study has cell(s) ",
+         paste0("'", unique(design$cells$label[is.na(k)]), "'",
+                collapse = ", "),
+         " without validation units; their prevalence cannot be estimated.",
+         call. = FALSE)
+  m <- outer(k, seq_along(cells$code), "==") * 1
+  dimnames(m) <- list(NULL, cells$labels)
+  m
+}
+
+#' Posterior mode of the prevalence of one cell under a Dirichlet prior
+#'
+#' EM for \eqn{\max_\pi \sum_i w_i \log \sum_\ell L_{i\ell}\pi_\ell +
+#' \sum_\ell a_\ell \log \pi_\ell}: \eqn{\pi \leftarrow (\sum_i w_i
+#' p_i(\pi) + a) / (\sum_i w_i + \sum_\ell a_\ell)} with the posterior class
+#' probabilities \eqn{p_i}. The objective is concave, so the fixed point is
+#' the unique mode; it is positive wherever \eqn{a_\ell > 0}.
+#' @param L Rows of \eqn{\Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)}
+#'   (n x K).
+#' @param w Non-negative weights.
+#' @param a Pseudo-counts (length K).
+#' @return Prevalence vector of length K.
+#' @keywords internal
+.mc_cell_map_em <- function(L, w, a, maxit = 10000L, tol = 1e-13) {
+  keep <- w > 0
+  L <- L[keep, , drop = FALSE]
+  w <- w[keep]
+  K <- ncol(L)
+  total <- sum(w) + sum(a)
+  p <- (a + 1e-3) / sum(a + 1e-3)
+  for (it in seq_len(maxit)) {
+    joint <- L * rep(p, each = nrow(L))
+    post <- joint / rowSums(joint)
+    p_new <- (colSums(w * post) + a) / total
+    done <- max(abs(p_new - p)) < tol
+    p <- p_new
+    if (done) break
+  }
+  p
+}
+
+#' Maximum-likelihood prevalence of one cell with exact zeros
+#'
+#' Maximises \eqn{\sum_i w_i \log \sum_\ell L_{i\ell}\pi_\ell} over the
+#' simplex: EM iterations, then Newton steps on the classes with positive
+#' prevalence (the support), dropping classes that reach 0 and adding back
+#' classes whose derivative violates the Karush-Kuhn-Tucker conditions.
+#' Classes outside the support are returned as exact zeros.
+#' @param L Rows of \eqn{\Pr(\hat Z = \hat z_i \mid Z = \ell, x_i)}
+#'   (n x K).
+#' @param w Non-negative weights.
+#' @param boundary_tol Prevalences below this are set to 0.
+#' @return Prevalence vector of length K.
+#' @keywords internal
+.mc_cell_em <- function(L, w, boundary_tol = 1e-6) {
+  K <- ncol(L)
+  keep <- w > 0
+  L <- L[keep, , drop = FALSE]
+  w <- w[keep] / sum(w[keep])
+  grad <- function(pi) colSums(w * L / drop(L %*% pi))
+  pi <- rep(1 / K, K)
+  for (it in seq_len(500L)) {                 # EM: pi_l <- pi_l g_l
+    new <- pi * grad(pi)
+    new <- new / sum(new)
+    done <- max(abs(new - pi)) < 1e-10
+    pi <- new
+    if (done) break
+  }
+  support <- pi >= boundary_tol
+  for (outer in seq_len(3L * K)) {
+    pi[!support] <- 0
+    pi <- pi / sum(pi)
+    S <- which(support)
+    if (length(S) > 1L) {
+      # Newton on the support with pi_S[1] = 1 - sum(pi_S[-1])
+      for (it in seq_len(100L)) {
+        m <- drop(L %*% pi)
+        D <- L[, S[-1L], drop = FALSE] - L[, S[1L]]
+        g <- colSums(w * D / m)
+        H <- crossprod(D * (w / m^2), D)
+        step <- tryCatch(solve(H, g), error = function(e) NULL)
+        if (is.null(step)) break
+        t <- 1
+        repeat {
+          cand <- pi
+          cand[S[-1L]] <- pi[S[-1L]] + t * step
+          cand[S[1L]] <- 1 - sum(cand[S[-1L]])
+          if (all(cand[S] > 0) || t < 1e-10) break
+          t <- t / 2
+        }
+        if (any(cand[S] <= 0)) break          # drop below
+        pi <- cand
+        if (max(abs(t * step)) < 1e-13) break
+      }
+    }
+    low <- support & pi < boundary_tol
+    if (any(low) && sum(support) > 1L) {
+      support[which(low)[which.min(pi[low])]] <- FALSE
+      next
+    }
+    # KKT: derivative at most 1 (the Lagrange multiplier) off the support
+    g <- grad(pi)
+    viol <- !support & g > 1 + 1e-8
+    if (!any(viol)) break
+    add <- which(viol)[which.max(g[viol])]
+    support[add] <- TRUE
+    pi[add] <- 1e-3
+  }
+  pi[!support] <- 0
+  pi / sum(pi)
 }
 
 #' Misclassification probabilities of one true class
@@ -205,27 +421,48 @@
 #' @param K Number of categories.
 #' @param con Output of \code{.mc_mis_constraint}.
 #' @param l True class (0-based).
+#' @param prior Optional pseudo-units of the class
+#'   (\code{.mc_mis_prior_data}): rows \code{V} with weights \code{a},
+#'   spread over the proxy codes as \code{T}; they enter as fractional
+#'   observations.
 #' @return Free parameters \eqn{\theta_\ell}.
 #' @keywords internal
-.mc_mis_fit <- function(code, V, weights, K, con, l) {
+.mc_mis_fit <- function(code, V, weights, K, con, l, prior = NULL) {
   obs <- which(!con$zero[[l + 1L]])     # error types that are modelled
   if (!length(obs)) return(numeric(0))
   keep <- weights > 0 & code %in% c(0L, obs)
   if (!con$shared) {
     lev <- c(0L, obs)
-    return(as.numeric(.mc_multinom(match(code[keep], lev) - 1L,
-                                   V[keep, , drop = FALSE], weights[keep],
-                                   length(lev))))
+    cd <- match(code[keep], lev) - 1L
+    X <- V[keep, , drop = FALSE]
+    wt <- weights[keep]
+    if (!is.null(prior)) {
+      for (k in seq_along(lev)) {
+        pw <- prior$a * prior$T[lev[k] + 1L]
+        cd <- c(cd, rep(k - 1L, length(pw)))
+        X <- rbind(X, prior$V)
+        wt <- c(wt, pw)
+      }
+    }
+    return(as.numeric(.mc_multinom(cd, X, wt, length(lev))))
+  }
+  y <- as.numeric(code[keep] != 0L)
+  X <- V[keep, , drop = FALSE]
+  wt <- weights[keep]
+  share <- vapply(obs, function(c) sum(weights[keep & code == c]),
+                  numeric(1))
+  if (!is.null(prior)) {
+    y <- c(y, rep(1 - prior$T[1L], nrow(prior$V)))
+    X <- rbind(X, prior$V)
+    wt <- c(wt, prior$a)
+    share <- share + sum(prior$a) * prior$T[obs + 1L]
   }
   fit <- suppressWarnings(stats::glm.fit(
-    V[keep, , drop = FALSE], as.numeric(code[keep] != 0L),
-    weights = weights[keep] / mean(weights[keep]),
+    X, y, weights = wt / mean(wt),
     family = stats::quasibinomial(),
     control = stats::glm.control(epsilon = 1e-12, maxit = 100)))
   b <- fit$coefficients
   b[is.na(b)] <- 0
-  share <- vapply(obs, function(c) sum(weights[keep & code == c]),
-                  numeric(1))
   c(b[con$icol] + log(share / sum(share)), b[-con$icol])
 }
 
@@ -320,17 +557,66 @@
 #' Class probabilities of a prevalence model
 #'
 #' @param alpha (K - 1) x q coefficient matrix; an attribute \code{"zero"}
-#'   (logical, length K - 1) fixes those classes at probability 0.
+#'   (logical, length K - 1) fixes those classes at probability 0. With the
+#'   attribute \code{"cells"} (a saturated design), \code{alpha} is instead
+#'   the K x q matrix of class probabilities in each cell and \code{w} the
+#'   cell indicators.
 #' @param w n x q design matrix.
 #' @return n x K matrix of \eqn{\Pr(Z = \ell \mid x_i)}.
 #' @keywords internal
 .mc_prev_probs <- function(alpha, w) {
+  if (isTRUE(attr(alpha, "cells")))
+    return(w %*% t(unclass(alpha)))
   eta <- cbind(0, w %*% t(alpha))
   zero <- attr(alpha, "zero")     # structural zeros of a misclassification model
   if (!is.null(zero)) eta[, 1L + which(zero)] <- -Inf
   eta <- eta - eta[cbind(seq_len(nrow(eta)), max.col(eta, ties.method = "first"))]
   ex <- exp(eta)
   ex / rowSums(ex)
+}
+
+#' Classes of a prevalence logit model without a maximum likelihood estimate
+#'
+#' A non-saturated prevalence model has no maximum likelihood estimate when
+#' a class's fitted probability goes to 0 on some rows, typically because no
+#' audited unit of that class has some level of a factor. The logit then
+#' runs off to minus infinity, with an arbitrary large coefficient and a
+#' meaningless standard error.
+#'
+#' @param alpha Prevalence logit coefficients, (K - 1) x columns of \code{V}.
+#' @param V Model matrix of the rows that inform the model.
+#' @param z,w True classes (0-based) and weights of those rows, when they are
+#'   audited units (\code{prevalence = "validation"}); \code{NULL} otherwise.
+#' @param levels Category labels.
+#' @return \code{NULL} if every fitted probability is at least 3e-7,
+#'   otherwise a description of the cells: the classes absent from a level
+#'   of a factor (indicator columns of \code{V}) when \code{z} is given and
+#'   such a level exists, else the coefficients beyond 15 in absolute value.
+#' @keywords internal
+.mc_prev_no_mle <- function(alpha, V, z = NULL, w = NULL, levels) {
+  K <- nrow(alpha) + 1L
+  P <- .mc_prev_probs(alpha, V)
+  if (!length(P) || min(P) >= 3e-7) return(NULL)
+  cols <- colnames(V)
+  found <- character(0)
+  if (!is.null(z)) {
+    ind <- which(cols != "(Intercept)" &
+                   apply(V, 2L, function(v) all(v == 0 | v == 1)))
+    for (k in ind) {
+      on <- V[, k] == 1
+      tot <- vapply(seq_len(K) - 1L, function(l) sum(w[on & z == l]),
+                    numeric(1))
+      for (l in which(tot == 0))
+        found <- c(found, sprintf("class '%s' at %s", levels[l], cols[k]))
+    }
+  }
+  if (!length(found)) {
+    big <- which(abs(alpha) > 15, arr.ind = TRUE)
+    found <- sprintf("class '%s' (coefficient of %s: %.1f)",
+                     levels[big[, 1L] + 1L], cols[big[, 2L]], alpha[big])
+  }
+  if (!length(found)) found <- "some rows"
+  paste(found, collapse = ", ")
 }
 
 #' Weighted multinomial logit fit with nnet::multinom

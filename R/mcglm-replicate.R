@@ -6,6 +6,10 @@
 #   audit's membership travels with its rows, i.e. Poisson sampling of the
 #   audit within the main study) and an external audit within its strata;
 #   re-estimate the probabilities and refit every corrected method.
+#   bootstrap = "frw" (fractional random weights) multiplies the weights
+#   instead: Exp(1) draws with mean 1 for the regression rows (an internal
+#   audit's units carry theirs) and within each stratum of an external
+#   audit, so that no replicate loses a class or a stratum.
 # posterior: for an external audit with a constant prevalence, draw each
 #   column of Pi from its Dirichlet posterior (prior c T under shrinkage,
 #   Jeffreys 0.5 otherwise) and the prevalence likewise (or by EM / inversion
@@ -53,6 +57,25 @@
                     N_strata = val$N_strata,
                     data = if (is.null(val$data)) NULL else
                       val$data[pick, , drop = FALSE])
+}
+
+#' External audit with fractional random weights
+#'
+#' Its design weights times Exp(1) draws scaled to mean 1 within each
+#' stratum (\eqn{n_h} times a Dirichlet(1, ..., 1) draw).
+#' @param val The validation sample (\code{validation_sample()}).
+#' @param vb Its bound form (with the design weights \code{d}).
+#' @keywords internal
+.mc_frw_validation <- function(val, vb) {
+  groups <- switch(val$strata_type, z_hat = val$z_hat, user = val$strata,
+                   none = rep(1L, val$n))
+  g <- stats::rexp(val$n)
+  g <- g / stats::ave(g, groups)
+  validation_sample(val$z, val$z_hat, weights = vb$d * g,
+                    strata = if (val$strata_type == "z_hat") "z_hat"
+                             else val$strata,
+                    estimator = val$estimator, N = val$N,
+                    N_strata = val$N_strata, data = val$data)
 }
 
 #' Dirichlet draw
@@ -104,14 +127,27 @@
   base <- args
   base$mc_control$variance <- "conditional"
   base$mc_control$on_ill <- "none"
+  if (!identical(base$mc_control$on_no_root, "bound"))
+    base$mc_control$on_no_root <- "warn"
   base$mc_control$covariate_check <- "none"
   refit <- function(a) tryCatch(suppressWarnings(do.call(mcglm, a)),
                                 error = function(e) NULL)
   keep_methods <- methods
 
+  frw <- type == "bootstrap" && identical(ctrl$bootstrap, "frw")
+  if (frw && val$type == "internal" && !is.null(val$weights))
+    stop("control_mc(bootstrap = \"frw\") does not support an internal ",
+         "audit with design weights; use bootstrap = \"resample\".",
+         call. = FALSE)
   draws <- .mc_with_seed(ctrl$seed, lapply(seq_len(B), function(b) {
     a <- base
-    if (type == "bootstrap") {
+    if (frw) {
+      g <- stats::rexp(n)
+      g <- g / mean(g)
+      a$weights <- if (is.null(args$weights)) g else args$weights * g
+      if (val$type == "external")
+        a$validation <- .mc_frw_validation(val, est$validation)
+    } else if (type == "bootstrap") {
       idx <- sample.int(n, n, replace = TRUE)
       if (formula_fit) {
         a$data <- args$data[idx, , drop = FALSE]
@@ -145,13 +181,20 @@
   if (type == "posterior")
     keep_methods <- setdiff(methods, c("il", "bca", "bcm"))
   reps <- list()
+  # a method without a root in the fit keeps NA; replicates in which it
+  # has no root (NA coefficients) are left out of its covariance
+  keep_methods <- keep_methods[!vapply(keep_methods, function(m)
+    anyNA(out$coefficients[[m]]), NA)]
   for (m in keep_methods) {
     coefs <- do.call(rbind, lapply(draws, function(d) d$coef[[m]]))
+    ok_m <- stats::complete.cases(coefs)
     reps[[m]] <- coefs
-    V <- stats::cov(coefs)
+    V <- if (sum(ok_m) >= 2L) stats::cov(coefs[ok_m, , drop = FALSE]) else
+      matrix(NA_real_, ncol(coefs), ncol(coefs))
     if (type == "posterior") {
-      Vb <- Reduce(`+`, lapply(draws, function(d) d$vcov[[m]])) / length(draws)
-      V <- Vb + (1 + 1 / length(draws)) * V
+      Vb <- Reduce(`+`, lapply(draws[ok_m], function(d) d$vcov[[m]])) /
+        sum(ok_m)
+      V <- Vb + (1 + 1 / sum(ok_m)) * V
     }
     dimnames(V) <- dimnames(out$vcov[[m]])
     out$vcov[[m]] <- V

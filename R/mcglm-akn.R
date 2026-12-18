@@ -300,11 +300,10 @@
   }
   sol <- nleqslv::nleqslv(psi_init, score_mean, jac = score_jac,
                           control = list(maxit = 500, ftol = 1e-12))
-  if (sol$termcd > 2)
-    warning("cs_akn solver did not converge (termcd = ", sol$termcd, ")",
-            call. = FALSE)
+  # no warning here: mcglm() reports a failure with a range test
   list(coefficients = sol$x, converged = sol$termcd <= 2,
-       termcd = sol$termcd, iterations = sol$iter)
+       termcd = sol$termcd, iterations = sol$iter,
+       rows = function(psi) .akn_phi(psi, y, x_akn, x, K, fam))
 }
 
 #' Sandwich variance for cs_akn
@@ -375,7 +374,7 @@
     -sum(w) * .akn_information(psi, y, surrogate(par), x, K, fam, wt = w)
   fit <- .mcglm_fit_validated(psi_init, est, y, x, z_hat, K, fam, U_fun,
                               J_fun, wt = wt, control = control,
-                              label = "cs_akn")
+                              label = "cs_akn", warn = FALSE)
   keep <- est$blocks$Pi
   fit$nuisance <- list(eta = est$eta[keep],
                        vcov = est$vcov[keep, keep, drop = FALSE],

@@ -99,9 +99,10 @@
   for (nm in names(what)) {
     d <- est$designs[[nm]]
     if (is.null(d) || !is.null(d$main)) next
-    est$designs[[nm]]$main <- .mc_model_design(
-      d$formula, data, what[[nm]], n = n, terms = d$terms,
-      xlevels = d$xlevels)$x
+    x <- .mc_model_design(d$formula, data, what[[nm]], n = n,
+                          terms = d$terms, xlevels = d$xlevels)
+    est$designs[[nm]]$main <- if (is.null(d$cells)) x$x else
+      .mc_cell_indicator(d$cells, x)
   }
   est
 }
@@ -168,6 +169,8 @@
 #' @param control A \code{\link{control_mc}} object (\code{beta_equation},
 #'   \code{variance}).
 #' @param label Method label for messages.
+#' @param warn Warn when the solver does not converge (\code{FALSE} for
+#'   \code{sub} and \code{cs_akn}, which \code{mcglm()} reports itself).
 #' @param psi_fixed Optional point estimate; when given the equation is not
 #'   solved and only the stacked sandwich is computed at it (used for
 #'   estimators whose point estimate comes from elsewhere).
@@ -180,12 +183,15 @@
 #'   sum-scale Jacobian). Defaults to the canonical GLM score
 #'   \eqn{\xi_i\{Y_i - \mu(\psi^\top\xi_i)\}}.
 #' @return List with \code{coefficients}, convergence fields, \code{vcov}
-#'   (psi block), \code{nuisance} and \code{beta_equation}.
+#'   (psi block), \code{nuisance}, \code{beta_equation} and \code{rows}
+#'   (\code{function(psi, par)}: the estimating-function rows of the main
+#'   study, with the true-category rows of an internal audit).
 #' @keywords internal
 .mcglm_fit_validated <- function(psi_init, est, y, x, z_hat, K, fam,
                                  U_fun, J_fun, wt = NULL,
                                  control = control_mc(), label = "method",
                                  true_fun = NULL, psi_fixed = NULL,
+                                 warn = TRUE,
                                  beta_equation = NULL) {
   .mcglm_check_estimate(est, z_hat, K, wt)
   vb  <- est$validation
@@ -240,13 +246,25 @@
       function(psi) colSums(wt_m * psi_rows(psi, par0)) / N,
       jac = function(psi) psi_jac(psi, par0) / N,
       control = list(maxit = 500, ftol = 1e-12))
-    if (sol$termcd > 2)
+    if (warn && sol$termcd > 2)
       warning(label, " solver did not converge (termcd = ", sol$termcd, ")")
     psi <- sol$x
   } else {
     sol <- list(termcd = NA_integer_, iter = NA_integer_)
     psi <- psi_fixed
   }
+
+  beq_out <- if (vb$type == "internal") beq else NA_character_
+  nuisance <- list(eta = est$eta, vcov = est$vcov, Pi = est$Pi,
+                   pi_z = est$pi, W = est$W,
+                   prevalence = est$prevalence$method,
+                   variance = control$variance, beta_equation = beq_out)
+  converged <- is.na(sol$termcd) || sol$termcd <= 2
+  if (!converged)   # no root: mcglm() reports it (NA or a bounded refit)
+    return(list(coefficients = psi, converged = FALSE, termcd = sol$termcd,
+                iterations = sol$iter, vcov = matrix(NA_real_, p, p),
+                rows = psi_rows, beta_equation = beq_out,
+                nuisance = nuisance))
 
   # Stacked sandwich over (psi, eta).
   A_pp <- psi_jac(psi, par0)
@@ -259,7 +277,7 @@
   G_m <- cbind(psi_rows(psi, par0),
                if (is.null(r$m)) matrix(0, n, q) else r$m)
   G_v <- cbind(matrix(0, vb$n, p), r$v)
-  B <- .mc_meat(G_m, G_v, vb, wt_m, n)
+  B <- .mc_add_prior_meat(.mc_meat(G_m, G_v, vb, wt_m, n), est, p)
 
   V_psi <- .mc_sandwich_or_na(
     if (control$variance == "conditional") A_pp else A,
@@ -267,13 +285,6 @@
       B[seq_len(p), seq_len(p), drop = FALSE] else B,
     label)[seq_len(p), seq_len(p), drop = FALSE]
 
-  list(coefficients = psi, converged = is.na(sol$termcd) || sol$termcd <= 2,
-       termcd = sol$termcd, iterations = sol$iter, vcov = V_psi,
-       beta_equation = if (vb$type == "internal") beq else NA_character_,
-       nuisance = list(eta = est$eta, vcov = est$vcov, Pi = est$Pi,
-                       pi_z = est$pi, W = est$W,
-                       prevalence = est$prevalence$method,
-                       variance = control$variance,
-                       beta_equation = if (vb$type == "internal") beq else
-                         NA_character_))
+  list(coefficients = psi, converged = converged, termcd = sol$termcd, iterations = sol$iter, vcov = V_psi,
+       rows = psi_rows, beta_equation = beq_out, nuisance = nuisance)
 }

@@ -37,7 +37,11 @@
 #'   per true class; it changes the estimate by \eqn{O(1/n_\ell)}, so the
 #'   delta-method inference is unchanged to first order.
 #' @param target Shrinkage target for \code{"eb"}: \code{"pooled"} (one
-#'   accuracy for all classes, errors spread evenly), \code{"groups"}
+#'   accuracy for all classes, errors spread evenly), \code{"main"} (the
+#'   same with the accuracy averaged over the main study's class shares,
+#'   estimated by EM from its proxies, instead of the audit's; use it for
+#'   an external audit whose class mix differs from the main study's),
+#'   \code{"groups"}
 #'   (separate rates for errors within and between \code{groups}, e.g. ISCO
 #'   major groups), \code{"loglinear"} (Poisson quasi-independence model of
 #'   the table with a diagonal and, with \code{groups}, a same-group term)
@@ -55,6 +59,14 @@
 #' @param seed Optional seed for \code{variance = "bootstrap"} or
 #'   \code{"posterior"}; the global random-number state is restored
 #'   afterwards.
+#' @param bootstrap Replicates of \code{variance = "bootstrap"}:
+#'   \code{"resample"} (default) draws the regression rows with replacement
+#'   (an internal audit's units travel with their rows) and an external
+#'   audit within its strata; \code{"frw"} (fractional random weights)
+#'   keeps every unit and multiplies its weight by an Exp(1) draw scaled to
+#'   mean 1 (within each stratum of an external audit), so that no
+#'   replicate loses a rare class. Not available for an internal audit
+#'   with design weights.
 #' @param prevalence Source of the latent prevalence \eqn{\pi}:
 #'   \code{"validation"} (proportions of the true category in the
 #'   validation sample; Hajek or Horvitz--Thompson as set in
@@ -62,7 +74,85 @@
 #'   the main study's proxy frequencies given \eqn{\hat\Pi}; only
 #'   \eqn{\Pi} is transported from the validation sample) or
 #'   \code{"inverse"} (\eqn{\hat\Pi^{-1}\hat p}; errors if outside the
-#'   simplex).
+#'   simplex). \code{"validation"} suits an internal audit and an external
+#'   one drawn from the main study's population. Use \code{"em"} for an
+#'   external audit whose class shares differ from the main study's (label
+#'   shift, e.g. an audit that over-samples rare classes without design
+#'   weights): \code{"validation"} would then plug the audit's shares into
+#'   the main study. With \code{method = "ec"}, \code{"em"} gives the
+#'   two-step estimator that transports only \eqn{\Pi}. With a saturated
+#'   \code{prevalence_formula} (factors only) the prevalence is estimated in
+#'   each cell, and classes with prevalence 0 in a cell are fixed there;
+#'   \code{\link[=confint.mc_estimate]{confint}()} of the estimate gives
+#'   every class and cell an interval, one-sided for those at 0.
+#' @param on_no_root What \code{\link{mcglm}} does when \code{"sub"},
+#'   \code{"cs"} or \code{"cs_akn"} finds no root of its estimating
+#'   equation (solver code above 2, typically because a class mean implied
+#'   by \eqn{\Pi} lies outside the range of the outcome):
+#'   \code{"warn"} (default) sets that method's estimates and covariance to
+#'   \code{NA} and warns with a range test of the implied class means (see
+#'   \code{\link{diagnose_mc}}); \code{"bound"} refits with the class means
+#'   held inside the range of the outcome and warns; \code{"error"} stops.
+#'   When the \code{mc()} term is the only covariate (one mean per class)
+#'   the method's estimating equations, which are linear in the class means
+#'   there, are solved by weighted least squares with the means bounded, as
+#'   in the BCH method with constraints. With other covariates, the classes
+#'   whose implied mean the range test places beyond the range are held at
+#'   the bound on every row, and the other coefficients solve the method's
+#'   equations by iterated GMM with the method's own optimal weight.
+#'   Classes held at a bound get the mean \eqn{10^{-12}} (or
+#'   \eqn{1 - 10^{-12}}) and \code{NA} standard errors for the coefficients
+#'   that involve them; the other standard errors condition on which
+#'   classes are at a bound. The status is in \code{fit$convergence}.
+#'   \code{"bound"} acts as \code{"warn"} for an outcome without a bound,
+#'   when the reference class (first level) is at the bound, or when the
+#'   refit fails.
+#' @param prevalence_prior Concentration \eqn{c \ge 0} of a Dirichlet prior
+#'   on the prevalence of each cell of a factor \code{prevalence_formula},
+#'   centred on the pooled prevalence \eqn{\bar\pi}: the estimate is the
+#'   posterior mode, which adds \eqn{c\bar\pi_\ell} units of class
+#'   \eqn{\ell} to each cell (\eqn{(n_k\hat\pi_{\ell k} + c\bar\pi_\ell) /
+#'   (n_k + c)} for the audit's shares, \eqn{n_k} its units in cell
+#'   \eqn{k}; the same pseudo-counts in the EM of \code{prevalence = "em"}).
+#'   With \eqn{c > 0} a class seen in any cell has a positive prevalence in
+#'   every cell, so no cell is fixed at 0, and the standard errors include
+#'   the penalty (\eqn{\bar\pi} is treated as fixed). The default 0 gives
+#'   the per-cell maximum likelihood; with a single cell the prior changes
+#'   nothing.
+#' @param misclass_prior Pseudo-units \eqn{c \ge 0} added to a
+#'   \code{misclass_formula} model: for every true class, \eqn{c} units per
+#'   coefficient spread over the distinct covariate patterns of the audit
+#'   and the main study by their leverage (with factor covariates, \eqn{c}
+#'   units in each cell), classified as the class's audited units are
+#'   overall. The estimate maximises the likelihood plus their
+#'   log-likelihood, a Dirichlet-type penalty that shrinks each cell
+#'   towards the class's constant misclassification probabilities (with
+#'   separate slopes and factor covariates, the column of a cell is
+#'   \eqn{(n\hat\Pi + c\,u\,T) / (n + c\,u)}, \eqn{u} the mean weight of
+#'   the class's audited units). With \eqn{c > 0} the fit stays finite when
+#'   an error type never occurs at one level of a covariate (separation)
+#'   or a level has no audited unit of a class, where maximum likelihood
+#'   gives \code{NA} standard errors. The pseudo-units also count in the
+#'   variance as if they had been observed, so such a cell keeps the
+#'   uncertainty of \eqn{c} units. The default 0 gives maximum likelihood;
+#'   \eqn{c = 1} is a light prior that changes interior fits little.
+#'   Error types never seen in the audit stay fixed at 0.
+#' @param il_feedback Whether the main study informs the misclassification
+#'   probabilities in \code{method = "il"}: \code{1} (default) maximises
+#'   the joint likelihood of the main study and the audit over all
+#'   parameters; \code{0} estimates \eqn{\Pi} (or the misclassification
+#'   model) from the audit alone and the outcome model and the prevalence
+#'   from the main study given it, the two-step (three-step) estimator of
+#'   latent-class analysis. With \code{0} a misspecified outcome model
+#'   cannot distort \eqn{\Pi}; the standard errors cover both steps, and
+#'   the fit reports a score test of whether the main study agrees with
+#'   the audit's \eqn{\Pi} (\code{fit$transport_test}).
+#' @param bound_solver Solver of the bounded least-squares problem of
+#'   \code{on_no_root = "bound"}, used to find the classes at a bound:
+#'   \code{"auto"} (default) uses \code{quadprog::solve.QP()} when the
+#'   \pkg{quadprog} package is installed and \code{optim(method =
+#'   "L-BFGS-B")} otherwise; \code{"lbfgsb"} and \code{"quadprog"} force
+#'   one. The free class means are then solved exactly.
 #' @param variance \code{"delta"} (default) propagates the estimation of
 #'   the misclassification probabilities into the regression covariance
 #'   through the stacked sandwich; \code{"conditional"} treats them as
@@ -121,13 +211,18 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
                        beta_equation = c("auto", "yi", "weighted"),
                        kappa_max = 100, sigma_min = 0.05, min_class_n = 10,
                        on_ill = c("warn", "error", "none", "regularize"),
-                       em_maxit = 1000L, em_tol = 1e-10,
+                       on_no_root = c("warn", "bound", "error"),
+                       bound_solver = c("auto", "lbfgsb", "quadprog"),
+                       prevalence_prior = 0, misclass_prior = 0,
+                       il_feedback = 1, em_maxit = 1000L, em_tol = 1e-10,
                        covariate_check = c("warn", "error", "none"),
                        misclass_slopes = c("shared", "separate"),
-                       target = c("pooled", "groups", "loglinear", "matrix"),
+                       target = c("pooled", "main", "groups", "loglinear",
+                                  "matrix"),
                        groups = NULL, target_matrix = NULL,
                        concentration = "ml", alpha = 0.5,
-                       B = 200L, seed = NULL) {
+                       B = 200L, seed = NULL,
+                       bootstrap = c("resample", "frw")) {
   estimator <- match.arg(estimator)
   target <- match.arg(target)
   if (!identical(concentration, "ml") &&
@@ -142,9 +237,14 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
   num_ok <- function(v) is.numeric(v) && length(v) == 1L && is.finite(v) &&
     v >= 0
   if (!num_ok(kappa_max) || !num_ok(sigma_min) || !num_ok(min_class_n) ||
-      !num_ok(em_maxit) || !num_ok(em_tol))
+      !num_ok(em_maxit) || !num_ok(em_tol) || !num_ok(prevalence_prior) ||
+      !num_ok(misclass_prior))
     stop("control_mc(): thresholds and EM settings must be single ",
          "non-negative numbers.", call. = FALSE)
+  if (!is.numeric(il_feedback) || length(il_feedback) != 1L ||
+      !il_feedback %in% c(0, 1))
+    stop("control_mc(): il_feedback must be 0 or 1 (values in between ",
+         "are not implemented).", call. = FALSE)
   prevalence <- match.arg(prevalence)
   structure(list(estimator = estimator,
                  prevalence = prevalence,
@@ -154,11 +254,17 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
                  beta_equation = match.arg(beta_equation),
                  kappa_max = kappa_max, sigma_min = sigma_min,
                  min_class_n = min_class_n, on_ill = match.arg(on_ill),
+                 on_no_root = match.arg(on_no_root),
+                 bound_solver = match.arg(bound_solver),
+                 prevalence_prior = prevalence_prior,
+                 misclass_prior = misclass_prior,
+                 il_feedback = il_feedback,
                  em_maxit = as.integer(em_maxit), em_tol = em_tol,
                  target = target, groups = groups,
                  target_matrix = target_matrix,
                  concentration = concentration, alpha = alpha,
-                 B = as.integer(B), seed = seed),
+                 B = as.integer(B), seed = seed,
+                 bootstrap = match.arg(bootstrap)),
             class = "mc_control")
 }
 
@@ -212,7 +318,12 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
 #'   \eqn{\ell \to j} that no validation unit shows is a structural zero:
 #'   its probability is fixed at 0 at every \eqn{x}, with a warning (and
 #'   listed by \code{print()}); every true class needs correctly classified
-#'   validation units. \code{NULL} (default) estimates one matrix \eqn{\Pi}.
+#'   validation units. An error type that never occurs at one level of a
+#'   covariate (separation) or a level without audited units of a class
+#'   leaves maximum likelihood without finite estimates;
+#'   \code{control_mc(misclass_prior = 1)} adds pseudo-units that keep the
+#'   fit and its standard errors finite. \code{NULL} (default) estimates
+#'   one matrix \eqn{\Pi}.
 #' @param prevalence_formula Optional one-sided formula for a prevalence
 #'   that depends on covariates, \eqn{\Pr(Z = \ell \mid x)}: a multinomial
 #'   logit (binary logit for \eqn{K = 2}; Yi et al., 2019, Section 4.3),
@@ -246,7 +357,7 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
 #' study/validation study designs. \emph{The International Journal of
 #' Biostatistics}, 15(1), 20170002. \doi{10.1515/ijb-2017-0002}.
 #' @seealso \code{\link{validation_sample}}, \code{\link{diagnose_mc}},
-#'   \code{\link{mcglm}}
+#'   \code{\link{confint.mc_estimate}}, \code{\link{mcglm}}
 #' @examples
 #' set.seed(1)
 #' z     <- rbinom(300, 1, 0.4)
@@ -285,10 +396,12 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
                                prevalence_formula = NULL) {
   K <- length(levels)
   needs_main <- val$type == "internal" ||
-    control$prevalence %in% c("em", "inverse")
+    control$prevalence %in% c("em", "inverse") ||
+    (control$estimator == "eb" && control$target == "main")
   if (needs_main && is.null(z_hat))
     stop("estimate_mc() needs the main-study proxies z_hat for internal ",
-         "validation and for prevalence = 'em' or 'inverse'.", call. = FALSE)
+         "validation, for prevalence = 'em' or 'inverse' and for ",
+         "target = 'main'.", call. = FALSE)
   if (!is.null(z_hat) && any(z_hat < 0L | z_hat >= K))
     stop("z_hat must be coded 0, ..., K-1 (K = ", K, ").", call. = FALSE)
   if (!is.null(main_weights) &&
@@ -330,24 +443,32 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
         .mc_model_design(f, NULL, what)          # informative error
       }
       v <- NULL
+      cells_v <- NULL
       if (need_v) {
         if (vb$type == "internal") {
           v <- main[["x"]][vb$index, , drop = FALSE]
+          if (!is.null(main$cells))
+            cells_v <- lapply(main$cells, `[`, vb$index)
         } else {
           v <- .mc_model_design(f, val$data, what, n = vb$n,
                                 terms = main$terms,
                                 xlevels = main$xlevels)
           if (is.null(main)) main <- list(terms = v$terms,
                                           xlevels = v$xlevels)
+          cells_v <- v$cells
           v <- v$x
         }
       }
       list(formula = f, terms = main[["terms"]], xlevels = main[["xlevels"]],
-           main = main[["x"]], v = v)
+           main = main[["x"]], v = v, cells_main = main[["cells"]],
+           cells_v = cells_v)
     }
     prev <- build(if (has_prev) prevalence_formula else ~ 1,
                   "prevalence_formula", control$prevalence == "validation")
+    prev <- .mc_prev_cell_design(prev, control$prevalence)
+    prev$cells_main <- prev$cells_v <- NULL
     mis <- if (has_mis) build(misclass_formula, "misclass_formula", TRUE)
+    if (has_mis) mis$cells_main <- mis$cells_v <- NULL
     designs <- list(prev = prev, mis = mis)
     nuis <- .mc_nuisance_model(vb, z_hat, K, control, main_weights, prev,
                                mis, levels = levels)
@@ -366,13 +487,15 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
            list(K = K, levels = levels, eta = nuis$eta, vcov = nuis$vcov,
                 map = nuis$map, rows = nuis$rows, score = nuis$score,
                 A = nuis$A, shrinkage = nuis$shrinkage,
+                meat_prior = nuis$meat_prior,
                 blocks = nuis$blocks,
                 prevalence = nuis$prevalence,
                 misclass = list(model = if (has_mis)
                   c(describe(designs$mis),
                     list(slopes = if (nuis$mis_con$shared) "shared" else
                            "separate",
-                         constraint = nuis$mis_con))),
+                         constraint = nuis$mis_con,
+                         prior = nuis$mis_prior))),
                 rowwise = rowwise, designs = designs, validation = vb,
                 z_hat = if (needs_main) z_hat else NULL,
                 main_weights = main_weights, control = control,
@@ -451,7 +574,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   # that a shrinkage prior is weighed against the actual audit size.
   d_pi <- d * sum(vb$w_v) / sum(dw)
   C <- crossprod(Hv * (d_pi * vb$w_v), Zv)
-  shrink <- .mc_shrink_setup(C, control)
+  shrink <- .mc_shrink_setup(C, control, z_hat, wt)
   cc <- if (is.null(shrink)) 0 else shrink$c
   Tm <- if (is.null(shrink)) matrix(0, K, K) else shrink$T
   Pi_hat <- (C + cc * Tm) / rep(colSums(C) + cc, each = K)
@@ -500,9 +623,11 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
       if (vb$estimator == "hajek") {
         v[, pc] <- d * (Zv[, -1L, drop = FALSE] - rep(pr$pi[-1L], each = vb$n))
       } else if (internal) {
+        # sum_V w d 1(Z = l) - N pi_l = 0, the total N spread over the main
+        # units (N = sum(w) unless validation_sample(N =) says otherwise)
         v[, pc] <- d * Zv[, -1L, drop = FALSE]
         m <- matrix(0, n_m, q)
-        m[, pc] <- -rep(pr$pi[-1L], each = n_m)
+        m[, pc] <- -rep(N_tot / sum(wt_m) * pr$pi[-1L], each = n_m)
       } else {
         v[, pc] <- d * Zv[, -1L, drop = FALSE] -
           rep(N_tot / vb$n * pr$pi[-1L], each = vb$n)
@@ -623,6 +748,12 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
                               zero)
   }
   n_pi <- if (has_mis) sum(con$m) else K * s
+  # pseudo-units of control_mc(misclass_prior = c) (see mc-misprior.R)
+  mprior <- if (has_mis)
+    .mc_mis_prior_setup(control$misclass_prior, rbind(mis$v, mis$main),
+                        vb$z, vb$proxy, dw, K)
+  u_mis <- if (!is.null(mprior))
+    .mc_mis_prior_unit(vb$z, dw, vb$w_v, K)
 
   # --- misclassification block: starting values ---
   shrink <- NULL
@@ -633,50 +764,100 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     beta0 <- lapply(seq_len(K) - 1L, function(l) {
       i <- vb$z == l
       m_l <- con$m[l + 1L]
-      if (sum(i) <= m_l)
+      if (is.null(mprior) && sum(i) <= m_l)
         stop("misclass_formula: ", sum(i), " validation unit(s) with true ",
-             "category '", levels[l + 1L], "' for ", m_l, " coefficients.",
+             "category '", levels[l + 1L], "' for ", m_l, " coefficients; ",
+             "use control_mc(misclass_prior = 1) or fewer covariates.",
              call. = FALSE)
       .mc_mis_fit((vb$proxy[i] - l) %% K, mis$v[i, , drop = FALSE], dw[i], K,
-                  con, l)
+                  con, l, prior = .mc_mis_prior_data(mprior, l, u_mis))
     })
     start_pi <- unlist(beta0)
     beta0 <- .mc_mis_beta(start_pi, con, K, q_m)
   } else {
     C <- crossprod(Hv * (d_pi * vb$w_v), Zv)
-    shrink <- .mc_shrink_setup(C, control)
+    shrink <- .mc_shrink_setup(C, control, z_hat, wt)
     cc <- if (is.null(shrink)) 0 else shrink$c
     Tm <- if (is.null(shrink)) matrix(0, K, K) else shrink$T
     Pi_hat <- (C + cc * Tm) / rep(colSums(C) + cc, each = K)
     start_pi <- as.numeric(Pi_hat[-1L, , drop = FALSE])
   }
 
-  map <- function(eta) {
-    eta <- unname(eta)
-    if (has_mis) {
-      beta <- .mc_mis_beta(eta[seq_len(n_pi)], con, K, q_m)
-      Pi <- NULL
-    } else {
-      P  <- matrix(eta[seq_len(n_pi)], s, K)
-      Pi <- rbind(1 - colSums(P), P)
-      beta <- NULL
-    }
-    list(Pi = Pi, beta = beta,
-         alpha = matrix(eta[n_pi + seq_len(n_alpha)], s, q_w),
-         pi = NULL, W = NULL)
-  }
   # P(Z_hat = z_hat_i | Z = l, x_i) for the main-study rows
   proxy_lik <- function(pr) {
     if (has_mis) .mc_mis_at(pr$beta, mis$main, z_hat, K)
     else pr$Pi[z_hat + 1L, , drop = FALSE]
   }
+  pr0 <- if (has_mis) list(beta = beta0) else list(Pi = Pi_hat)
 
   # --- prevalence block: starting values ---
+  # A saturated design (cell indicators) is solved cell by cell on the
+  # probability scale: design-weighted class shares of the audit, or the
+  # EM maximum likelihood with exact zeros. Classes with prevalence 0 in a
+  # cell are fixed there and leave the free parameters; in each cell one
+  # class (class 0 unless it is fixed) is 1 minus the others.
   em_iter <- NULL
-  if (src == "validation") {
+  cells <- prev$cells
+  free <- NULL
+  zero_cells <- NULL
+  c_prior <- if (is.null(control$prevalence_prior)) 0 else
+    control$prevalence_prior
+  pi_bar <- NULL
+  f_cell <- NULL
+  if (!is.null(cells)) {
+    if (src == "validation") {
+      cnt <- crossprod(prev$v, dw * Zv)
+      Pc <- cnt / rowSums(cnt)
+      if (c_prior > 0) {
+        # c pseudo-units per cell, on the scale of the design weights
+        pi_bar <- colSums(cnt) / sum(cnt)
+        f_cell <- rowSums(cnt) / colSums(prev$v * vb$w_v)
+        Pc <- (cnt + outer(c_prior * f_cell, pi_bar)) /
+          (rowSums(cnt) + c_prior * f_cell)
+      }
+    } else {
+      L0 <- if (has_mis) proxy_lik(pr0)
+      cell_lik <- function(i) {
+        if (has_mis) return(list(L = L0[i, , drop = FALSE], w = wt_m[i]))
+        n_j <- tapply(wt_m[i], factor(z_hat[i], levels = 0:s), sum)
+        n_j[is.na(n_j)] <- 0
+        list(L = Pi_hat, w = as.numeric(n_j))
+      }
+      if (c_prior > 0) {
+        lk <- cell_lik(rep(TRUE, n_m))
+        pi_bar <- .mc_cell_em(lk$L, lk$w)
+        f_cell <- rep(1, q_w)
+      }
+      Pc <- t(vapply(seq_len(q_w), function(k) {
+        lk <- cell_lik(prev$main[, k] == 1)
+        if (c_prior > 0) .mc_cell_map_em(lk$L, lk$w, c_prior * pi_bar) else
+          .mc_cell_em(lk$L, lk$w)
+      }, numeric(K)))
+    }
+    zero <- matrix(Pc <= 0, q_w, K)
+    dep <- apply(!zero, 1L, function(z) which(z)[1L])
+    fr <- t(!zero)
+    fr[cbind(dep, seq_len(q_w))] <- FALSE
+    free <- fr[-1L, , drop = FALSE]
+    pos <- which(rbind(FALSE, free))
+    n_alpha <- sum(free)
+    alpha <- t(Pc)[pos]
+    if (any(zero)) {
+      zi <- which(zero, arr.ind = TRUE)
+      zi <- zi[order(zi[, 1L], zi[, 2L]), , drop = FALSE]
+      zero_cells <- data.frame(class = levels[zi[, 2L]],
+                               cell = cells$labels[zi[, 1L]],
+                               stringsAsFactors = FALSE)
+      warning(if (src == "validation")
+                "prevalence: the validation sample has no unit of "
+              else "prevalence: the maximum-likelihood prevalence is 0 for ",
+              .mc_format_zero_cells(zero_cells), "; ",
+              if (nrow(zero_cells) > 1L) "these are" else "it is",
+              " fixed at 0.", call. = FALSE)
+    }
+  } else if (src == "validation") {
     alpha <- .mc_multinom(vb$z, prev$v, dw, K)
   } else {
-    pr0 <- if (has_mis) list(beta = beta0) else list(Pi = Pi_hat)
     L0 <- proxy_lik(pr0)
     alpha <- .mc_multinom(z_hat, prev$main, wt_m, K)
     rows_big <- rep(seq_len(n_m), K)
@@ -691,6 +872,37 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
                             prev$main[rows_big, , drop = FALSE],
                             as.numeric(wt_m * post), K)
     }
+  }
+  i_free <- if (is.null(free)) seq_len(n_alpha) else which(as.vector(free))
+
+  map <- function(eta) {
+    eta <- unname(eta)
+    if (has_mis) {
+      beta <- .mc_mis_beta(eta[seq_len(n_pi)], con, K, q_m)
+      Pi <- NULL
+    } else {
+      P  <- matrix(eta[seq_len(n_pi)], s, K)
+      Pi <- rbind(1 - colSums(P), P)
+      beta <- NULL
+    }
+    a <- eta[n_pi + seq_len(n_alpha)]
+    if (is.null(cells)) {
+      a <- matrix(a, s, q_w)
+    } else {
+      Pc <- matrix(0, K, q_w)
+      Pc[pos] <- a
+      Pc[cbind(dep, seq_len(q_w))] <- 1 - colSums(Pc)
+      a <- structure(Pc, cells = TRUE)
+    }
+    list(Pi = Pi, beta = beta, alpha = a, pi = NULL, W = NULL)
+  }
+  # Estimating-function columns of the free prevalence parameters from the
+  # residuals R (rows x (K - 1)) and the design W.
+  prev_cols <- function(R, W) {
+    out <- matrix(0, nrow(R), s * q_w)
+    for (k in seq_len(q_w))
+      out[, (k - 1L) * s + seq_len(s)] <- R * W[, k]
+    out[, i_free, drop = FALSE]
   }
 
   rows <- function(eta) {
@@ -707,25 +919,36 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     m <- NULL
     if (src == "validation") {
       R <- d * (Zv - .mc_prev_probs(pr$alpha, prev$v))[, -1L, drop = FALSE]
-      for (k in seq_len(q_w))
-        v[, n_pi + (k - 1L) * s + seq_len(s)] <- R * prev$v[, k]
+      v[, n_pi + seq_len(n_alpha)] <- prev_cols(R, prev$v)
     } else {
       P <- .mc_prev_probs(pr$alpha, prev$main)
       joint <- proxy_lik(pr) * P
       R <- (joint / rowSums(joint) - P)[, -1L, drop = FALSE]
       m <- matrix(0, n_m, n_pi + n_alpha)
-      for (k in seq_len(q_w))
-        m[, n_pi + (k - 1L) * s + seq_len(s)] <- R * prev$main[, k]
+      m[, n_pi + seq_len(n_alpha)] <- prev_cols(R, prev$main)
     }
     list(m = m, v = v)
+  }
+  # Dirichlet prior of the cell prevalences: c f_k (pi_bar - pi_k)
+  prior_pen <- function(eta) {
+    Pc <- unclass(map(eta)$alpha)
+    attr(Pc, "cells") <- NULL
+    pen <- c_prior * sweep(pi_bar - Pc, 2L, f_cell, `*`)
+    as.vector(pen[-1L, , drop = FALSE])[i_free]
   }
   total <- function(eta) {
     r <- rows(eta)
     out <- colSums(vb$w_v * r$v)
     if (!is.null(r$m)) out <- out + colSums(wt_m * r$m)
+    if (!is.null(pi_bar))
+      out[n_pi + seq_len(n_alpha)] <- out[n_pi + seq_len(n_alpha)] +
+        prior_pen(eta)
     if (!has_mis)
       out[seq_len(n_pi)] <- out[seq_len(n_pi)] +
         .mc_shrink_penalty(map(eta)$Pi, cc, Tm)
+    if (!is.null(mprior))
+      out[seq_len(n_pi)] <- out[seq_len(n_pi)] +
+        .mc_mis_prior_score(map(eta)$beta, mprior, con, K, u_mis)
     out
   }
   eta <- c(start_pi, as.numeric(alpha))
@@ -739,19 +962,39 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
             " model did not converge (termcd = ", sol$termcd, ").",
             call. = FALSE)
   eta <- sol$x
-  if (has_mis) {
+  if (has_mis && is.null(mprior)) {
     lp <- unlist(lapply(seq_len(K), function(l)
       mis$v[vb$z == l - 1L, , drop = FALSE] %*% t(map(eta)$beta[[l]])))
     if (length(lp) && max(abs(lp)) > 15)
       warning("estimate_mc(): the misclassification model predicts ",
               "probabilities within 3e-7 of 0 or 1 for some validation ",
               "units (separation); its estimates and standard errors are ",
-              "unreliable. Use fewer covariates in misclass_formula.",
+              "unreliable. Use control_mc(misclass_prior = 1) or fewer ",
+              "covariates in misclass_formula.", call. = FALSE)
+  }
+  if (is.null(cells) && q_w > 1L) {
+    no_mle <- if (src == "validation")
+      .mc_prev_no_mle(map(eta)$alpha, prev$v, vb$z, dw, levels) else
+      .mc_prev_no_mle(map(eta)$alpha, prev$main, levels = levels)
+    if (!is.null(no_mle))
+      warning("estimate_mc(): the prevalence model has no maximum ",
+              "likelihood estimate: ", no_mle, ". There the class's logit ",
+              "runs off to minus infinity, so its coefficients and standard ",
+              "errors are meaningless. A prevalence_formula with factors ",
+              "only fixes such cells at 0 (and confint() gives them ",
+              "intervals); otherwise drop or merge the levels.",
               call. = FALSE)
   }
   A <- .mc_num_jacobian(total, eta)
   r <- rows(eta)
   B <- .mc_meat(r$m, r$v, vb, wt_m, n_m)
+  meat_prior <- NULL
+  if (!is.null(mprior)) {
+    meat_prior <- matrix(0, length(eta), length(eta))
+    meat_prior[seq_len(n_pi), seq_len(n_pi)] <-
+      .mc_mis_prior_info(map(eta)$beta, mprior, con, K, u_mis^2)
+    B <- B + meat_prior
+  }
   V <- .mc_sandwich_or_na(A, B, "estimate_mc()")
 
   cols_w <- colnames(p_ref)   # model matrices: always named
@@ -770,17 +1013,27 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     as.vector(outer(seq_len(s), 0:s,
                     function(j, l) sprintf("Pi[%d,%d]", j, l)))
   }
-  nms <- c(nms_pi,
-           as.vector(outer(seq_len(s), cols_w,
-                           function(l, k) sprintf("alpha[%d,%s]", l, k))))
+  nms_alpha <- if (is.null(cells)) {
+    as.vector(outer(seq_len(s), cols_w,
+                    function(l, k) sprintf("alpha[%d,%s]", l, k)))
+  } else if (q_w == 1L) {
+    sprintf("pi[%d]", seq_len(s))
+  } else {
+    as.vector(outer(seq_len(s), cells$labels,
+                    function(l, k) sprintf("pi[%d,%s]", l, k)))
+  }
+  nms <- c(nms_pi, nms_alpha[i_free])
   names(eta) <- nms
   dimnames(V) <- list(nms, nms)
   list(eta = eta, map = map, rows = rows, score = total, A = A, vcov = V,
-       shrinkage = shrink,
+       shrinkage = shrink, meat_prior = meat_prior,
+       mis_prior = if (!is.null(mprior)) c(mprior, list(u = u_mis)),
        blocks = list(Pi = seq_len(n_pi), prevalence = n_pi + seq_len(n_alpha)),
        mis_con = if (has_mis) con,
        prevalence = list(method = src, em = list(iterations = em_iter),
-                         boundary = FALSE))
+                         boundary = FALSE, zero = zero_cells,
+                         prior = if (!is.null(pi_bar))
+                           list(c = c_prior, pi_bar = pi_bar)))
 }
 
 #' Sandwich covariance, or NA with a warning when the bread is singular
@@ -865,6 +1118,11 @@ print.mc_estimate <- function(x, digits = 4L, ...) {
         "; average Pi = P(z_hat = row | z = column):\n", sep = "")
   }
   print(round(x$Pi, digits))
+  if (!is.null(x$misclass$model$prior))
+    cat(sprintf(paste0("Prior: %g pseudo-unit(s) per coefficient (per cell ",
+                       "with factors) and true class, classified as the ",
+                       "class's audited units\n"),
+                x$misclass$model$prior$c))
   zero <- x$misclass$model$constraint$zero
   if (any(unlist(zero))) {
     lev <- rownames(x$Pi)
@@ -883,6 +1141,9 @@ print.mc_estimate <- function(x, digits = 4L, ...) {
         "; average latent prevalence:\n", sep = "")
   }
   print(round(x$pi, digits))
+  if (!is.null(x$prevalence$zero))
+    cat("Prevalence fixed at 0: ", .mc_format_zero_cells(x$prevalence$zero),
+        "\n", sep = "")
   if (length(x$diagnostics$problems))
     cat("\nDiagnostics:", paste(x$diagnostics$problems, collapse = "; "), "\n")
   invisible(x)

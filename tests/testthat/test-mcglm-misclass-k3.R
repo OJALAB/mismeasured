@@ -397,9 +397,11 @@ test_that("cs_akn with K = 3 uses per-row Q and stops when it is singular", {
   d <- .k3_data(n = 3000L, nv = 1500L, seed = 7L, b = c(-1.5, 0.9))
   fit <- function(...) .k3_fit(d, c("naive", "cs_akn"), ...)
   expect_error(fit(mc_control = .k3_quiet), "Q\\(x\\) is near singular")
-  f <- suppressWarnings(fit(mc_control = control_mc(
-    on_ill = "none", covariate_check = "none")))
-  expect_true(all(is.finite(coef(f, method = "cs_akn"))))
+  # without the stop the solver finds no root (it used to return a
+  # non-converged iterate with standard errors in the thousands)
+  expect_warning(f <- fit(mc_control = control_mc(
+    on_ill = "none", covariate_check = "none")), "'cs_akn' found no root")
+  expect_true(all(is.na(coef(f, method = "cs_akn"))))
   rows <- array(0, c(2L, 3L, 3L))
   rows[1L, , ] <- Pi
   rows[2L, , ] <- matrix(1 / 3, 3L, 3L)
@@ -463,7 +465,9 @@ test_that("il with shared slopes and an external audit (K = 3)", {
   X <- cbind(1, d$df$x1)
   a <- d$audit
   nll <- function(th) {
-    pz <- exp(c(0, th[14:15])) / sum(exp(c(0, th[14:15])))
+    # the prevalence is reported as the class shares pi[1], pi[2]
+    pz <- c(1 - sum(th[14:15]), th[14:15])
+    if (any(pz <= 0)) return(Inf)
     dens <- 0
     ll <- 0
     for (l in 0:2) {
@@ -496,4 +500,28 @@ test_that("K = 3 formulas remove the bias when the probabilities depend on x", {
     expect_lt(max(abs(coef(f, method = mm) - truth) / f$se[[mm]]), 3.5,
               label = mm)
   expect_gt(max(abs(coef(f, method = "naive") - truth) / f$se$naive), 5)
+})
+
+test_that("estfun() and bread() of cs use the per-row probabilities", {
+  d <- .k3_data(type = "external", seed = 21L)
+  f <- suppressWarnings(mcglm(
+    y ~ mc(zh) + x1, data = d$df, family = poisson(), method = "cs",
+    validation = d$val, misclass_formula = ~ x1, prevalence_formula = ~ x1,
+    mc_control = .k3_quiet))
+  ef <- sandwich::estfun(f, method = "cs")
+  expect_lt(max(abs(colMeans(ef))), 1e-8)
+  # bread = inverse of the Jacobian of the mean estimating function
+  psi <- coef(f, method = "cs")
+  g <- function(b) {
+    f2 <- f
+    f2$coefficients$cs <- stats::setNames(b, names(psi))
+    colMeans(sandwich::estfun(f2, method = "cs"))
+  }
+  J <- vapply(seq_along(psi), function(k) {
+    h <- 1e-6 * max(1, abs(psi[k]))
+    e <- replace(numeric(length(psi)), k, h)
+    (g(psi + e) - g(psi - e)) / (2 * h)
+  }, numeric(length(psi)))
+  expect_equal(unname(solve(-J)), unname(sandwich::bread(f, method = "cs")),
+               tolerance = 1e-5)
 })

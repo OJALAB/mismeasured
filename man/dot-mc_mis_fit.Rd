@@ -4,7 +4,7 @@
 \alias{.mc_mis_fit}
 \title{Fit the misclassification model of one true class}
 \usage{
-.mc_mis_fit(code, V, weights, K, con, l)
+.mc_mis_fit(code, V, weights, K, con, l, prior = NULL)
 }
 \arguments{
 \item{code}{Proxy codes \eqn{(\hat z - \ell) \bmod K} (0: correct).}
@@ -18,6 +18,11 @@
 \item{con}{Output of \code{.mc_mis_constraint}.}
 
 \item{l}{True class (0-based).}
+
+\item{prior}{Optional pseudo-units of the class
+(\code{.mc_mis_prior_data}): rows \code{V} with weights \code{a},
+spread over the proxy codes as \code{T}; they enter as fractional
+observations.}
 }
 \value{
 Free parameters \eqn{\theta_\ell}.

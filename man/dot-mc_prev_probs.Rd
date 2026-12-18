@@ -8,7 +8,10 @@
 }
 \arguments{
 \item{alpha}{(K - 1) x q coefficient matrix; an attribute \code{"zero"}
-(logical, length K - 1) fixes those classes at probability 0.}
+(logical, length K - 1) fixes those classes at probability 0. With the
+attribute \code{"cells"} (a saturated design), \code{alpha} is instead
+the K x q matrix of class probabilities in each cell and \code{w} the
+cell indicators.}
 
 \item{w}{n x q design matrix.}
 }

@@ -4,18 +4,26 @@
 \alias{.mc_shrink_target}
 \title{Shrinkage target for the misclassification matrix}
 \usage{
-.mc_shrink_target(C, target, groups = NULL, target_matrix = NULL)
+.mc_shrink_target(
+  C,
+  target,
+  groups = NULL,
+  target_matrix = NULL,
+  main_share = NULL
+)
 }
 \arguments{
 \item{C}{K x K (weighted) counts, rows proxy, columns true category.}
 
-\item{target}{\code{"pooled"}, \code{"groups"}, \code{"loglinear"} or
-\code{"matrix"}.}
+\item{target}{\code{"pooled"}, \code{"main"}, \code{"groups"},
+\code{"loglinear"} or \code{"matrix"}.}
 
 \item{groups}{Category-to-group map (length K) for \code{"groups"} and
 optionally \code{"loglinear"}.}
 
 \item{target_matrix}{User target (K x K, columns summing to one).}
+
+\item{main_share}{Class shares of the main study for \code{"main"}.}
 }
 \value{
 K x K column-stochastic matrix.

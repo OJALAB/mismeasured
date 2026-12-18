@@ -13,17 +13,23 @@ control_mc(
   sigma_min = 0.05,
   min_class_n = 10,
   on_ill = c("warn", "error", "none", "regularize"),
+  on_no_root = c("warn", "bound", "error"),
+  bound_solver = c("auto", "lbfgsb", "quadprog"),
+  prevalence_prior = 0,
+  misclass_prior = 0,
+  il_feedback = 1,
   em_maxit = 1000L,
   em_tol = 1e-10,
   covariate_check = c("warn", "error", "none"),
   misclass_slopes = c("shared", "separate"),
-  target = c("pooled", "groups", "loglinear", "matrix"),
+  target = c("pooled", "main", "groups", "loglinear", "matrix"),
   groups = NULL,
   target_matrix = NULL,
   concentration = "ml",
   alpha = 0.5,
   B = 200L,
-  seed = NULL
+  seed = NULL,
+  bootstrap = c("resample", "frw")
 )
 }
 \arguments{
@@ -43,7 +49,17 @@ validation sample; Hajek or Horvitz--Thompson as set in
 the main study's proxy frequencies given \eqn{\hat\Pi}; only
 \eqn{\Pi} is transported from the validation sample) or
 \code{"inverse"} (\eqn{\hat\Pi^{-1}\hat p}; errors if outside the
-simplex).}
+simplex). \code{"validation"} suits an internal audit and an external
+one drawn from the main study's population. Use \code{"em"} for an
+external audit whose class shares differ from the main study's (label
+shift, e.g. an audit that over-samples rare classes without design
+weights): \code{"validation"} would then plug the audit's shares into
+the main study. With \code{method = "ec"}, \code{"em"} gives the
+two-step estimator that transports only \eqn{\Pi}. With a saturated
+\code{prevalence_formula} (factors only) the prevalence is estimated in
+each cell, and classes with prevalence 0 in a cell are fixed there;
+\code{\link[=confint.mc_estimate]{confint}()} of the estimate gives
+every class and cell an interval, one-sided for those at 0.}
 
 \item{variance}{\code{"delta"} (default) propagates the estimation of
 the misclassification probabilities into the regression covariance
@@ -83,6 +99,79 @@ that vary by observation, a near-singular per-row transform
 \code{kappa_max}) stops the fit under every setting except
 \code{"none"}.}
 
+\item{on_no_root}{What \code{\link{mcglm}} does when \code{"sub"},
+\code{"cs"} or \code{"cs_akn"} finds no root of its estimating
+equation (solver code above 2, typically because a class mean implied
+by \eqn{\Pi} lies outside the range of the outcome):
+\code{"warn"} (default) sets that method's estimates and covariance to
+\code{NA} and warns with a range test of the implied class means (see
+\code{\link{diagnose_mc}}); \code{"bound"} refits with the class means
+held inside the range of the outcome and warns; \code{"error"} stops.
+When the \code{mc()} term is the only covariate (one mean per class)
+the method's estimating equations, which are linear in the class means
+there, are solved by weighted least squares with the means bounded, as
+in the BCH method with constraints. With other covariates, the classes
+whose implied mean the range test places beyond the range are held at
+the bound on every row, and the other coefficients solve the method's
+equations by iterated GMM with the method's own optimal weight.
+Classes held at a bound get the mean \eqn{10^{-12}} (or
+\eqn{1 - 10^{-12}}) and \code{NA} standard errors for the coefficients
+that involve them; the other standard errors condition on which
+classes are at a bound. The status is in \code{fit$convergence}.
+\code{"bound"} acts as \code{"warn"} for an outcome without a bound,
+when the reference class (first level) is at the bound, or when the
+refit fails.}
+
+\item{bound_solver}{Solver of the bounded least-squares problem of
+\code{on_no_root = "bound"}, used to find the classes at a bound:
+\code{"auto"} (default) uses \code{quadprog::solve.QP()} when the
+\pkg{quadprog} package is installed and \code{optim(method =
+"L-BFGS-B")} otherwise; \code{"lbfgsb"} and \code{"quadprog"} force
+one. The free class means are then solved exactly.}
+
+\item{prevalence_prior}{Concentration \eqn{c \ge 0} of a Dirichlet prior
+on the prevalence of each cell of a factor \code{prevalence_formula},
+centred on the pooled prevalence \eqn{\bar\pi}: the estimate is the
+posterior mode, which adds \eqn{c\bar\pi_\ell} units of class
+\eqn{\ell} to each cell (\eqn{(n_k\hat\pi_{\ell k} + c\bar\pi_\ell) /
+(n_k + c)} for the audit's shares, \eqn{n_k} its units in cell
+\eqn{k}; the same pseudo-counts in the EM of \code{prevalence = "em"}).
+With \eqn{c > 0} a class seen in any cell has a positive prevalence in
+every cell, so no cell is fixed at 0, and the standard errors include
+the penalty (\eqn{\bar\pi} is treated as fixed). The default 0 gives
+the per-cell maximum likelihood; with a single cell the prior changes
+nothing.}
+
+\item{misclass_prior}{Pseudo-units \eqn{c \ge 0} added to a
+\code{misclass_formula} model: for every true class, \eqn{c} units per
+coefficient spread over the distinct covariate patterns of the audit
+and the main study by their leverage (with factor covariates, \eqn{c}
+units in each cell), classified as the class's audited units are
+overall. The estimate maximises the likelihood plus their
+log-likelihood, a Dirichlet-type penalty that shrinks each cell
+towards the class's constant misclassification probabilities (with
+separate slopes and factor covariates, the column of a cell is
+\eqn{(n\hat\Pi + c\,u\,T) / (n + c\,u)}, \eqn{u} the mean weight of
+the class's audited units). With \eqn{c > 0} the fit stays finite when
+an error type never occurs at one level of a covariate (separation)
+or a level has no audited unit of a class, where maximum likelihood
+gives \code{NA} standard errors. The pseudo-units also count in the
+variance as if they had been observed, so such a cell keeps the
+uncertainty of \eqn{c} units. The default 0 gives maximum likelihood;
+\eqn{c = 1} is a light prior that changes interior fits little.
+Error types never seen in the audit stay fixed at 0.}
+
+\item{il_feedback}{Whether the main study informs the misclassification
+probabilities in \code{method = "il"}: \code{1} (default) maximises
+the joint likelihood of the main study and the audit over all
+parameters; \code{0} estimates \eqn{\Pi} (or the misclassification
+model) from the audit alone and the outcome model and the prevalence
+from the main study given it, the two-step (three-step) estimator of
+latent-class analysis. With \code{0} a misspecified outcome model
+cannot distort \eqn{\Pi}; the standard errors cover both steps, and
+the fit reports a score test of whether the main study agrees with
+the audit's \eqn{\Pi} (\code{fit$transport_test}).}
+
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
 prevalence.}
 
@@ -101,7 +190,11 @@ slopes per error type, \eqn{K(K-1)q} coefficients, and needs a large
 audit. The two are the same model for \eqn{K = 2}.}
 
 \item{target}{Shrinkage target for \code{"eb"}: \code{"pooled"} (one
-accuracy for all classes, errors spread evenly), \code{"groups"}
+accuracy for all classes, errors spread evenly), \code{"main"} (the
+same with the accuracy averaged over the main study's class shares,
+estimated by EM from its proxies, instead of the audit's; use it for
+an external audit whose class mix differs from the main study's),
+\code{"groups"}
 (separate rates for errors within and between \code{groups}, e.g. ISCO
 major groups), \code{"loglinear"} (Poisson quasi-independence model of
 the table with a diagonal and, with \code{groups}, a same-group term)
@@ -125,6 +218,15 @@ Dirichlet-multinomial marginal likelihood.}
 \item{seed}{Optional seed for \code{variance = "bootstrap"} or
 \code{"posterior"}; the global random-number state is restored
 afterwards.}
+
+\item{bootstrap}{Replicates of \code{variance = "bootstrap"}:
+\code{"resample"} (default) draws the regression rows with replacement
+(an internal audit's units travel with their rows) and an external
+audit within its strata; \code{"frw"} (fractional random weights)
+keeps every unit and multiplies its weight by an Exp(1) draw scaled to
+mean 1 (within each stratum of an external audit), so that no
+replicate loses a rare class. Not available for an internal audit
+with design weights.}
 }
 \value{
 An object of class \code{"mc_control"}.
