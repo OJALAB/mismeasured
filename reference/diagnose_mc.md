@@ -3,8 +3,10 @@
 Reports quantities that signal an unreliable correction: the smallest
 singular value and condition number of \\\hat\Pi\\, the number of
 validation units per true category, empty cells, the conditioning of the
-matrix inverted by the AKN corrected score (`method = "cs_akn"`), and
-whether the estimated prevalence lies on the boundary.
+matrix inverted by the AKN corrected score (`method = "cs_akn"`),
+whether the estimated prevalence lies on the boundary, and the classes
+whose prevalence is fixed at 0 in a cell of a saturated
+`prevalence_formula` (or, without one, with `misclass_formula`).
 
 ## Usage
 
@@ -22,7 +24,9 @@ diagnose_mc(
 - object:
 
   An `"mc_estimate"` from
-  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md).
+  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md),
+  or a fit from
+  [`mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md).
 
 - kappa_max, sigma_min, min_class_n:
 
@@ -32,7 +36,25 @@ diagnose_mc(
 ## Value
 
 An object of class `"mc_diagnostics"`; its `problems` element lists the
-thresholds that are violated.
+thresholds that are violated, and for an `mcglm` fit `range` holds the
+range test (class, implied mean, standard error and status `"inside"`,
+`"boundary"`, `"outside"` or `"unidentified"`).
+
+## Details
+
+For a fit from
+[`mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md) it
+adds a range test of the class means implied by the misclassification
+model (element `range`): the linear system \\E\\Y 1(\hat Z = j)\\ =
+\sum\_\ell \Pi\_{j\ell}\pi\_\ell\mu\_\ell\\ solved for the class means
+\\\mu\\ without link or covariates, with delta-method standard errors. A
+class mean outside the range of the outcome (\\\[0, 1\]\\ for binomial
+outcomes, \\\[0, \infty)\\ for counts) by more than two standard errors
+means that \\\Pi\\ does not fit the study (it does not transport from
+the audit, or the errors are differential); one outside by less is a
+mean on the boundary within sampling noise. Methods `"sub"`, `"cs"` and
+`"cs_akn"` have no solution in either case; `"ec"` returns the boundary
+solution.
 
 ## See also
 

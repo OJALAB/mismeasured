@@ -5,7 +5,13 @@ Shrinkage target for the misclassification matrix
 ## Usage
 
 ``` r
-.mc_shrink_target(C, target, groups = NULL, target_matrix = NULL)
+.mc_shrink_target(
+  C,
+  target,
+  groups = NULL,
+  target_matrix = NULL,
+  main_share = NULL
+)
 ```
 
 ## Arguments
@@ -16,7 +22,7 @@ Shrinkage target for the misclassification matrix
 
 - target:
 
-  `"pooled"`, `"groups"`, `"loglinear"` or `"matrix"`.
+  `"pooled"`, `"main"`, `"groups"`, `"loglinear"` or `"matrix"`.
 
 - groups:
 
@@ -26,6 +32,10 @@ Shrinkage target for the misclassification matrix
 - target_matrix:
 
   User target (K x K, columns summing to one).
+
+- main_share:
+
+  Class shares of the main study for `"main"`.
 
 ## Value
 

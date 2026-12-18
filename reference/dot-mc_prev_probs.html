@@ -54,7 +54,10 @@
 
 <dl><dt id="arg-alpha">alpha<a class="anchor" aria-label="anchor" href="#arg-alpha"></a></dt>
 <dd><p>(K - 1) x q coefficient matrix; an attribute <code>"zero"</code>
-(logical, length K - 1) fixes those classes at probability 0.</p></dd>
+(logical, length K - 1) fixes those classes at probability 0. With the
+attribute <code>"cells"</code> (a saturated design), <code>alpha</code> is instead
+the K x q matrix of class probabilities in each cell and <code>w</code> the
+cell indicators.</p></dd>
 
 
 <dt id="arg-w">w<a class="anchor" aria-label="anchor" href="#arg-w"></a></dt>

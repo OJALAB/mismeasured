@@ -17,4 +17,5 @@ Solve the subtraction-corrected estimating equation
 
 ## Value
 
-List with `coefficients`, `converged`, `termcd` and `iterations`.
+List with `coefficients`, `converged`, `termcd`, `iterations` and `rows`
+(`function(psi)`: the estimating-function rows).

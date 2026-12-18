@@ -13,7 +13,9 @@ Class probabilities of a prevalence model
 - alpha:
 
   (K - 1) x q coefficient matrix; an attribute `"zero"` (logical, length
-  K - 1) fixes those classes at probability 0.
+  K - 1) fixes those classes at probability 0. With the attribute
+  `"cells"` (a saturated design), `alpha` is instead the K x q matrix of
+  class probabilities in each cell and `w` the cell indicators.
 
 - w:
 

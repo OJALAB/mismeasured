@@ -3,11 +3,15 @@
 singular value and condition number of \(\hat\Pi\), the number of
 validation units per true category, empty cells, the conditioning of the
 matrix inverted by the AKN corrected score (method = &quot;cs_akn&quot;),
-and whether the estimated prevalence lies on the boundary."><meta property="og:description" content="Reports quantities that signal an unreliable correction: the smallest
+whether the estimated prevalence lies on the boundary, and the classes
+whose prevalence is fixed at 0 in a cell of a saturated
+prevalence_formula (or, without one, with misclass_formula)."><meta property="og:description" content="Reports quantities that signal an unreliable correction: the smallest
 singular value and condition number of \(\hat\Pi\), the number of
 validation units per true category, empty cells, the conditioning of the
 matrix inverted by the AKN corrected score (method = &quot;cs_akn&quot;),
-and whether the estimated prevalence lies on the boundary."></head><body>
+whether the estimated prevalence lies on the boundary, and the classes
+whose prevalence is fixed at 0 in a cell of a saturated
+prevalence_formula (or, without one, with misclass_formula)."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -52,7 +56,9 @@ and whether the estimated prevalence lies on the boundary."></head><body>
 singular value and condition number of \(\hat\Pi\), the number of
 validation units per true category, empty cells, the conditioning of the
 matrix inverted by the AKN corrected score (<code>method = "cs_akn"</code>),
-and whether the estimated prevalence lies on the boundary.</p>
+whether the estimated prevalence lies on the boundary, and the classes
+whose prevalence is fixed at 0 in a cell of a saturated
+<code>prevalence_formula</code> (or, without one, with <code>misclass_formula</code>).</p>
     </div>
 
     <div class="section level2">
@@ -70,7 +76,8 @@ and whether the estimated prevalence lies on the boundary.</p>
 
 
 <dl><dt id="arg-object">object<a class="anchor" aria-label="anchor" href="#arg-object"></a></dt>
-<dd><p>An <code>"mc_estimate"</code> from <code><a href="estimate_mc.html">estimate_mc</a></code>.</p></dd>
+<dd><p>An <code>"mc_estimate"</code> from <code><a href="estimate_mc.html">estimate_mc</a></code>, or
+a fit from <code><a href="mcglm.html">mcglm</a></code>.</p></dd>
 
 
 <dt id="arg-kappa-max-sigma-min-min-class-n">kappa_max, sigma_min, min_class_n<a class="anchor" aria-label="anchor" href="#arg-kappa-max-sigma-min-min-class-n"></a></dt>
@@ -81,7 +88,25 @@ the estimate's <code><a href="control_mc.html">control_mc</a></code>.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An object of class <code>"mc_diagnostics"</code>; its
-  <code>problems</code> element lists the thresholds that are violated.</p>
+  <code>problems</code> element lists the thresholds that are violated, and
+  for an <code>mcglm</code> fit <code>range</code> holds the range test (class,
+  implied mean, standard error and status <code>"inside"</code>,
+  <code>"boundary"</code>, <code>"outside"</code> or <code>"unidentified"</code>).</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>For a fit from <code><a href="mcglm.html">mcglm</a></code> it adds a range test of the class
+means implied by the misclassification model (element <code>range</code>):
+the linear system \(E\{Y 1(\hat Z = j)\} = \sum_\ell
+\Pi_{j\ell}\pi_\ell\mu_\ell\) solved for the class means \(\mu\)
+without link or covariates, with delta-method standard errors. A class
+mean outside the range of the outcome (\([0, 1]\) for binomial
+outcomes, \([0, \infty)\) for counts) by more than two standard
+errors means that \(\Pi\) does not fit the study (it does not
+transport from the audit, or the errors are differential); one outside
+by less is a mean on the boundary within sampling noise. Methods
+<code>"sub"</code>, <code>"cs"</code> and <code>"cs_akn"</code> have no solution in either
+case; <code>"ec"</code> returns the boundary solution.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

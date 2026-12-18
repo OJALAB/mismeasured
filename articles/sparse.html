@@ -812,8 +812,10 @@ audits</td>
 slopes shared by the errors of a category
 (<code>misclass_slopes = "shared"</code>, the default) need fewer
 audited errors than <code>"separate"</code>; errors the audit never
-shows are fixed at probability 0 (with a warning), not shrunk; not with
-<code>"onestep"</code>, <code>variance = "posterior"</code>
+shows are fixed at probability 0 (with a warning), not shrunk;
+<code>misclass_prior = 1</code> keeps cells with no errors or no audited
+units finite; not with <code>"onestep"</code>,
+<code>variance = "posterior"</code>
 </td>
 </tr>
 <tr class="odd">

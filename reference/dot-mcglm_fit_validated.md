@@ -21,6 +21,7 @@ estimating function depends on the misclassification probabilities.
   label = "method",
   true_fun = NULL,
   psi_fixed = NULL,
+  warn = TRUE,
   beta_equation = NULL
 )
 ```
@@ -69,6 +70,13 @@ estimating function depends on the misclassification probabilities.
   only the stacked sandwich is computed at it (used for estimators whose
   point estimate comes from elsewhere).
 
+- warn:
+
+  Warn when the solver does not converge (`FALSE` for `sub` and
+  `cs_akn`, which
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  reports itself).
+
 - beta_equation:
 
   Optional override of `control$beta_equation`; `"none"` keeps the
@@ -78,4 +86,6 @@ estimating function depends on the misclassification probabilities.
 ## Value
 
 List with `coefficients`, convergence fields, `vcov` (psi block),
-`nuisance` and `beta_equation`.
+`nuisance`, `beta_equation` and `rows` (`function(psi, par)`: the
+estimating-function rows of the main study, with the true-category rows
+of an internal audit).

@@ -14,17 +14,23 @@ control_mc(
   sigma_min = 0.05,
   min_class_n = 10,
   on_ill = c("warn", "error", "none", "regularize"),
+  on_no_root = c("warn", "bound", "error"),
+  bound_solver = c("auto", "lbfgsb", "quadprog"),
+  prevalence_prior = 0,
+  misclass_prior = 0,
+  il_feedback = 1,
   em_maxit = 1000L,
   em_tol = 1e-10,
   covariate_check = c("warn", "error", "none"),
   misclass_slopes = c("shared", "separate"),
-  target = c("pooled", "groups", "loglinear", "matrix"),
+  target = c("pooled", "main", "groups", "loglinear", "matrix"),
   groups = NULL,
   target_matrix = NULL,
   concentration = "ml",
   alpha = 0.5,
   B = 200L,
-  seed = NULL
+  seed = NULL,
+  bootstrap = c("resample", "frw")
 )
 ```
 
@@ -50,7 +56,18 @@ control_mc(
   `"em"` (maximum likelihood from the main study's proxy frequencies
   given \\\hat\Pi\\; only \\\Pi\\ is transported from the validation
   sample) or `"inverse"` (\\\hat\Pi^{-1}\hat p\\; errors if outside the
-  simplex).
+  simplex). `"validation"` suits an internal audit and an external one
+  drawn from the main study's population. Use `"em"` for an external
+  audit whose class shares differ from the main study's (label shift,
+  e.g. an audit that over-samples rare classes without design weights):
+  `"validation"` would then plug the audit's shares into the main study.
+  With `method = "ec"`, `"em"` gives the two-step estimator that
+  transports only \\\Pi\\. With a saturated `prevalence_formula`
+  (factors only) the prevalence is estimated in each cell, and classes
+  with prevalence 0 in a cell are fixed there;
+  [`confint()`](https://ojalab.github.io/mismeasured/reference/confint.mc_estimate.md)
+  of the estimate gives every class and cell an interval, one-sided for
+  those at 0.
 
 - variance:
 
@@ -94,6 +111,88 @@ control_mc(
   of \\Q(x_i)\\ below `sigma_min` or its condition number above
   `kappa_max`) stops the fit under every setting except `"none"`.
 
+- on_no_root:
+
+  What
+  [`mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  does when `"sub"`, `"cs"` or `"cs_akn"` finds no root of its
+  estimating equation (solver code above 2, typically because a class
+  mean implied by \\\Pi\\ lies outside the range of the outcome):
+  `"warn"` (default) sets that method's estimates and covariance to `NA`
+  and warns with a range test of the implied class means (see
+  [`diagnose_mc`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md));
+  `"bound"` refits with the class means held inside the range of the
+  outcome and warns; `"error"` stops. When the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) term is
+  the only covariate (one mean per class) the method's estimating
+  equations, which are linear in the class means there, are solved by
+  weighted least squares with the means bounded, as in the BCH method
+  with constraints. With other covariates, the classes whose implied
+  mean the range test places beyond the range are held at the bound on
+  every row, and the other coefficients solve the method's equations by
+  iterated GMM with the method's own optimal weight. Classes held at a
+  bound get the mean \\10^{-12}\\ (or \\1 - 10^{-12}\\) and `NA`
+  standard errors for the coefficients that involve them; the other
+  standard errors condition on which classes are at a bound. The status
+  is in `fit$convergence`. `"bound"` acts as `"warn"` for an outcome
+  without a bound, when the reference class (first level) is at the
+  bound, or when the refit fails.
+
+- bound_solver:
+
+  Solver of the bounded least-squares problem of `on_no_root = "bound"`,
+  used to find the classes at a bound: `"auto"` (default) uses
+  [`quadprog::solve.QP()`](https://rdrr.io/pkg/quadprog/man/solve.QP.html)
+  when the quadprog package is installed and
+  `optim(method = "L-BFGS-B")` otherwise; `"lbfgsb"` and `"quadprog"`
+  force one. The free class means are then solved exactly.
+
+- prevalence_prior:
+
+  Concentration \\c \ge 0\\ of a Dirichlet prior on the prevalence of
+  each cell of a factor `prevalence_formula`, centred on the pooled
+  prevalence \\\bar\pi\\: the estimate is the posterior mode, which adds
+  \\c\bar\pi\_\ell\\ units of class \\\ell\\ to each cell
+  (\\(n_k\hat\pi\_{\ell k} + c\bar\pi\_\ell) / (n_k + c)\\ for the
+  audit's shares, \\n_k\\ its units in cell \\k\\; the same
+  pseudo-counts in the EM of `prevalence = "em"`). With \\c \> 0\\ a
+  class seen in any cell has a positive prevalence in every cell, so no
+  cell is fixed at 0, and the standard errors include the penalty
+  (\\\bar\pi\\ is treated as fixed). The default 0 gives the per-cell
+  maximum likelihood; with a single cell the prior changes nothing.
+
+- misclass_prior:
+
+  Pseudo-units \\c \ge 0\\ added to a `misclass_formula` model: for
+  every true class, \\c\\ units per coefficient spread over the distinct
+  covariate patterns of the audit and the main study by their leverage
+  (with factor covariates, \\c\\ units in each cell), classified as the
+  class's audited units are overall. The estimate maximises the
+  likelihood plus their log-likelihood, a Dirichlet-type penalty that
+  shrinks each cell towards the class's constant misclassification
+  probabilities (with separate slopes and factor covariates, the column
+  of a cell is \\(n\hat\Pi + c\\u\\T) / (n + c\\u)\\, \\u\\ the mean
+  weight of the class's audited units). With \\c \> 0\\ the fit stays
+  finite when an error type never occurs at one level of a covariate
+  (separation) or a level has no audited unit of a class, where maximum
+  likelihood gives `NA` standard errors. The pseudo-units also count in
+  the variance as if they had been observed, so such a cell keeps the
+  uncertainty of \\c\\ units. The default 0 gives maximum likelihood;
+  \\c = 1\\ is a light prior that changes interior fits little. Error
+  types never seen in the audit stay fixed at 0.
+
+- il_feedback:
+
+  Whether the main study informs the misclassification probabilities in
+  `method = "il"`: `1` (default) maximises the joint likelihood of the
+  main study and the audit over all parameters; `0` estimates \\\Pi\\
+  (or the misclassification model) from the audit alone and the outcome
+  model and the prevalence from the main study given it, the two-step
+  (three-step) estimator of latent-class analysis. With `0` a
+  misspecified outcome model cannot distort \\\Pi\\; the standard errors
+  cover both steps, and the fit reports a score test of whether the main
+  study agrees with the audit's \\\Pi\\ (`fit$transport_test`).
+
 - em_maxit, em_tol:
 
   Iteration limit and tolerance of the EM prevalence.
@@ -119,10 +218,13 @@ control_mc(
 - target:
 
   Shrinkage target for `"eb"`: `"pooled"` (one accuracy for all classes,
-  errors spread evenly), `"groups"` (separate rates for errors within
-  and between `groups`, e.g. ISCO major groups), `"loglinear"` (Poisson
-  quasi-independence model of the table with a diagonal and, with
-  `groups`, a same-group term) or `"matrix"` (`target_matrix`).
+  errors spread evenly), `"main"` (the same with the accuracy averaged
+  over the main study's class shares, estimated by EM from its proxies,
+  instead of the audit's; use it for an external audit whose class mix
+  differs from the main study's), `"groups"` (separate rates for errors
+  within and between `groups`, e.g. ISCO major groups), `"loglinear"`
+  (Poisson quasi-independence model of the table with a diagonal and,
+  with `groups`, a same-group term) or `"matrix"` (`target_matrix`).
   Ill-conditioned targets are refused.
 
 - groups:
@@ -152,6 +254,16 @@ control_mc(
 
   Optional seed for `variance = "bootstrap"` or `"posterior"`; the
   global random-number state is restored afterwards.
+
+- bootstrap:
+
+  Replicates of `variance = "bootstrap"`: `"resample"` (default) draws
+  the regression rows with replacement (an internal audit's units travel
+  with their rows) and an external audit within its strata; `"frw"`
+  (fractional random weights) keeps every unit and multiplies its weight
+  by an Exp(1) draw scaled to mean 1 (within each stratum of an external
+  audit), so that no replicate loses a rare class. Not available for an
+  internal audit with design weights.
 
 ## Value
 

@@ -21,8 +21,230 @@
   `p10` and `pi_z` (or `Pi`). They cannot determine `P(Z | Z_hat)`,
   which `"sub"`, `"ec"` and `"il"` need, and supplying them bypassed the
   input checks.
+- **`"sub"`, `"cs"` and `"cs_akn"` return `NA` when they find no root.**
+  Their solvers used to stop at a diverged iterate (coefficients near
+  -44 000 in a K = 3 example) with only a “did not converge” warning.
+  The estimates and covariance of such a method are now `NA`, and one
+  warning explains the failure with a range test of the class means
+  implied by `Pi` (see
+  [`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md));
+  `control_mc(on_no_root = "error")` stops instead.
+- **[`confint()`](https://rdrr.io/r/stats/confint.html) for `"sub"`,
+  `"cs"` and `"cs_akn"` with the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) term as
+  the only covariate inverts a test of the class means** instead of
+  giving Wald intervals on the link scale (`type = "auto"`;
+  `type = "wald"` keeps the old ones). Far from a bound the two agree to
+  about 0.01; near a bound the Wald intervals undercover. In a K = 3
+  simulation with an external audit, the coverage of the coefficient of
+  a class with mean 0.005, 0.01 or 0.02 was 59%, 70% and 86% for Wald
+  and 94-95% for the new intervals.
+- **Prevalence parameters of factor formulas are class shares.** With a
+  `prevalence_formula` made of factors (e.g. `~ region`), or with
+  `misclass_formula` and no prevalence formula,
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  reports the prevalence as the class shares of each cell
+  (`pi[l,region]`, `pi[l]`) instead of multinomial logits
+  (`alpha[l,...]`), and so does `fit$nuisance$il`. Estimates and
+  standard errors of the regression are unchanged.
 
 ### New features
+
+- **[`confint()`](https://rdrr.io/r/stats/confint.html) for
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  objects** (also `fit$mc_estimate`). Wald intervals for the
+  misclassification parameters, and an interval for the prevalence of
+  every class in every cell of a factor `prevalence_formula` (one cell
+  without a formula), including the reference class and classes fixed
+  at 0. With `prevalence = "em"` each cell’s maximum likelihood is
+  re-solved without the bound at 0 (with a constant `Pi` this is
+  `Pi^{-1} p`), and its Wald interval, whose sandwich includes the
+  estimation of `Pi`, is kept inside \[0, 1\]: a class at 0 gets \[0,
+  upper\], an interior class the usual Wald interval, and an interval
+  that misses \[0, 1\] is `NA` with a warning (the proxies do not fit
+  the audit’s `Pi` there). With `prevalence = "validation"` the audit’s
+  shares get Clopper-Pearson intervals at the effective sample size in
+  the cell. In a K = 3 simulation with an external audit and a class
+  with prevalence 0, 0.005, 0.01 or 0.03 in one cell (estimated at 0 in
+  44%, 44%, 38% and 10% of samples under `"em"`), the new intervals
+  covered 94%, 95%, 95% and 96% (`"em"`) and 100%, 99%, 99% and 97%
+  (`"validation"`), where Wald intervals, which do not exist for a class
+  at 0, covered 51-87% and 0-86%.
+
+- **Pseudo-units for a misclassification model:
+  `control_mc(misclass_prior = c)`.** When an error type never occurs at
+  one level of a covariate (separation), or a level has no audited unit
+  of a class, the maximum-likelihood logits of `misclass_formula`
+  diverge or are not identified and every standard error is `NA`. With
+  `c > 0`, each true class gets `c` pseudo-units per coefficient, spread
+  over the distinct covariate patterns of the audit and the main study
+  by their leverage (with factors, `c` per cell) and classified as the
+  class’s audited units are overall: a Dirichlet-type penalty towards
+  the class’s constant misclassification probabilities. The pseudo-units
+  weigh as much as an audited unit of the class and also enter the
+  sandwich’s meat, so a cell the audit says nothing about keeps the
+  uncertainty of `c` units.
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md),
+  every
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  method (including `"il"`, its analytic Jacobian and the transport
+  test) and the bootstrap use them. In a K = 3 simulation with an
+  external audit in which one class is never misclassified at one level
+  and another has no audited unit there, `"ec"` had `NA` standard errors
+  in all 200 samples without the prior; with `c = 1` they were finite
+  and the class coefficients covered 99% and 96% (the first
+  conservatively: mean standard error 0.080 against a standard deviation
+  of 0.065). On data without these problems `c = 1` left coverage at
+  95-96% and the bias below 0.011. The default `c = 0` keeps maximum
+  likelihood.
+
+- **Bounded refit with covariates.** `control_mc(on_no_root = "bound")`
+  now also refits `"sub"`, `"cs"` and `"cs_akn"` in models with
+  covariates besides the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) term.
+  The classes whose implied mean the range test places beyond the range
+  of the outcome are held at the bound on every row (their coefficient
+  sits where the mean is 1e-12 on every row, with no standard error),
+  and the other coefficients solve the method’s estimating equations by
+  iterated GMM with the method’s own optimal weight; with an audit the
+  standard errors include the estimation of the probabilities. In a K =
+  3 binary example with one covariate the three methods came within half
+  a standard error of `"ec"`’s boundary solution. A reference class at
+  the bound still gives `NA` (relevel the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)
+  variable).
+
+- **Bounded refit when `"sub"`, `"cs"` or `"cs_akn"` find no root.**
+  With `control_mc(on_no_root = "bound")` and the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) term as
+  the only covariate, the method’s own estimating equations (linear in
+  the class means there) are solved by weighted least squares with the
+  class means held in the range of the outcome, as in the BCH method
+  with bounds. Classes at a bound are listed in the warning,
+  [`summary()`](https://rdrr.io/r/base/summary.html) and
+  `fit$convergence`; standard errors condition on them (with the
+  uncertainty of estimated probabilities, as for the unconstrained
+  methods). The least squares use
+  [`quadprog::solve.QP()`](https://rdrr.io/pkg/quadprog/man/solve.QP.html)
+  when the suggested package quadprog is installed and
+  `optim(method = "L-BFGS-B")` otherwise
+  (`control_mc(bound_solver = )`); the class means not at a bound are
+  then solved exactly, so both give the same estimate. In a K = 3
+  example where the moment solution puts class 1 at -0.012, the three
+  methods return class means within 0.0012 of `"ec"`’s boundary solution
+  (0.298, 0, 0.597).
+
+- **Intervals at a bound: `confint(type = "inversion")`.** In a model
+  whose only covariate is the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) term,
+  the intervals of `"sub"`, `"cs"` and `"cs_akn"` invert the Wald test
+  of the unconstrained class means (the solution of their linear system)
+  and keep the class means in the range of the outcome; a coefficient of
+  a class whose mean can be 0 gets an infinite lower limit. They also
+  cover methods refitted with `on_no_root = "bound"`, whose coefficients
+  at a bound have no standard error, and are `NA` with a warning when no
+  class means in the range fit the data. The attribute `class_means`
+  holds the intervals of the class means. Inverting the test keeps
+  94-96% coverage for class means from 0 to 0.1, where the numerical
+  delta method of the projection and subsampling fell to 52-87% near the
+  bound.
+
+- **Percentile intervals: `confint(type = "percentile")`** from the
+  replicates of `control_mc(variance = "bootstrap")`. The warning for an
+  ill-conditioned `Pi` now points to them.
+
+- **`il` with `Pi` from the audit alone:
+  `control_mc(il_feedback = 0)`.** The misclassification probabilities
+  (or model) come from the audit and the regression and prevalence from
+  the main study given them, the two-step estimator of latent-class
+  analysis, so a misspecified outcome model cannot distort `Pi`; the
+  standard errors cover both steps. The fit carries a score test of
+  whether the main study agrees with the audit’s `Pi`
+  (`fit$transport_test`, overall and by true class, also in
+  [`summary()`](https://rdrr.io/r/base/summary.html)). In simulations it
+  held its size (4.5% at 5% with a Gaussian outcome, 1.5% with a binary
+  one) and rejected a drop in one class’s accuracy from 0.85 to 0.75 in
+  78% (Gaussian) and 22% (binary) of samples; a bootstrap comparison of
+  `"ec"` and `"il"` rejected 0-13%, because the two differ only at
+  second order when both use the outcome to classify.
+
+- **Faster `il`.** The Jacobian of the induced-likelihood score is
+  analytic (Louis’ identity over the outcome, `Pi` and prevalence
+  parameters, matching the numerical one to 1e-9), and the EM hands over
+  to Newton steps at a looser tolerance: 10.7 s to 2.0 s for K = 5, n =
+  20 000 with a prevalence formula, with estimates unchanged to 3e-9.
+
+- **Dirichlet prior for cell prevalences.**
+  `control_mc(prevalence_prior = c)` adds `c` pseudo-units, spread by
+  the pooled prevalence, to every cell of a factor `prevalence_formula`
+  (the posterior mode, in the audit’s shares and in the EM of
+  `prevalence = "em"`). A class seen in any cell is then positive in
+  every cell, so no cell is fixed at 0; the standard errors include the
+  penalty. The default 0 keeps the per-cell maximum likelihood.
+
+- **Shrinkage target weighted by the main study.**
+  `control_mc(estimator = "eb", target = "main")` shrinks towards the
+  pooled target with the accuracy averaged over the main study’s class
+  shares (estimated by EM from its proxies) instead of the audit’s. When
+  an external audit over-represents the classes that are hard to
+  classify, the pooled target pulls the accurate classes down: in a K =
+  5 simulation the main study’s average accuracy was underestimated by
+  0.12 and `"sub"` found no root in 45 of 60 samples, against a bias of
+  0.02 and no failure with `target = "main"`.
+
+- **Fractional-random-weight bootstrap.**
+  `control_mc(variance = "bootstrap", bootstrap = "frw")` multiplies
+  every unit’s weight by an Exp(1) draw scaled to mean 1 (within each
+  stratum of an external audit) instead of resampling, so no replicate
+  loses a rare class of the audit.
+
+- **The range test counts the audit’s uncertainty with a prevalence or
+  misclassification model.** Its standard errors used to cover only the
+  main study then, so a class mean at the bound within noise could be
+  reported as “outside” (in an occupation example, -0.021 with SE 0.010
+  instead of 0.030).
+
+- **Prevalence by cell with exact zeros.** A `prevalence_formula` made
+  of factors is saturated, and its prevalence is now estimated cell by
+  cell on the probability scale: the design-weighted class shares of the
+  audit, or with `control_mc(prevalence = "em")` the maximum-likelihood
+  prevalence of each cell with exact zeros. A class that the audit never
+  shows in a cell, or whose maximum-likelihood prevalence is 0, is fixed
+  at 0 there with a warning;
+  [`print()`](https://rdrr.io/r/base/print.html) and
+  [`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md)
+  list these cells. Sparse audits (e.g. K = 7 with one empty
+  class-by-level cell) used to end with a non-converged prevalence model
+  and `NA` standard errors; every free parameter now has a finite
+  standard error. A cell of the main study without validation units is
+  an error.
+
+- **Range test of the implied class means.**
+  [`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md)
+  accepts an
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  fit and solves `E{Y 1(Z_hat = j)} = sum_l Pi_jl pi_l mu_l` for the
+  class means `mu` (no link, no covariates), with delta-method standard
+  errors that include the estimation of `Pi` and `pi`. A class mean
+  outside the range of the outcome by more than two standard errors
+  means that `Pi` does not fit the study (it does not transport, or the
+  errors are differential); one outside by less is a mean at the bound
+  within sampling noise. `"sub"`, `"cs"` and `"cs_akn"` have no root in
+  either case, while `"ec"` returns the boundary solution.
+
+- **Faster `"il"` with `misclass_formula`.** The prevalence step of its
+  EM uses the closed-form class shares of each cell (one cell without a
+  prevalence formula) instead of
+  [`nnet::multinom()`](https://rdrr.io/pkg/nnet/man/multinom.html):
+  about 40% less time for K = 5 and K = 7 in the package tests, with the
+  same estimates.
+
+- **External audits under label shift.** The documentation of
+  `control_mc(prevalence = )`,
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  and the validation vignette recommends `"ec"` with
+  `prevalence = "em"`, a two-step estimator that transports only `Pi`,
+  for an external audit whose class shares differ from the main study’s.
 
 - **Covariate-dependent misclassification with known probabilities (K =
   2).** `p01`, `p10` and `pi_z` accept one value per observation,
@@ -37,6 +259,7 @@
   available for `"onestep"` or the multinomial family; with `validation`
   the probabilities are estimated through `misclass_formula` and
   `prevalence_formula` instead.
+
 - **Subtraction correction (`method = "sub"`)** following Yi, Yan, Liao
   and Spiegelman (2019, *Int. J. Biostat.*, <doi:10.1515/ijb-2017-0002>,
   Section 3.2). It solves `sum_i xi_hat_i {Y_i - nu_i(psi)} = 0`, where
@@ -50,6 +273,7 @@
   and
   [`sandwich::bread()`](https://zeileis.codeberg.page/sandwich/reference/bread.html)
   support `"sub"` with known probabilities.
+
 - **Expectation correction (`method = "ec"`) and induced likelihood
   (`method = "il"`)** following Yi et al. (2019, Sections 3.1, 3.3 and
   4). Both use the full response distribution (Poisson, Bernoulli, or
@@ -65,6 +289,7 @@
   parameters (EM followed by Newton steps; sandwich variance). For
   internal audits `"il"` needs no design weights when selection depends
   on the observed outcome, proxy and covariates.
+
 - **Sparse validation samples.** `control_mc(estimator = "eb")` shrinks
   each column of the estimated misclassification matrix towards a
   target, `Pi[, l] = (C[, l] + c T[, l]) / (n_l + c)` (Dirichlet
@@ -79,6 +304,7 @@
   log-prior. `control_mc(on_ill = "regularize")` switches to `"eb"` when
   [`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md)
   flags the MLE.
+
 - **[`suggest_merge()`](https://ojalab.github.io/mismeasured/reference/suggest_merge.md)
   and
   [`merge_levels()`](https://ojalab.github.io/mismeasured/reference/merge_levels.md).**
@@ -102,6 +328,7 @@
   applies a mapping to the data’s proxy and to a
   [`validation_sample()`](https://ojalab.github.io/mismeasured/reference/validation_sample.md),
   including z_hat stratum sizes, keeping the baseline category first.
+
 - **[`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md)
   accepts
   [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
@@ -121,9 +348,11 @@
   Rubin’s rule (`fit$vcov.conditional` keeps the conditional
   covariance). In simulations the propagated standard errors are
   calibrated (SE/SD 0.96) while the conditional ones understate (0.79).
+
 - The improved MC-SIMEX prevalence from proxy frequencies is now the EM
   (maximum-likelihood) estimate, with a warning at the boundary instead
   of a silent floor.
+
 - **Bootstrap and posterior variances.**
   `control_mc(variance = "bootstrap")` resamples the regression rows
   (keeping internal-audit membership) and external audits within strata
@@ -133,9 +362,11 @@
   delta-method covariance). `control_mc(seed = )` makes both
   reproducible without changing the global random-number state;
   `fit$replicates` holds the replicates.
+
 - `"ec"` posterior weights are computed on the probability scale, so an
   empty cell in the estimated `Pi` no longer produces non-finite
   standard errors.
+
 - **Estimated probabilities propagated for every plug-in method.** With
   a validation sample, `"cs"`, `"bca"`, `"bcm"` and `"onestep"`
   (`fix_omega = TRUE`) keep their point estimates but their covariance
@@ -149,6 +380,7 @@
   standard errors (by up to 40% in simulations).
   `control_mc(variance = "conditional")` restores the conditional
   covariances.
+
 - **`"cs"` validation covariance re-implemented.** The joint-cell
   formula (`(n/n_V) D Sigma_eta D'` plus the internal overlap terms) is
   replaced by the stacked sandwich. For an unweighted audit with the
@@ -158,6 +390,7 @@
   frequency weights. Probabilities supplied together with a validation
   sample must equal the audit’s estimates (checked against the estimate
   object instead of the joint cells).
+
 - **Covariate-dependent prevalence.**
   [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md),
   [`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md) and
@@ -175,6 +408,7 @@
   `"bcm"` and `"cs"` use the per-row prevalence in their drift.
   [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
   gains a `data` argument for the model’s variables.
+
 - **Covariate-dependent misclassification estimated from an audit.**
   `misclass_formula = ~ x1` fits, for each true category, a logit of the
   proxy with the correct classification as baseline on the audited units
@@ -190,6 +424,7 @@
   weights, `prevalence = "em"`, bootstrap). Not available for
   `"onestep"`, shrinkage estimators, `variance = "posterior"` or
   [`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md).
+
 - **Shared slopes for K \> 2.** By default the covariates of
   `misclass_formula` have one slope per true category, shared by its
   errors, and each error type has its own intercept: K(K - 1) + K(q - 1)
@@ -197,6 +432,7 @@
   change how often a category is misclassified but not where its errors
   go. `control_mc(misclass_slopes = "separate")` fits slopes per error
   type. The shared model needs an intercept in the formula.
+
 - **Errors missing from the audit are structural zeros.** With
   `misclass_formula`, an error type that no validation unit shows (true
   category l, proxy j) is fixed at probability 0 with a warning, instead
@@ -204,12 +440,14 @@
   [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md);
   [`print()`](https://rdrr.io/r/base/print.html) lists the fixed errors.
   Every true category still needs correctly classified validation units.
+
 - **Averages of a covariate-dependent estimate are weighted.** The
   average `Pi` and `pi` that
   [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
   (and `"il"`) report weight the main-study rows by `main_weights`, so
   frequency-weighted (aggregated) data give the same averages as the
   expanded data; averages over validation rows use their design weights.
+
 - **`"cs_akn"` stops on a near-singular per-row transform.** With rates
   that vary by row (estimated, or supplied per observation), `"cs_akn"`
   stops when `|1 - p01(x) - p10(x)|` (K = 2), or the smallest singular
@@ -223,6 +461,7 @@
   a third of the samples, and the fits it let through still had
   heavy-tailed standard errors; `"sub"`, `"ec"` and `"il"` with a
   prevalence model were unaffected.
+
 - **Checks of the constant-probability assumptions.** With an internal
   audit without design weights,
   [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
@@ -234,6 +473,7 @@
   `control_mc(covariate_check = "warn"/"error"/"none")` sets the action.
   In a `z_hat`-stratified audit the prevalence test is not interpretable
   when the misclassification check fails, and its warning is withheld.
+
 - **`"cs_akn"` with validation samples.** The corrected score of
   Akazawa, Kinukawa and Nakamura (Yi et al., 2019, eq. 17) estimates
   `Pi` from an internal or external audit and propagates its uncertainty
@@ -246,6 +486,7 @@
   [`control_mc()`](https://ojalab.github.io/mismeasured/reference/control_mc.md)
   thresholds (`kappa_max`, or `sigma_min` for `|1 - p01 - p10|` when K
   = 2) and `on_ill`.
+
 - **Validation samples for `"sub"`.** With a validation sample, `"sub"`
   estimates `Pi` and `pi_z` from it; internal validation rows enter
   through their true category. Standard errors come from a stacked
@@ -256,6 +497,7 @@
   [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)),
   `p01`, `p10` or `pi_z` together with a validation sample is an error
   for `"sub"`; use `mc(z)` without a matrix, or `mc(z, estimate)`.
+
 - **Estimated misclassification matrices as objects.**
   [`validation_sample()`](https://ojalab.github.io/mismeasured/reference/validation_sample.md)
   describes an internal (`index`) or external (`z_hat`) audit sample
@@ -278,6 +520,7 @@
   non-numeric labels, and labels that are not categories of the model,
   are errors. Estimated matrices and prevalences are labelled by
   category.
+
 - **`mc_control = control_mc()`** controls the prevalence source
   (`"validation"`, `"em"` from the main study’s proxies, `"inverse"`),
   whether the nuisance uncertainty is propagated (`variance = "delta"`)
@@ -286,6 +529,7 @@
   augmentation that stays unbiased for any known inclusion
   probabilities; the default picks the latter when design weights are
   given).
+
 - **Documentation.** The mcglm vignette is rewritten for the full set of
   estimators: their estimating functions, what each needs and assumes,
   how they relate (`"sub"` dominates `"cs"`; `"ec"` and `"il"` coincide
@@ -297,20 +541,43 @@
   needs and what it costs. `"cs"` is no longer described as a corrected
   score, nor as population-equivalent to `"cs_akn"`; the Akazawa,
   Kinukawa and Nakamura
+
   1998. reference (<doi:10.14490/jjss1995.28.115>) is attributed to
         `"cs_akn"`. README and DESCRIPTION describe the new methods.
+
 - When a validation sample is given without probabilities, `"bca"`,
   `"bcm"` and `"cs"` use the validation-sample proportions (for `"cs"`
   these are the empirical probabilities its validation covariance
   requires).
+
 - [`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md)
   gains `validation` and `mc_control`, forwarded to
   [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md).
+
 - `"cs"` and `"cs_akn"` with known probabilities record their solver
   status in `fit$convergence`, as `"sub"`, `"ec"` and `"il"` do.
 
 ### Bug fixes
 
+- With `control_mc(variance = "posterior")`, `bca` and `bcm` now keep
+  the stacked (delta-method) covariance that the documentation
+  describes; they kept the conditional drifting-regime one, which
+  ignores the estimation of `Pi` and `pi`.
+- `estfun()` and `bread()` for `"cs"` with K \> 2 and
+  `misclass_formula`/`prevalence_formula` now use the per-row
+  probabilities the fit used, not their averages (the scores did not sum
+  to zero at the estimate).
+- An internal audit with `validation_sample(estimator = "ht", N = )` and
+  `N` different from the main study’s total: the prevalence estimating
+  function now has the point estimate as its root, so the sandwich is
+  evaluated at the estimate.
+- A non-saturated `prevalence_formula` without a maximum likelihood
+  estimate (a class that no audited unit has at some level of a factor)
+  now gives a warning that names the cells, instead of silent logits
+  near -25 with meaningless standard errors.
+- README: the Poisson MC-SIMEX example said “improved (default)”; the
+  default outside the Gaussian family is “standard”. The Battaglia et
+  al. and Israel et al. references now carry their DOIs.
 - **Frequency weights.** When `pi_z` is estimated from the proxy
   frequencies it now uses the weighted frequencies (the weights were
   ignored). [`nobs()`](https://rdrr.io/r/stats/nobs.html) returns the

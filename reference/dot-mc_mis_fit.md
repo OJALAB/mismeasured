@@ -15,7 +15,7 @@ it can diverge.
 ## Usage
 
 ``` r
-.mc_mis_fit(code, V, weights, K, con, l)
+.mc_mis_fit(code, V, weights, K, con, l, prior = NULL)
 ```
 
 ## Arguments
@@ -43,6 +43,12 @@ it can diverge.
 - l:
 
   True class (0-based).
+
+- prior:
+
+  Optional pseudo-units of the class (`.mc_mis_prior_data`): rows `V`
+  with weights `a`, spread over the proxy codes as `T`; they enter as
+  fractional observations.
 
 ## Value
 

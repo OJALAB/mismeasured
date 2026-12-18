@@ -69,7 +69,11 @@ estimate_mc(
   that no validation unit shows is a structural zero: its probability is
   fixed at 0 at every \\x\\, with a warning (and listed by
   [`print()`](https://rdrr.io/r/base/print.html)); every true class
-  needs correctly classified validation units. `NULL` (default)
+  needs correctly classified validation units. An error type that never
+  occurs at one level of a covariate (separation) or a level without
+  audited units of a class leaves maximum likelihood without finite
+  estimates; `control_mc(misclass_prior = 1)` adds pseudo-units that
+  keep the fit and its standard errors finite. `NULL` (default)
   estimates one matrix \\\Pi\\.
 
 - prevalence_formula:
@@ -140,6 +144,7 @@ Biostatistics*, 15(1), 20170002.
 
 [`validation_sample`](https://ojalab.github.io/mismeasured/reference/validation_sample.md),
 [`diagnose_mc`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md),
+[`confint.mc_estimate`](https://ojalab.github.io/mismeasured/reference/confint.mc_estimate.md),
 [`mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
 
 ## Examples

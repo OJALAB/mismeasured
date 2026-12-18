@@ -54,17 +54,23 @@
 <span>  sigma_min <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  min_class_n <span class="op">=</span> <span class="fl">10</span>,</span>
 <span>  on_ill <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"warn"</span>, <span class="st">"error"</span>, <span class="st">"none"</span>, <span class="st">"regularize"</span><span class="op">)</span>,</span>
+<span>  on_no_root <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"warn"</span>, <span class="st">"bound"</span>, <span class="st">"error"</span><span class="op">)</span>,</span>
+<span>  bound_solver <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"lbfgsb"</span>, <span class="st">"quadprog"</span><span class="op">)</span>,</span>
+<span>  prevalence_prior <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>  misclass_prior <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>  il_feedback <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  em_maxit <span class="op">=</span> <span class="fl">1000L</span>,</span>
 <span>  em_tol <span class="op">=</span> <span class="fl">1e-10</span>,</span>
 <span>  covariate_check <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"warn"</span>, <span class="st">"error"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  misclass_slopes <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"shared"</span>, <span class="st">"separate"</span><span class="op">)</span>,</span>
-<span>  target <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pooled"</span>, <span class="st">"groups"</span>, <span class="st">"loglinear"</span>, <span class="st">"matrix"</span><span class="op">)</span>,</span>
+<span>  target <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pooled"</span>, <span class="st">"main"</span>, <span class="st">"groups"</span>, <span class="st">"loglinear"</span>, <span class="st">"matrix"</span><span class="op">)</span>,</span>
 <span>  groups <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  target_matrix <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  concentration <span class="op">=</span> <span class="st">"ml"</span>,</span>
 <span>  alpha <span class="op">=</span> <span class="fl">0.5</span>,</span>
 <span>  B <span class="op">=</span> <span class="fl">200L</span>,</span>
-<span>  seed <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  seed <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  bootstrap <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"resample"</span>, <span class="st">"frw"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -91,7 +97,17 @@ validation sample; Hajek or Horvitz–Thompson as set in
 the main study's proxy frequencies given \(\hat\Pi\); only
 \(\Pi\) is transported from the validation sample) or
 <code>"inverse"</code> (\(\hat\Pi^{-1}\hat p\); errors if outside the
-simplex).</p></dd>
+simplex). <code>"validation"</code> suits an internal audit and an external
+one drawn from the main study's population. Use <code>"em"</code> for an
+external audit whose class shares differ from the main study's (label
+shift, e.g. an audit that over-samples rare classes without design
+weights): <code>"validation"</code> would then plug the audit's shares into
+the main study. With <code>method = "ec"</code>, <code>"em"</code> gives the
+two-step estimator that transports only \(\Pi\). With a saturated
+<code>prevalence_formula</code> (factors only) the prevalence is estimated in
+each cell, and classes with prevalence 0 in a cell are fixed there;
+<code><a href="confint.mc_estimate.html">confint()</a></code> of the estimate gives
+every class and cell an interval, one-sided for those at 0.</p></dd>
 
 
 <dt id="arg-variance">variance<a class="anchor" aria-label="anchor" href="#arg-variance"></a></dt>
@@ -140,6 +156,89 @@ that vary by observation, a near-singular per-row transform
 <code>"none"</code>.</p></dd>
 
 
+<dt id="arg-on-no-root">on_no_root<a class="anchor" aria-label="anchor" href="#arg-on-no-root"></a></dt>
+<dd><p>What <code><a href="mcglm.html">mcglm</a></code> does when <code>"sub"</code>,
+<code>"cs"</code> or <code>"cs_akn"</code> finds no root of its estimating
+equation (solver code above 2, typically because a class mean implied
+by \(\Pi\) lies outside the range of the outcome):
+<code>"warn"</code> (default) sets that method's estimates and covariance to
+<code>NA</code> and warns with a range test of the implied class means (see
+<code><a href="diagnose_mc.html">diagnose_mc</a></code>); <code>"bound"</code> refits with the class means
+held inside the range of the outcome and warns; <code>"error"</code> stops.
+When the <code><a href="mc.html">mc()</a></code> term is the only covariate (one mean per class)
+the method's estimating equations, which are linear in the class means
+there, are solved by weighted least squares with the means bounded, as
+in the BCH method with constraints. With other covariates, the classes
+whose implied mean the range test places beyond the range are held at
+the bound on every row, and the other coefficients solve the method's
+equations by iterated GMM with the method's own optimal weight.
+Classes held at a bound get the mean \(10^{-12}\) (or
+\(1 - 10^{-12}\)) and <code>NA</code> standard errors for the coefficients
+that involve them; the other standard errors condition on which
+classes are at a bound. The status is in <code>fit$convergence</code>.
+<code>"bound"</code> acts as <code>"warn"</code> for an outcome without a bound,
+when the reference class (first level) is at the bound, or when the
+refit fails.</p></dd>
+
+
+<dt id="arg-bound-solver">bound_solver<a class="anchor" aria-label="anchor" href="#arg-bound-solver"></a></dt>
+<dd><p>Solver of the bounded least-squares problem of
+<code>on_no_root = "bound"</code>, used to find the classes at a bound:
+<code>"auto"</code> (default) uses <code><a href="https://rdrr.io/pkg/quadprog/man/solve.QP.html" class="external-link">quadprog::solve.QP()</a></code> when the
+<span class="pkg">quadprog</span> package is installed and <code>optim(method =
+"L-BFGS-B")</code> otherwise; <code>"lbfgsb"</code> and <code>"quadprog"</code> force
+one. The free class means are then solved exactly.</p></dd>
+
+
+<dt id="arg-prevalence-prior">prevalence_prior<a class="anchor" aria-label="anchor" href="#arg-prevalence-prior"></a></dt>
+<dd><p>Concentration \(c \ge 0\) of a Dirichlet prior
+on the prevalence of each cell of a factor <code>prevalence_formula</code>,
+centred on the pooled prevalence \(\bar\pi\): the estimate is the
+posterior mode, which adds \(c\bar\pi_\ell\) units of class
+\(\ell\) to each cell (\((n_k\hat\pi_{\ell k} + c\bar\pi_\ell) /
+(n_k + c)\) for the audit's shares, \(n_k\) its units in cell
+\(k\); the same pseudo-counts in the EM of <code>prevalence = "em"</code>).
+With \(c &gt; 0\) a class seen in any cell has a positive prevalence in
+every cell, so no cell is fixed at 0, and the standard errors include
+the penalty (\(\bar\pi\) is treated as fixed). The default 0 gives
+the per-cell maximum likelihood; with a single cell the prior changes
+nothing.</p></dd>
+
+
+<dt id="arg-misclass-prior">misclass_prior<a class="anchor" aria-label="anchor" href="#arg-misclass-prior"></a></dt>
+<dd><p>Pseudo-units \(c \ge 0\) added to a
+<code>misclass_formula</code> model: for every true class, \(c\) units per
+coefficient spread over the distinct covariate patterns of the audit
+and the main study by their leverage (with factor covariates, \(c\)
+units in each cell), classified as the class's audited units are
+overall. The estimate maximises the likelihood plus their
+log-likelihood, a Dirichlet-type penalty that shrinks each cell
+towards the class's constant misclassification probabilities (with
+separate slopes and factor covariates, the column of a cell is
+\((n\hat\Pi + c\,u\,T) / (n + c\,u)\), \(u\) the mean weight of
+the class's audited units). With \(c &gt; 0\) the fit stays finite when
+an error type never occurs at one level of a covariate (separation)
+or a level has no audited unit of a class, where maximum likelihood
+gives <code>NA</code> standard errors. The pseudo-units also count in the
+variance as if they had been observed, so such a cell keeps the
+uncertainty of \(c\) units. The default 0 gives maximum likelihood;
+\(c = 1\) is a light prior that changes interior fits little.
+Error types never seen in the audit stay fixed at 0.</p></dd>
+
+
+<dt id="arg-il-feedback">il_feedback<a class="anchor" aria-label="anchor" href="#arg-il-feedback"></a></dt>
+<dd><p>Whether the main study informs the misclassification
+probabilities in <code>method = "il"</code>: <code>1</code> (default) maximises
+the joint likelihood of the main study and the audit over all
+parameters; <code>0</code> estimates \(\Pi\) (or the misclassification
+model) from the audit alone and the outcome model and the prevalence
+from the main study given it, the two-step (three-step) estimator of
+latent-class analysis. With <code>0</code> a misspecified outcome model
+cannot distort \(\Pi\); the standard errors cover both steps, and
+the fit reports a score test of whether the main study agrees with
+the audit's \(\Pi\) (<code>fit$transport_test</code>).</p></dd>
+
+
 <dt id="arg-em-maxit-em-tol">em_maxit, em_tol<a class="anchor" aria-label="anchor" href="#arg-em-maxit-em-tol"></a></dt>
 <dd><p>Iteration limit and tolerance of the EM
 prevalence.</p></dd>
@@ -165,7 +264,11 @@ audit. The two are the same model for \(K = 2\).</p></dd>
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>
 <dd><p>Shrinkage target for <code>"eb"</code>: <code>"pooled"</code> (one
-accuracy for all classes, errors spread evenly), <code>"groups"</code>
+accuracy for all classes, errors spread evenly), <code>"main"</code> (the
+same with the accuracy averaged over the main study's class shares,
+estimated by EM from its proxies, instead of the audit's; use it for
+an external audit whose class mix differs from the main study's),
+<code>"groups"</code>
 (separate rates for errors within and between <code>groups</code>, e.g. ISCO
 major groups), <code>"loglinear"</code> (Poisson quasi-independence model of
 the table with a diagonal and, with <code>groups</code>, a same-group term)
@@ -201,6 +304,17 @@ Dirichlet-multinomial marginal likelihood.</p></dd>
 <dd><p>Optional seed for <code>variance = "bootstrap"</code> or
 <code>"posterior"</code>; the global random-number state is restored
 afterwards.</p></dd>
+
+
+<dt id="arg-bootstrap">bootstrap<a class="anchor" aria-label="anchor" href="#arg-bootstrap"></a></dt>
+<dd><p>Replicates of <code>variance = "bootstrap"</code>:
+<code>"resample"</code> (default) draws the regression rows with replacement
+(an internal audit's units travel with their rows) and an external
+audit within its strata; <code>"frw"</code> (fractional random weights)
+keeps every unit and multiplies its weight by an Exp(1) draw scaled to
+mean 1 (within each stratum of an external audit), so that no
+replicate loses a rare class. Not available for an internal audit
+with design weights.</p></dd>
 
 </dl></div>
     <div class="section level2">

@@ -75,7 +75,7 @@ which it can diverge.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.mc_mis_fit</span><span class="op">(</span><span class="va">code</span>, <span class="va">V</span>, <span class="va">weights</span>, <span class="va">K</span>, <span class="va">con</span>, <span class="va">l</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.mc_mis_fit</span><span class="op">(</span><span class="va">code</span>, <span class="va">V</span>, <span class="va">weights</span>, <span class="va">K</span>, <span class="va">con</span>, <span class="va">l</span>, prior <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -104,6 +104,13 @@ which it can diverge.</p>
 
 <dt id="arg-l">l<a class="anchor" aria-label="anchor" href="#arg-l"></a></dt>
 <dd><p>True class (0-based).</p></dd>
+
+
+<dt id="arg-prior">prior<a class="anchor" aria-label="anchor" href="#arg-prior"></a></dt>
+<dd><p>Optional pseudo-units of the class
+(<code>.mc_mis_prior_data</code>): rows <code>V</code> with weights <code>a</code>,
+spread over the proxy codes as <code>T</code>; they enter as fractional
+observations.</p></dd>
 
 </dl></div>
     <div class="section level2">

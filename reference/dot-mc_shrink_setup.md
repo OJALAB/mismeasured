@@ -5,7 +5,7 @@ Shrinkage specification from validation counts
 ## Usage
 
 ``` r
-.mc_shrink_setup(C, control)
+.mc_shrink_setup(C, control, z_hat = NULL, wt = NULL)
 ```
 
 ## Arguments
@@ -19,6 +19,11 @@ Shrinkage specification from validation counts
   A
   [`control_mc`](https://ojalab.github.io/mismeasured/reference/control_mc.md)
   object.
+
+- z_hat, wt:
+
+  Main-study proxies (0-based) and frequency weights, for
+  `target = "main"`.
 
 ## Value
 

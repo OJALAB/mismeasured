@@ -199,11 +199,16 @@ fit2_audit <- mcglm(y ~ mc(z) + x1, data = df, method = "sub",
 fit2_em    <- mcglm(y ~ mc(z) + x1, data = df, method = "sub",
                     validation = val2,
                     mc_control = control_mc(prevalence = "em"))
-rbind(prevalence_from_audit = coef(fit2_audit),
-      prevalence_from_df    = coef(fit2_em))
+fit2_ec    <- mcglm(y ~ mc(z) + x1, data = df, method = "ec",
+                    validation = val2,
+                    mc_control = control_mc(prevalence = "em"))
+rbind(prevalence_from_audit    = coef(fit2_audit),
+      prevalence_from_df       = coef(fit2_em),
+      ec_prevalence_from_df    = coef(fit2_ec))
 #>                           gamma (Intercept)        x1
 #> prevalence_from_audit 0.8567109  -0.4414543 0.4981278
 #> prevalence_from_df    0.7847017  -0.2998896 0.4981278
+#> ec_prevalence_from_df 0.7761062  -0.2956776 0.4975137
 ```
 
 Taking the prevalence from the benchmark gives $`\hat\pi = 0.573`$,
@@ -214,6 +219,36 @@ from `df` as 0.347 and the intercept becomes -0.300. If
 $`\hat\Pi^{-1}\hat p`$ falls outside the simplex, EM returns the
 boundary estimate with a warning instead of clamping; the standard
 errors are then not available.
+
+For an external audit from another population, `"ec"` with
+`prevalence = "em"` is the two-step estimator: $`\Pi`$ comes from the
+benchmark alone, and the prevalence and the regression from `df`. Its
+standard errors include the estimation of both. `"il"` also uses `df` to
+estimate $`\Pi`$, which makes it more precise when the error rates carry
+over exactly but biased when they do not, so `"ec"` is the safer choice
+for an external audit. `control_mc(il_feedback = 0)` turns `"il"` into
+the same two-step estimator, with $`\Pi`$ from the benchmark alone and
+the prevalence estimated jointly with the regression, and adds a score
+test of whether `df` agrees with the benchmark’s $`\Pi`$ (overall and
+for the errors of each true class):
+
+``` r
+
+fit2_il0 <- mcglm(y ~ mc(z) + x1, data = df, method = "il",
+                  validation = val2,
+                  mc_control = control_mc(il_feedback = 0))
+fit2_il0$transport_test
+#> Score test of the audit's misclassification probabilities in the main study
+#>   statistic = 23.24 on 2 df, p = 8.995e-06
+#>   by true class (errors of that class):
+#>  class statistic df   p_value
+#>      0      4.80  1   0.02846
+#>      1     23.15  1 1.502e-06
+```
+
+The test has power when the outcome separates the classes; with a weak
+association between $`y`$ and the category the regression data say
+little about $`\Pi`$ and the test rarely rejects.
 
 ## Scenario 3: internal simple random subsample
 
@@ -682,6 +717,50 @@ draw the `"ec"` estimate lies 1.9 standard errors from the true value;
 in repeated samples of this design all three are unbiased and their
 standard errors match the sampling spread (see the package tests).
 
+### When `"sub"`, `"cs"` or `"cs_akn"` find no solution
+
+In a model with only the category (and no covariates), `"sub"`, `"cs"`
+and `"cs_akn"` solve the same equations: the proxy-class means of $`y`$
+equal $`\Pi`$ applied to the true-class means. When the true-class means
+that solve them fall outside the range of $`y`$ (below 0 for a binary
+outcome, say), there is no solution and the solvers diverge.
+[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+then sets those methods’ estimates to `NA` and warns with a range test
+of the implied class means; `control_mc(on_no_root = "error")` stops
+instead, and `control_mc(on_no_root = "bound")` refits them with the
+class means held inside the range (a class held at 0 gets a coefficient
+near $`-28`$ and no standard error; the other standard errors treat that
+class as fixed at 0). With other covariates in the model, the class that
+the range test places outside is held at the bound on every row and the
+other coefficients are refitted by GMM.
+[`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md)
+runs the same test on any fit:
+
+``` r
+
+diagnose_mc(fit3_all)$range
+#>   class     mean         se status
+#> 1     0 0.845920 0.05894809 inside
+#> 2     1 1.891669 0.16390103 inside
+```
+
+A class mean outside the range by more than two standard errors means
+that $`\Pi`$ does not fit the study (it does not carry over from the
+audit, or the errors depend on the outcome). One outside by less is a
+true mean near the bound, and `"ec"` then returns the estimate on the
+boundary.
+
+Near a bound, Wald intervals on the link scale undercover, and for a
+class held at 0 they do not exist. In this model
+[`confint()`](https://rdrr.io/r/stats/confint.html) for `"sub"`, `"cs"`
+and `"cs_akn"` therefore inverts the Wald test of the unconstrained
+class means and keeps them in the range of $`y`$: a class whose mean can
+be 0 gets $`-\infty`$ as its lower limit, and the attribute
+`class_means` holds the intervals of the class means. These intervals
+keep their nominal coverage at and near the bound; with
+`variance = "bootstrap"`, `confint(type = "percentile")` gives the
+percentile intervals instead.
+
 ## When the true category depends on the covariates
 
 `"sub"`, `"ec"` and `"il"` (and `"cs"`) assume that $`Z`$ is independent
@@ -777,24 +856,44 @@ the true-category fit by +0.015 and +0.003, and they keep smaller
 standard errors than `"cs_akn"`. For an external audit, give its
 covariates with `validation_sample(z, z_hat, data = audit_df)`, or
 estimate the model from the regression data’s proxies with
-`prevalence_formula = ~ x1` and `control_mc(prevalence = "em")`. When
-the error rates themselves depend on covariates,
-`misclass_formula = ~ x1` fits logits of $`p_{01}(x)`$ and $`p_{10}(x)`$
-($`K = 2`$), or one multinomial logit of the proxy per true category
-($`K > 2`$, slopes shared by the errors of a category unless
+`prevalence_formula = ~ x1` and `control_mc(prevalence = "em")`. A
+formula made of factors only, such as `prevalence_formula = ~ region`,
+is saturated: the prevalence is estimated in each cell (each region), as
+the audit’s class shares or by maximum likelihood with `"em"`. A class
+that the audit never shows in a cell, or whose maximum-likelihood
+prevalence is 0, is fixed at 0 there with a warning, and
+[`print()`](https://rdrr.io/r/base/print.html) and
+[`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md)
+of the estimate list these cells.
+[`confint()`](https://rdrr.io/r/stats/confint.html) of the estimate
+(`confint(fit$mc_estimate)` for a fit) gives every class in every cell
+an interval: with `"em"` the Wald interval of the cell’s prevalence
+solved without the bound at 0, kept inside $`[0, 1]`$, which is
+one-sided for a class at 0; with `"validation"` a Clopper-Pearson
+interval at the audit’s effective sample size in the cell. When the
+error rates themselves depend on covariates, `misclass_formula = ~ x1`
+fits logits of $`p_{01}(x)`$ and $`p_{10}(x)`$ ($`K = 2`$), or one
+multinomial logit of the proxy per true category ($`K > 2`$, slopes
+shared by the errors of a category unless
 `control_mc(misclass_slopes = "separate")`), on the audit in the same
 way (see the mcglm vignette). `"cs_akn"` then inverts the
 misclassification matrix of every row and suits accurate classifiers
 only;
 [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
-stops when a row comes near singular.
+stops when a row comes near singular. If an error type never occurs at
+one level of a covariate, or a level has no audited unit of some
+category, maximum likelihood has no finite solution and the standard
+errors are `NA`; `control_mc(misclass_prior = 1)` adds one pseudo-unit
+per cell and true category, classified as that category’s audited units
+are overall, which keeps the fit finite and counts in the standard
+errors.
 
 ## Summary
 
 | Audit design | [`validation_sample()`](https://ojalab.github.io/mismeasured/reference/validation_sample.md) call | Notes |
 |----|----|----|
 | External, same population | `(z, z_hat)` | assumes $`\Pi`$ and $`\pi`$ carry over |
-| External, different population | `(z, z_hat)` + `control_mc(prevalence = "em")` | only $`\Pi`$ carries over |
+| External, different population | `(z, z_hat)` + `control_mc(prevalence = "em")` | only $`\Pi`$ carries over; `method = "ec"` is the two-step estimator |
 | Internal SRS | `(z, index = rows)` | audited rows use their true category |
 | Internal, fixed $`n`$ per predicted class | `(z, index = rows, strata = "z_hat")` | weights $`N_j/n_j`$ from the data |
 | Internal, unequal known probabilities | `(z, index = rows, weights = 1/p)` | design-weighted equation; Hajek or `estimator = "ht"` |

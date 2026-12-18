@@ -45,7 +45,7 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.mc_shrink_setup</span><span class="op">(</span><span class="va">C</span>, <span class="va">control</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.mc_shrink_setup</span><span class="op">(</span><span class="va">C</span>, <span class="va">control</span>, z_hat <span class="op">=</span> <span class="cn">NULL</span>, wt <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -58,6 +58,11 @@
 
 <dt id="arg-control">control<a class="anchor" aria-label="anchor" href="#arg-control"></a></dt>
 <dd><p>A <code><a href="control_mc.html">control_mc</a></code> object.</p></dd>
+
+
+<dt id="arg-z-hat-wt">z_hat, wt<a class="anchor" aria-label="anchor" href="#arg-z-hat-wt"></a></dt>
+<dd><p>Main-study proxies (0-based) and frequency weights, for
+<code>target = "main"</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

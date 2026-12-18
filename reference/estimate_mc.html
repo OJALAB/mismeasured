@@ -123,7 +123,12 @@ the slopes are shared among the errors of a true class unless
 \(\ell \to j\) that no validation unit shows is a structural zero:
 its probability is fixed at 0 at every \(x\), with a warning (and
 listed by <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>); every true class needs correctly classified
-validation units. <code>NULL</code> (default) estimates one matrix \(\Pi\).</p></dd>
+validation units. An error type that never occurs at one level of a
+covariate (separation) or a level without audited units of a class
+leaves maximum likelihood without finite estimates;
+<code>control_mc(misclass_prior = 1)</code> adds pseudo-units that keep the
+fit and its standard errors finite. <code>NULL</code> (default) estimates
+one matrix \(\Pi\).</p></dd>
 
 
 <dt id="arg-prevalence-formula">prevalence_formula<a class="anchor" aria-label="anchor" href="#arg-prevalence-formula"></a></dt>
@@ -192,7 +197,7 @@ Biostatistics</em>, 15(1), 20170002. <a href="https://doi.org/10.1515/ijb-2017-0
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="validation_sample.html">validation_sample</a></code>, <code><a href="diagnose_mc.html">diagnose_mc</a></code>,
-  <code><a href="mcglm.html">mcglm</a></code></p></div>
+  <code><a href="confint.mc_estimate.html">confint.mc_estimate</a></code>, <code><a href="mcglm.html">mcglm</a></code></p></div>
     </div>
 
     <div class="section level2">

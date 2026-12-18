@@ -41,6 +41,8 @@ Simulation-extrapolation for measurement error and misclassification.
   : Coerce to a validation sample
 - [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
   : Estimate misclassification probabilities from a validation sample
+- [`confint(`*`<mc_estimate>`*`)`](https://ojalab.github.io/mismeasured/reference/confint.mc_estimate.md)
+  : Confidence intervals for an estimated misclassification model
 - [`control_mc()`](https://ojalab.github.io/mismeasured/reference/control_mc.md)
   : Control settings for estimated misclassification probabilities
 - [`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md)
@@ -77,7 +79,7 @@ S3 methods for objects returned by mcglm() and mclm().
 - [`confint(`*`<mcglm>`*`)`](https://ojalab.github.io/mismeasured/reference/confint.mcglm.md)
   :
 
-  Wald confidence intervals for an `mcglm` fit
+  Confidence intervals for an `mcglm` fit
 
 - [`se.mcglm()`](https://ojalab.github.io/mismeasured/reference/se.mcglm.md)
   : Standard errors of coefficient estimates
