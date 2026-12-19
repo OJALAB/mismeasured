@@ -1,6 +1,6 @@
 # Sandwich variance for BCA/BCM estimators (multicategory)
 
-Sandwich variance for BCA/BCM estimators (multicategory)
+See `.mcglm_vcov_bc_bin`; `Pi` and `pi_z` may be given per row.
 
 ## Usage
 
@@ -19,6 +19,7 @@ Sandwich variance for BCA/BCM estimators (multicategory)
   type = c("bca", "bcm"),
   corrected = FALSE,
   wt = NULL,
-  jacobian = c("analytical", "numerical")
+  jacobian = c("analytical", "numerical"),
+  iterate = FALSE
 )
 ```

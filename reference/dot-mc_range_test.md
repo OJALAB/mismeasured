@@ -9,9 +9,11 @@ no covariates) and compares it with the range of the mean of the family:
 positive outcomes. A class mean outside the range by more than two
 standard errors means that \\\Pi\\ does not fit this study (it does not
 transport, or the errors are differential); one outside by less is a
-mean on the boundary within sampling noise. `sub`, `cs` and `cs_akn`
-solve the same system in a class-saturated model, so they have no root
-when a class mean is outside the range.
+mean on the boundary within sampling noise. In a class-saturated model
+`sub`, `cs` and `cs_akn` solve class-mean equations of this kind, and
+exactly this system when the prevalence is \\\Pi^{-1}\\ times the proxy
+shares (otherwise their class means differ slightly from \\\tilde\mu\\);
+they have no root when a class mean is outside the range.
 
 ## Usage
 
@@ -50,9 +52,10 @@ when a class mean is outside the range.
 
 - est:
 
-  Optional `"mc_estimate"`; its covariance is added to the standard
-  errors (through the average \\\Pi\\ and \\\pi\\ with a prevalence or
-  misclassification model).
+  Optional `"mc_estimate"`; the standard errors then include its
+  estimation (through the average \\\Pi\\ and \\\pi\\ with a prevalence
+  or misclassification model) and its covariance with the proxy-class
+  means, see `.mc_range_joint_vcov`.
 
 - levels:
 

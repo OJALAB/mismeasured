@@ -42,3 +42,17 @@ coefficients with a model).
   control = control_mc()
 )
 ```
+
+## Details
+
+With `control_mc(il_feedback = 0)` the equations of the
+misclassification parameters keep only the audit: the external units, or
+the complete-data score of the rows of an internal audit times their
+design weights (normalised to sum to the audit size, as in
+[`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)),
+since the unweighted rows of an audit selected on the proxy do not
+estimate \\\Pi\\. The transport test uses the scores left out: those of
+the rows outside an equal-probability internal audit (or of all rows for
+an external one), and the observed-data scores of every row when the
+inclusion probabilities differ, because the rows left out are then not a
+random part of the main study.

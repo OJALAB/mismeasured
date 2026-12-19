@@ -215,10 +215,14 @@ bias when the misclassification is not small.
 
 Maximises
 $`\prod_i \sum_\ell \omega_{\hat Z_i \ell}\, f(Y_i \mid \ell, x_i; \psi)`$.
-With `fix_omega = TRUE` the weights are $`W_{\hat Z_i \ell}`$ and the
-estimate is that of `il`; with `fix_omega = FALSE` they are estimated
+With `fix_omega = TRUE` (the default when probabilities are supplied)
+the weights are $`W_{\hat Z_i \ell}`$ and the estimate is that of `il`;
+with `fix_omega = FALSE` (the default without them) they are estimated
 from the main study, which needs no $`\Pi`$ but relies entirely on the
-response distribution for identification. It requires the RTMB package.
+response distribution for identification: it is not identified for a 0/1
+response, and
+[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+warns. It requires the RTMB package.
 
 ## At a glance
 
@@ -277,8 +281,9 @@ sample (`validation =`), every corrected method uses the estimates
 (`onestep` only with `fix_omega = TRUE`) and its standard errors include
 their sampling uncertainty, through a stacked sandwich over $`\psi`$ and
 the misclassification parameters. On the rows of an internal validation
-sample `sub`, `ec` and `cs_akn` use by default the score at the true
-category (`control_mc(beta_equation = )`), and `il` maximises the joint
+sample `sub`, `ec` and `cs_akn` use the score at the true category or,
+when the audit’s design calls for it, a design-weighted correction
+(`control_mc(beta_equation = )`), and `il` maximises the joint
 likelihood of the main study and the validation sample. Details are in
 [`vignette("validation", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/validation.md).
 

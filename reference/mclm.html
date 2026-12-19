@@ -15,7 +15,7 @@ carry the same meaning."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,8 +68,8 @@ carry the same meaning.</p>
 <span>  K <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  iterate <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  jacobian <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"analytical"</span>, <span class="st">"numerical"</span><span class="op">)</span>,</span>
-<span>  fix_omega <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  vcov_corrected <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  fix_omega <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  vcov_corrected <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  J <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  homoskedastic <span class="op">=</span> <span class="cn">TRUE</span>,</span>
@@ -170,7 +170,9 @@ Auto-extracted from <code>Pi</code> when supplied.</p></dd>
 <dd><p>Latent prevalence: a scalar
 \(\pi = \Pr(Z = 1)\) or one value \(\Pr(Z_i = 1 \mid x_i)\) per
 observation (<code>K = 2</code>), or a \(K\)-vector
-\((\pi_0, \dots, \pi_{K-1})\) of class probabilities. If
+\((\pi_0, \dots, \pi_{K-1})\) of class probabilities, in the
+order of the levels of a factor proxy or named by them (names are
+matched, as for <code>Pi</code>). If
 <code>NULL</code>, <code>pi_z</code> is estimated from <code>z_hat</code> and
 <code>Pi</code> by maximum likelihood (EM; equal to
 \(\Pi^{-1} \hat\pi_{\text{obs}}\) when that is a valid probability
@@ -181,7 +183,13 @@ vector, the boundary estimate with a warning otherwise).</p></dd>
 <dd><p>The \(K \times K\) misclassification matrix
 \(\Pi_{j\ell} = \Pr(\hat Z = j - 1 \mid Z = \ell - 1)\); columns
 must sum to 1. Extracted automatically from the <code><a href="mc.html">mc()</a></code> term
-when using the formula interface.</p></dd>
+when using the formula interface. Without dimnames, rows (proxy
+category) and columns (true category) are taken in the order of the
+factor levels of the <code><a href="mc.html">mc()</a></code> variable (or of the codes
+<code>0, ..., K-1</code>). When <code>Pi</code> has row or column names and the
+<code><a href="mc.html">mc()</a></code> variable is a factor or character vector, they are
+matched to its levels <em>by name</em> (in any order), and names that
+are not the levels are an error.</p></dd>
 
 
 <dt id="arg-k">K<a class="anchor" aria-label="anchor" href="#arg-k"></a></dt>
@@ -191,9 +199,14 @@ or, failing that, from the levels of <code>z_hat</code>.</p></dd>
 
 <dt id="arg-iterate">iterate<a class="anchor" aria-label="anchor" href="#arg-iterate"></a></dt>
 <dd><p>Logical. If <code>TRUE</code>, iterate the BCA/BCM updates
-to convergence (the iterated BCM solves the corrected score
-equation; iterated BCA performs Newton steps on the additive
-correction).</p></dd>
+to convergence. The iterated BCM solves the corrected score equation,
+so it equals <code>"cs"</code> and reports the CS sandwich. The iterated
+BCA is the fixed point of \(\psi = \hat\psi - \hat I(\hat\psi)^{-1}
+\hat m(\psi)\); it equals <code>"cs"</code> for the identity link only.
+Convergence is recorded in <code>$convergence</code>; an iteration that
+does not converge (for BCM: the corrected score has no root) gives
+<code>NA</code> estimates with a warning, or an error with
+<code>control_mc(on_no_root = "error")</code>.</p></dd>
 
 
 <dt id="arg-jacobian">jacobian<a class="anchor" aria-label="anchor" href="#arg-jacobian"></a></dt>
@@ -207,22 +220,53 @@ is provided as a fallback for cross-checking. The binary case
 
 
 <dt id="arg-fix-omega">fix_omega<a class="anchor" aria-label="anchor" href="#arg-fix-omega"></a></dt>
-<dd><p>Logical. If <code>TRUE</code>, fix the mixture weights
-in the one-step estimator at the values implied by the supplied
-misclassification parameters; if <code>FALSE</code> (default), they are
-estimated jointly with \(\psi\) via a softmax parameterization.</p></dd>
+<dd><p>Logical or <code>NULL</code>, for the one-step estimator.
+If <code>TRUE</code>, the mixture weights
+\(\omega_{j\ell} = \Pi_{j\ell}\pi_\ell\) are fixed at the values
+implied by the misclassification probabilities; if <code>FALSE</code>, they
+are estimated jointly with \(\psi\) via a softmax parameterization
+and the supplied probabilities are not used (a message says so).
+<code>NULL</code> (default) fixes the weights whenever the probabilities are
+available (<code>Pi</code>, also inside <code><a href="mc.html">mc()</a></code>, or <code>p01</code>,
+<code>p10</code> and <code>pi_z</code>, or <code>validation</code>) and estimates them
+otherwise; versions up to 0.7.1 defaulted to <code>FALSE</code> and ignored
+a supplied <code>Pi</code>. Free weights are identified by the response
+distribution only: a mixture of Poisson or of normal distributions
+is not Poisson or normal, but a mixture of Bernoulli (or multinomial)
+distributions is again one, so for a 0/1 or multinomial response the
+weights and \(\psi\) are separated only through the functional form
+in the covariates. <code>mcglm</code> then warns: in a simulation with a
+0/1 response, \(n = 2000\) and a true coefficient of 0.8 the
+free-weight estimates ranged from 0.5 to 15.</p></dd>
 
 
 <dt id="arg-vcov-corrected">vcov_corrected<a class="anchor" aria-label="anchor" href="#arg-vcov-corrected"></a></dt>
-<dd><p>Logical. If <code>TRUE</code>, the BCA/BCM variance
-accounts for the additional uncertainty due to plug-in estimation
-of \(\hat m(\hat\psi)\) (joint score-and-drift sandwich); if
-<code>FALSE</code> (default), the drifting-regime asymptotic variance
-\(A^{-1} C A^{-1}\) is used. Both share the same point estimate.</p></dd>
+<dd><p>Logical, for BCA and BCM with known probabilities.
+If <code>TRUE</code> (default), their variance is the sandwich of the
+estimating equations that define them, stacked with the naive score.
+It is valid at fixed misclassification probabilities: besides the
+naive score it carries the sampling variability of the estimated
+drift \(\hat m\) and information \(\hat I\), and the dependence
+of the correction on \(\hat\psi\). If <code>FALSE</code>, the
+drifting-regime variance of Battaglia et al. (2025) is used, the
+naive sandwich \(A^{-1} C A^{-1}\) at the naive estimate, which
+assumes misclassification probabilities that shrink with \(n\) and
+is too small otherwise: in simulations with \(p_{01} = 0.15\),
+\(p_{10} = 0.20\) and \(n = 4000\) its standard errors for
+\(\gamma\) were 0.61 to 0.74 of the Monte Carlo standard deviation
+(BCM coverage 77–80%), against 0.95 to 1.03 for the default; at
+rates of 2–3% the two agree. Both share the same point estimate.
+Versions up to 0.7.1 defaulted to <code>FALSE</code>. With
+<code>validation</code> the stacked sandwich is always used and includes
+the estimated probabilities. Note that BCA keeps a first-order bias
+at fixed probabilities, which no variance repairs; use <code>"sub"</code>,
+<code>"cs"</code> or iterated BCM there.</p></dd>
 
 
 <dt id="arg-weights">weights<a class="anchor" aria-label="anchor" href="#arg-weights"></a></dt>
-<dd><p>Optional positive frequency weights of length \(n\).</p></dd>
+<dd><p>Optional positive frequency weights of length \(n\);
+numbers of trials for a binomial response given as a proportion (see
+the section on grouped binomial responses).</p></dd>
 
 
 <dt id="arg-j">J<a class="anchor" aria-label="anchor" href="#arg-j"></a></dt>
@@ -273,8 +317,10 @@ depends on the method:</p><dl><dt><code>"sub"</code></dt>
     <code>Pi</code> (also inside <code><a href="mc.html">mc()</a></code>), <code>p01</code>, <code>p10</code>,
     or <code>pi_z</code> is then an error. With
     internal validation the validated rows enter the estimating
-    equation through their true category (see
-    <code><a href="control_mc.html">control_mc</a>(beta_equation = )</code>). The reported
+    equation through their true category, or through the
+    design-weighted equation when the audit has user-supplied strata
+    or weights (see <code><a href="control_mc.html">control_mc</a>(beta_equation = )</code>). The
+    reported
     covariance is the stacked sandwich for the regression and
     misclassification parameters (or conditional on the latter with
     <code>control_mc(variance = "conditional")</code>); the estimates are in
@@ -309,7 +355,8 @@ depends on the method:</p><dl><dt><code>"sub"</code></dt>
     weights, normalised to sum to \(n_V\), give a
     pseudo-likelihood). The estimates are in <code>$nuisance$il</code>.
     With <code>control_mc(il_feedback = 0)</code> the main study does not
-    inform \(\Pi\) (it comes from the audit alone), and
+    inform \(\Pi\) (it comes from the audit alone, with the design
+    weights of an internal audit), and
     <code>fit$transport_test</code> tests whether the main study agrees
     with it.</p></dd>
 
@@ -332,13 +379,19 @@ depends on the method:</p><dl><dt><code>"sub"</code></dt>
     sandwich propagates its uncertainty. The prevalence is not used,
     so neither its source nor a dependence of \(Z\) on \(x\)
     matters; the design of the audit does (a \(\hat Z\)-stratified
-    audit must be declared, otherwise \(\hat\Pi\) is biased).</p></dd>
+    audit must be declared, otherwise \(\hat\Pi\) is biased). With
+    an internal audit selected on the proxy, the corrected score is
+    biased among the rows that were not audited, so
+    <code>beta_equation = "auto"</code> uses the design-weighted equation
+    for every internal audit that is not a simple random sample;
+    <code>"sub"</code> and <code>"ec"</code> are more precise for a
+    \(\hat Z\)-stratified audit.</p></dd>
 
   <dt><code>"cs"</code>, <code>"bca"</code>, <code>"bcm"</code>, <code>"onestep"</code></dt>
 <dd><p>use
     the estimated probabilities as plug-ins (their point estimates do
-    not use the audit's true categories; <code>"onestep"</code> needs
-    <code>fix_omega = TRUE</code>). Their covariance adds the uncertainty of
+    not use the audit's true categories; <code>"onestep"</code> uses fixed
+    weights, <code>fix_omega = FALSE</code> is an error). Their covariance adds the uncertainty of
     the estimated probabilities through the stacked estimating
     functions, for any audit design: <code>"cs"</code> and <code>"onestep"</code>
     as Z-estimators, <code>"bca"</code> and <code>"bcm"</code> through their
@@ -408,10 +461,35 @@ are kept and only <code>variance</code>, <code>beta_equation</code> and
 <dd><p>Frequency weights used (<code>NULL</code> if
       unweighted).</p></dd>
 
-    <dt>loglik_onestep, npar_onestep, vcov_onestep</dt>
+    <dt>loglik_onestep, npar_onestep, vcov_onestep, fix_omega</dt>
 <dd><p>One-step
-      log-likelihood, full optimized parameter count, and variance
-      (when <code>onestep</code> is fit).</p></dd>
+      log-likelihood, full optimized parameter count, variance, and
+      whether the mixture weights were fixed (when <code>onestep</code> is
+      fit).</p></dd>
+
+    <dt>onestep_par</dt>
+<dd><p>The optimised parameter vector of
+      <code>"onestep"</code> (<code>theta</code>: coefficients, free mixture weights
+      if any, log residual scale for the gaussian family) and
+      <code>homoskedastic</code>; used by <code>estfun()</code> and
+      <code>bread()</code>.</p></dd>
+
+    <dt>na.action</dt>
+<dd><p>Row numbers dropped for a missing value in the
+      response, the proxy or a covariate (absent when there are
+      none).</p></dd>
+
+    <dt>trials</dt>
+<dd><p>For a grouped binomial response: <code>n</code>, the number
+      of rows of the data, and <code>row</code>, the data row of each 0/1 row
+      of the fit.</p></dd>
+
+    <dt>convergence</dt>
+<dd><p>Named list with the convergence record of the
+      iteratively solved methods (<code>converged</code>, <code>iterations</code>
+      and, for the root-finding methods, the solver code
+      <code>termcd</code>); <code>"bca"</code> and <code>"bcm"</code> have an entry when
+      <code>iterate = TRUE</code>.</p></dd>
 
     <dt>call, formula</dt>
 <dd><p>The matched call and the formula
@@ -476,17 +554,17 @@ are kept and only <code>variance</code>, <code>beta_equation</code> and
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> --- BCA ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             Estimate Std. Error z value Pr(&gt;|z|)    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.75130    0.03574   21.02   &lt;2e-16 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.48301    0.02210  -21.86   &lt;2e-16 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.69865    0.01780   39.25   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.75130    0.04303   17.46   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.48301    0.02362  -20.45   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.69865    0.01777   39.31   &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> --- BCM ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             Estimate Std. Error z value Pr(&gt;|z|)    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.78706    0.03593   21.91   &lt;2e-16 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.49436    0.02214  -22.33   &lt;2e-16 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.69897    0.01790   39.05   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.78706    0.04516   17.43   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.49436    0.02407  -20.54   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.69897    0.01786   39.13   &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

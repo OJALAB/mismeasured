@@ -13,7 +13,7 @@ mcglm(validation = )."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,7 +63,8 @@ is passed to <code><a href="estimate_mc.html">estimate_mc</a></code> or directly
 <span>  estimator <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"hajek"</span>, <span class="st">"ht"</span><span class="op">)</span>,</span>
 <span>  N <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  N_strata <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  data <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  data <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  sampling <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fixed"</span>, <span class="st">"poisson"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -136,6 +137,19 @@ validation sample (one row per unit), needed when
 <code>misclass_formula</code> or <code>prevalence_formula</code> (see
 <code><a href="mcglm.html">mcglm</a></code> and <code><a href="estimate_mc.html">estimate_mc</a></code>) is estimated from
 the audit. Internal audits take the covariates from the main study.</p></dd>
+
+
+<dt id="arg-sampling">sampling<a class="anchor" aria-label="anchor" href="#arg-sampling"></a></dt>
+<dd><p>How an external audit with design <code>weights</code> was
+drawn; it matters only for the standard errors of
+<code>estimator = "ht"</code>. <code>"fixed"</code> (default): a sample of fixed
+size (the with-replacement approximation). <code>"poisson"</code>: every
+unit of the frame was included independently with probability
+\(1 / d_i\), so the sample size is random and the Horvitz–Thompson
+total varies with it; the variance then counts the \(N - n\) frame
+units that were not drawn. Ratio (Hajek) estimates, and so
+\(\hat\Pi\), have the same standard errors under both. Internal
+audits with <code>weights</code> are always treated as drawn unit by unit.</p></dd>
 
 </dl></div>
     <div class="section level2">

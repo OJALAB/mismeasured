@@ -143,15 +143,44 @@ uses the estimating function
 ```
 which is solved exactly by $`\hat\Pi^{EB}`$. In the stacked sandwich
 $`A^{-1} B A^{-\top}`$ the penalty $`c(T - \Pi)`$ enters the derivative
-$`A`$ but not the meat $`B`$ (it is not random), and $`c`$ and $`T`$ are
-treated as fixed. The induced likelihood (`"il"`), which estimates
-$`\Pi`$ jointly with the regression, maximises the penalised likelihood
+$`A`$ but not the meat $`B`$ (it is not random). That is the whole
+covariance only when $`c`$ and $`T`$ are given (`concentration =`,
+`target = "matrix"`). When they are estimated from the audit (the
+default), $`c\,T`$ is as random as the counts: with a pooled target and
+a large $`\hat c`$ the estimate *is* the target, and its error is that
+of the pooled accuracy, not zero.
+[`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+therefore applies the delta method to the whole map from the table of
+counts to $`\hat\Pi^{EB}`$, target and concentration included (the
+concentration is held fixed where the search stops at a bound, where the
+estimator is not differentiable), and the regression methods inherit it
+through the stacked sandwich. One case needs a convention: with a
+*given* target matrix and $`\hat c`$ at its upper bound the estimate is
+the target and nothing in it varies with the audit, so the delta method
+would report standard errors of zero, as if $`\Pi`$ were known. The
+audit only failed to tell $`\Pi`$ from the target, so the covariance
+reported is that of the unshrunk estimate (the audit’s own precision).
+This is conservative when the target holds and keeps the intervals
+honest when it is slightly off. The intervals are still centred on a
+shrunken estimate: where the truth is far from the target they
+undercover because of the bias, not the variance. The induced likelihood
+(`"il"`), which estimates $`\Pi`$ jointly with the regression, maximises
+the penalised likelihood
 ``` math
 \sum_i \log \sum_\ell \Pi_{\hat z_i \ell}\,\pi_\ell\, f(y_i \mid \ell, x_i)
 \;+\; \sum_{j\ell} c\, T_{j\ell} \log \Pi_{j\ell},
 ```
 the posterior mode under the same prior; its M-step for $`\Pi`$ adds
-$`c\,T`$ to the expected counts.
+$`c\,T`$ to the expected counts. When $`c`$ and $`T`$ are estimated from
+the audit (`estimator = "eb"`), each audited unit also contributes the
+derivative of the penalty $`c(T - \Pi)`$ with respect to the table of
+counts to the meat of its sandwich. These rows sum to zero, so the
+estimate is unchanged, and they carry the sampling variation of the
+target and the concentration into the standard errors (without them the
+standard errors of $`\Pi`$ go to zero as $`\hat c`$ grows). With a given
+target matrix and $`\hat c`$ at its upper bound the prior’s curvature is
+left out of the covariance, the same convention as above. A
+`"dirichlet"` prior is fixed and needs neither.
 
 ## Variance options
 
@@ -177,10 +206,12 @@ and the prevalence or prevalence-model coefficients).
   over `B` replicates.
 - `variance = "posterior"` (external audits, constant prevalence): draw
   $`\Pi^{(b)}_{\cdot\ell} \sim \operatorname{Dirichlet}(C_{\cdot\ell} + c\,
-  T_{\cdot\ell})`$ (Jeffreys $`\tfrac12`$ per cell without shrinkage)
-  and $`\pi^{(b)}`$ from its Dirichlet posterior (or by EM from the main
-  study), refit with $`(\Pi^{(b)}, \pi^{(b)})`$ treated as known, and
-  combine (Rubin, 1987)
+  T_{\cdot\ell})`$ (Jeffreys $`\tfrac12`$ per cell without shrinkage,
+  and for a given target matrix with $`\hat c`$ at its upper bound) and
+  $`\pi^{(b)}`$ from its Dirichlet posterior (or by EM from the main
+  study; for a weighted audit with `estimator = "ht"` as the weighted
+  totals over the frame size $`N`$), refit with
+  $`(\Pi^{(b)}, \pi^{(b)})`$ treated as known, and combine (Rubin, 1987)
   ``` math
   \widehat{\operatorname{Var}}(\hat\psi) = \bar V + \Big(1 + \frac1B\Big)
   \operatorname{Var}_b(\hat\psi^{(b)}), \qquad
@@ -188,7 +219,12 @@ and the prevalence or prevalence-model coefficients).
   ```
   `"il"` (which estimates $`\Pi`$ itself) and `"bca"`/`"bcm"` (whose
   conditional covariances understate the fixed-misclassification
-  variance) keep the delta-method covariance.
+  variance) keep the delta-method covariance. For an audit with unequal
+  design weights or strata, the Dirichlet draw is replaced by its
+  weighted form: a Dirichlet draw is a set of Gamma draws divided by
+  their sum, and each audited unit’s $`\operatorname{Exp}(1)`$ share of
+  them is multiplied by its design weight (scaled to mean 1 within each
+  stratum), so that the spread of the draws follows the design.
 
 The bootstrap and the posterior are useful when $`n_\ell`$ is so small
 that the first-order approximation is doubtful; `seed` makes them
@@ -258,7 +294,7 @@ est_gr <- estimate_mc(val, z_hat = df$occ,
                                            groups = groups, on_ill = "none"))
 c(pooled = est_eb$shrinkage$c, groups = est_gr$shrinkage$c)
 #>    pooled    groups 
-#>  88.34185 477.50262
+#>  88.34235 477.50200
 round(est_gr$Pi, 3)
 #>             z
 #> z_hat        clerk sales service craft operator elementary
@@ -321,12 +357,12 @@ se <- rbind(delta       = c(sub = se_sales(fit_eb, "sub"), il = se_sales(fit_eb,
             bootstrap   = c(se_sales(fit_boot, "sub"), NA))
 round(se, 3)
 #>               sub    il
-#> delta       0.054 0.052
+#> delta       0.059 0.055
 #> conditional 0.053 0.052
 #> bootstrap   0.056    NA
 ```
 
-Here the three standard errors of `"sub"` are close (delta 0.054,
+Here the three standard errors of `"sub"` are close (delta 0.059,
 conditional 0.053, bootstrap 0.056): with a concentration of 478 the
 shrunk $`\hat\Pi`$ draws most of its information from the group
 structure, so its estimation adds little variance. The delta method
@@ -525,7 +561,7 @@ exceptions (each gives an informative error):
 | `variance = "bootstrap"` | yes | yes | needs the [`validation_sample()`](https://ojalab.github.io/mismeasured/reference/validation_sample.md) itself (not an [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md) object) and no supplied probabilities |
 | `variance = "posterior"` | no | yes | constant prevalence only; `"il"`, `"bca"`, `"bcm"` keep the delta method |
 | `on_ill = "regularize"` | yes | yes |  |
-| [`suggest_merge()`](https://ojalab.github.io/mismeasured/reference/suggest_merge.md), [`merge_levels()`](https://ojalab.github.io/mismeasured/reference/merge_levels.md) | yes | yes | [`merge_levels()`](https://ojalab.github.io/mismeasured/reference/merge_levels.md) recodes the data’s proxy and the audit (and z_hat stratum sizes) |
+| [`suggest_merge()`](https://ojalab.github.io/mismeasured/reference/suggest_merge.md), [`merge_levels()`](https://ojalab.github.io/mismeasured/reference/merge_levels.md) | yes | yes | [`merge_levels()`](https://ojalab.github.io/mismeasured/reference/merge_levels.md) recodes the data’s proxy and the audit; an audit stratified on the proxy keeps its unmerged strata and their sizes (an internal one needs `z_hat =` the unmerged proxies) |
 
 These combinations are exercised by the package tests.
 

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -85,8 +85,24 @@ column towards a target, \(\hat\Pi_{\cdot\ell} = (C_{\cdot\ell} +
 c\,T_{\cdot\ell}) / (n_\ell + c)\)) or <code>"dirichlet"</code> (add
 <code>alpha</code> to every cell; shrinks towards the singular uniform
 matrix). Shrinkage helps with many categories and few audited units
-per true class; it changes the estimate by \(O(1/n_\ell)\), so the
-delta-method inference is unchanged to first order.</p></dd>
+per true class. The covariance of <code>"eb"</code> is the delta method
+applied to the whole estimate, including its target and (with
+<code>concentration = "ml"</code>) its concentration, both estimated from
+the audit; treating them as fixed would give standard errors that go
+to zero as the estimate approaches the target. Shrinkage trades
+variance for bias towards the target, which the standard errors do not
+measure: intervals are centred on the shrunk estimate and cover the
+truth only when the target is close to it. When the target holds
+exactly the concentration is estimated at its upper bound about half
+the time (the estimate is then the target) and the delta method is an
+approximation. With a given <code>target_matrix</code> and the
+concentration at its upper bound nothing in the estimate varies with
+the audit, which did not tell \(\Pi\) from the target; the
+covariance reported is then that of the unshrunk estimate instead of
+zero (conservative when the target holds), in <code><a href="estimate_mc.html">estimate_mc()</a></code>
+and in every <code><a href="mcglm.html">mcglm()</a></code> method. <code>method = "il"</code> uses the
+shrinkage prior as a penalty and adds the sampling variation of its
+estimated target and concentration to its standard errors.</p></dd>
 
 
 <dt id="arg-prevalence">prevalence<a class="anchor" aria-label="anchor" href="#arg-prevalence"></a></dt>
@@ -120,19 +136,38 @@ refits everything <code>B</code> times; <code>"posterior"</code> (external audit
 constant prevalence) draws \(\Pi\) from its Dirichlet posterior,
 refits with the draws treated as known and combines the conditional
 covariance and the between-draw spread as
-\(\bar V + (1 + 1/B)\,\widehat{\mathrm{Var}}(\hat\psi^{(b)})\).</p></dd>
+\(\bar V + (1 + 1/B)\,\widehat{\mathrm{Var}}(\hat\psi^{(b)})\).
+For an audit with unequal design weights or strata the draws are a
+weighted Bayesian bootstrap with the same prior (each unit's Exp(1)
+draw times its design weight, scaled to mean 1 within strata), so
+their spread follows the design; the prevalence of a weighted audit
+without strata and with <code>estimator = "ht"</code> is drawn as the
+weighted totals over the frame size, so that the draws are centred on
+the Horvitz–Thompson estimate and have its variance. <code>"il"</code>,
+<code>"bca"</code> and <code>"bcm"</code> keep their delta-method covariance.</p></dd>
 
 
 <dt id="arg-beta-equation">beta_equation<a class="anchor" aria-label="anchor" href="#arg-beta-equation"></a></dt>
 <dd><p>Regression estimating equation for an internal
 validation sample. <code>"yi"</code>: validated rows contribute the score at
 their true category instead of the corrected score (Yi et al., 2019,
-eq. 23); valid when selection into the validation sample depends only
-on \((\hat Z, x)\). <code>"weighted"</code>: every row keeps the corrected
-score and validated rows add \(d_i(S_i - U_i)\); valid for any known
-inclusion probabilities. <code>"auto"</code> (default) uses <code>"weighted"</code>
-when the validation sample has user-supplied design weights and
-<code>"yi"</code> otherwise.</p></dd>
+eq. 23); valid when the corrected score keeps mean zero among the rows
+that were not validated, i.e. when selection into the validation
+sample depends only on \((\hat Z, x)\) for <code>"sub"</code>, only on the
+observed \((Y, \hat Z, x)\) for <code>"ec"</code>, and not on the proxy
+\(\hat Z\) for <code>"cs_akn"</code>. <code>"weighted"</code>: every row keeps
+the corrected score and validated rows add \(d_i(S_i - U_i)\); valid
+for any known inclusion probabilities, less precise. <code>"auto"</code>
+(default) uses <code>"yi"</code> only for designs known to meet the
+method's condition: a simple random sample (every method) and
+<code>strata = "z_hat"</code> without user-supplied weights (<code>"sub"</code>
+and <code>"ec"</code>). It uses <code>"weighted"</code> otherwise: with
+user-supplied strata or design weights, which may depend on the
+response, and for <code>"cs_akn"</code> with a proxy-stratified sample.
+When user-supplied strata or weights depend only on the proxy and the
+model's covariates, <code>"yi"</code> can be requested for <code>"sub"</code> and
+<code>"ec"</code>. The equation used is in
+<code>fit$nuisance$&lt;method&gt;$beta_equation</code>.</p></dd>
 
 
 <dt id="arg-kappa-max-sigma-min-min-class-n">kappa_max, sigma_min, min_class_n<a class="anchor" aria-label="anchor" href="#arg-kappa-max-sigma-min-min-class-n"></a></dt>
@@ -233,10 +268,21 @@ the joint likelihood of the main study and the audit over all
 parameters; <code>0</code> estimates \(\Pi\) (or the misclassification
 model) from the audit alone and the outcome model and the prevalence
 from the main study given it, the two-step (three-step) estimator of
-latent-class analysis. With <code>0</code> a misspecified outcome model
+latent-class analysis. The rows of an internal audit carry their
+design weights in the equations of \(\Pi\), as in
+<code><a href="estimate_mc.html">estimate_mc</a></code>, so a declared design (strata, weights) is
+respected. With <code>0</code> a misspecified outcome model
 cannot distort \(\Pi\); the standard errors cover both steps, and
 the fit reports a score test of whether the main study agrees with
-the audit's \(\Pi\) (<code>fit$transport_test</code>).</p></dd>
+the audit's \(\Pi\) (<code>fit$transport_test</code>). The test is
+evaluated at the joint fit (the null hypothesis). It needs an outcome
+whose distribution separates the classes (a count or continuous
+outcome): with a 0/1 outcome the main study identifies \(\Pi\)
+only through the class prevalences, the test is conservative and has
+little power, and <code><a href="mcglm.html">mcglm()</a></code> warns. With fewer than about ten
+audited units of an error type its chi-squared approximation is
+rough (the test then rejects somewhat too often); both are noted in
+the printed test.</p></dd>
 
 
 <dt id="arg-em-maxit-em-tol">em_maxit, em_tol<a class="anchor" aria-label="anchor" href="#arg-em-maxit-em-tol"></a></dt>

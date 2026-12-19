@@ -9,7 +9,7 @@ each variance element to lambda = -1."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,12 +57,26 @@ each variance element to lambda = -1.</p>
 <span>  <span class="va">fam</span>,</span>
 <span>  <span class="va">xi_hat</span>,</span>
 <span>  <span class="va">y</span>,</span>
-<span>  <span class="va">wt</span></span>
+<span>  <span class="va">wt</span>,</span>
+<span>  freq <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The model variance is a sandwich whose middle matrix sums the squared
+scores of the independent units. <code>wt</code> are the prior weights of the
+naive fit, <code>wt = freq * trials</code>: <code>freq</code> are the user's
+frequency weights (a row stands for <code>freq</code> independent units) and
+<code>trials</code> the binomial denominators of a <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind()</a></code> response,
+for which <code>y</code> is the success proportion. The score of one unit is
+then <code>trials * (y - mu) * x</code>, so its square carries
+<code>trials^2</code>; weighting the squared proportion residual by <code>wt</code>
+alone understated the variance by the factor <code>trials</code>.</p>
+    </div>
 
-  </main></div>
+  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
+    </nav></aside></div>
 
 
     <footer><div class="pkgdown-footer-left">

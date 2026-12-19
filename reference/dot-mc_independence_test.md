@@ -1,8 +1,10 @@
 # Likelihood-ratio test of independence between Z and covariates
 
-Compares multinomial logits of the true category on the non-constant
-columns of `x` and on an intercept only, within the validation sample.
-Used to warn when the constant-prevalence methods are at risk.
+Compares multinomial logits of the true category on the non-constant,
+linearly independent columns of `x` and on an intercept only, within the
+validation sample; the degrees of freedom count those columns (a column
+that is a linear combination of others adds none). Used to warn when the
+constant-prevalence methods are at risk.
 
 ## Usage
 

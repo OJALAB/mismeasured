@@ -1,6 +1,8 @@
 # AIC of an `mcglm` fit
 
-AIC of an `mcglm` fit
+The naive and one-step values are on different scales and are not
+comparable with each other (see
+[`logLik.mcglm`](https://ojalab.github.io/mismeasured/reference/logLik.mcglm.md)).
 
 ## Usage
 

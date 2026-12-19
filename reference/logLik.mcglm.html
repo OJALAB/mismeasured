@@ -13,7 +13,7 @@ methods do not correspond to a likelihood; an error is thrown."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -74,6 +74,18 @@ methods do not correspond to a likelihood; an error is thrown.</p>
 <dd><p>Unused.</p></dd>
 
 </dl></div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The two are on different scales and must not be compared with each
+other, nor their <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code> or <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">BIC()</a></code>: the naive value is the
+log-likelihood of \(Y\) given \((\hat Z, x)\), while the one-step
+value is that of the pair \((Y, \hat Z)\) given \(x\), which
+includes the terms \(\log \omega_{\hat z \ell}\) of the proxy
+distribution. With fixed mixture weights (<code>fix_omega = TRUE</code>)
+these terms use the supplied probabilities and the weights are not
+counted in <code>df</code>. Compare one-step fits only with one-step fits of
+the same kind.</p>
+    </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

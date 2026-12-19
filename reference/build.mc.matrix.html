@@ -9,7 +9,7 @@ fractional powers (i.e., has a valid matrix logarithm/generator)."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -91,7 +91,9 @@ diagonal only. If <code>FALSE</code> (default), distributed proportionally.</p><
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A valid misclassification matrix.</p>
+    <p>A valid misclassification matrix: column-stochastic, with a
+  generator whose off-diagonal entries are at least <code>tuning</code>, so
+  that <code><a href="check.mc.matrix.html">check.mc.matrix</a></code> accepts it.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
@@ -109,7 +111,7 @@ ratings. <em>Mathematical Finance</em>, 11(2), 245–265.
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] FALSE</span>
 <span class="r-in"><span><span class="va">Pi_fixed</span> <span class="op">&lt;-</span> <span class="fu">build.mc.matrix</span><span class="op">(</span><span class="va">Pi</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="check.mc.matrix.html">check.mc.matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">Pi_fixed</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

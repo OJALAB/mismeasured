@@ -11,7 +11,7 @@ prevalence is estimated at, or fixed at, 0."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -86,7 +86,17 @@ prevalence is estimated at, or fixed at, 0.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>The prevalence rows cover each class in each cell of a factor
+    <p>A cell of a constant \(\Pi\) that is estimated at 0 or 1 has a
+standard error of 0, so its Wald interval would be a single point; it
+gets the Clopper-Pearson interval at Kish's effective number of audited
+units of its true class instead (\([0, 1 - (\alpha/2)^{1/n}]\) for a
+cell at 0). With <code>control_mc(estimator = "dirichlet")</code> the cells
+get the equal-tailed intervals of their Beta posterior, because a Wald
+interval around an estimate that the pseudo-counts pull away from 0
+misses small probabilities. With <code>estimator = "eb"</code> the Wald
+intervals are centred on the shrunk estimate and do not account for its
+bias towards the target.</p>
+<p>The prevalence rows cover each class in each cell of a factor
 <code>prevalence_formula</code> (one cell without a formula), including the
 reference class and classes fixed at 0. With <code>prevalence = "em"</code>
 (or <code>"inverse"</code>) the per-cell maximum-likelihood prevalence is

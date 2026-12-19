@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-18</h4>
+            <h4 data-toc-skip class="date">2026-12-19</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/simex.Rmd" class="external-link"><code>vignettes/simex.Rmd</code></a></small>
       <div class="d-none name"><code>simex.Rmd</code></div>
@@ -106,34 +106,32 @@ matrices estimated from an audit,
 <td>SIMEX (Cook &amp; Stefanski, 1994)</td>
 </tr>
 <tr class="even">
-<td>Berkson measurement error</td>
-<td><code>me(x, sd, type = "berkson")</code></td>
-<td>Berkson SIMEX</td>
-</tr>
-<tr class="odd">
 <td>Systematic (non-zero mean) ME</td>
 <td><code>me(x, sd, mean = mu)</code></td>
-<td>Non-zero mean SIMEX</td>
+<td>SIMEX on the mean-corrected variable</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Discrete misclassification</td>
 <td><code>mc(z, Pi)</code></td>
 <td>MC-SIMEX (Kuechenhoff et al., 2006)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Improved misclassification</td>
 <td>
 <code>mc(z, Pi)</code>, <code>method = "improved"</code>
 </td>
 <td>Sevilimedu &amp; Yu (2026)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Response misclassification</td>
 <td><code>mc(y, Pi_y) ~ ...</code></td>
 <td>MC-SIMEX on response</td>
 </tr>
 </tbody>
 </table>
+<p>Berkson error
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>=</mo><mi>W</mi><mo>+</mo><mi>U</mi></mrow><annotation encoding="application/x-tex">X = W + U</annotation></semantics></math>)
+is not supported; see Example 7.</p>
 </div>
 <div class="section level3">
 <h3 id="supported-families">Supported families<a class="anchor" aria-label="anchor" href="#supported-families"></a>
@@ -175,9 +173,15 @@ the value implying no measurement error.</p></li>
 with resampling from
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Π</mi><mi>λ</mi></msup><annotation encoding="application/x-tex">\Pi^\lambda</annotation></semantics></math>,
 the misclassification matrix raised to fractional powers. The improved
-method computes a closed-form correction factor
+method replaces the parametric extrapolation by a closed-form correction
+(the factor
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c(\lambda)</annotation></semantics></math>
-in place of the parametric extrapolation.</p>
+of Sevilimedu &amp; Yu for a binary covariate).</p>
+<p><code><a href="../reference/simex.html">simex()</a></code> fixes the seed of its simulation step
+(<code>seed</code>, default 42) so that a call is reproducible, and it
+leaves the random-number stream of the session as it found it: data
+generated after a call to <code><a href="../reference/simex.html">simex()</a></code> do not depend on that
+call.</p>
 </div>
 <div class="section level2">
 <h2 id="example-1-continuous-measurement-error">Example 1: Continuous measurement error<a class="anchor" aria-label="anchor" href="#example-1-continuous-measurement-error"></a>
@@ -326,45 +330,113 @@ is misclassified with known matrix
 <h2 id="example-4-improved-mc-simex-closed-form-correction">Example 4: Improved MC-SIMEX (closed-form correction)<a class="anchor" aria-label="anchor" href="#example-4-improved-mc-simex-closed-form-correction"></a>
 </h2>
 <p>The improved method (Sevilimedu &amp; Yu, 2026) computes a
-closed-form fixed-matrix correction instead of extrapolation. It needs
-only
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">B = 1</annotation></semantics></math>
-replicate and is the default for a single misclassified covariate in
-<code><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian()</a></code> models, where the correction is exact. For other
-links it is a first-order approximation that can be visibly biased when
-the misclassified variable’s effect is large, so non-gaussian families
-default to <code>method = "standard"</code>; see Example 9. For binary
-covariates the correction factor is reported as <code>c.lambda</code>;
-for
+closed-form fixed-matrix correction instead of extrapolation. It is the
+default for a single misclassified covariate in <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian()</a></code>
+models and, at its default <code>lambda = 0</code>, needs no simulation
+at all: the naive coefficients are transformed directly. For binary
+covariates the correction factor of Sevilimedu &amp; Yu is reported as
+<code>c.lambda</code>; for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>-level
 factors the dummy-coefficient correction matrix is stored in
 <code>correction.matrix</code>.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit4</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df3</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span>  <span class="co"># default: improved</span></span>
+<code class="sourceCode R"><span><span class="va">fit4</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df3</span><span class="op">)</span>  <span class="co"># default: improved, lambda = 0</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Method:"</span>, <span class="va">fit4</span><span class="op">$</span><span class="va">method</span>, <span class="st">"\n"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Method: improved</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Correction factor c(lambda):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit4</span><span class="op">$</span><span class="va">c.lambda</span>, <span class="fl">4</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Correction factor c(lambda): 1.7954</span></span>
+<span><span class="co">#&gt; Correction factor c(lambda): 1.341</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Improved z effect:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit4</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Improved z effect: 2.001</span></span></code></pre></div>
+<span><span class="co">#&gt; Improved z effect: 1.991</span></span></code></pre></div>
 <div class="section level3">
-<h3 id="optimal-lambda">Optimal lambda<a class="anchor" aria-label="anchor" href="#optimal-lambda"></a>
+<h3 id="when-the-correction-is-exact">When the correction is exact<a class="anchor" aria-label="anchor" href="#when-the-correction-is-exact"></a>
 </h3>
-<p>The improved method can search for the lambda that minimizes the
-absolute correction factor:</p>
+<p>Without other covariates the correction is the factor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c(\lambda)</annotation></semantics></math>
+applied to the naive coefficient. With other covariates,
+<code><a href="../reference/simex.html">simex()</a></code> solves the moment equations of the linear model,
+with the cross-moments of the unobserved category replaced by the values
+implied by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+and the observed data. For an identity-link linear model this is exact
+under nondifferential misclassification, also when the misclassified
+covariate is correlated with the other covariates. The factor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c(\lambda)</annotation></semantics></math>
+alone assumes that it is independent of them; under that assumption the
+two agree in large samples, and otherwise the factor alone is biased
+(versions up to 0.7.1 applied it; <code>fit$transform</code> holds the
+transformation that is applied now).</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit4_opt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df3</span>, lambda <span class="op">=</span> <span class="st">"optimal"</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">x4</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
+<span><span class="va">z4</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="op">-</span><span class="fl">0.5</span> <span class="op">+</span> <span class="fl">1.2</span> <span class="op">*</span> <span class="va">x4</span><span class="op">)</span><span class="op">)</span>     <span class="co"># z depends on x</span></span>
+<span><span class="va">z4_star</span> <span class="op">&lt;-</span> <span class="va">z4</span></span>
+<span><span class="va">z4_star</span><span class="op">[</span><span class="va">z4</span> <span class="op">==</span> <span class="fl">0</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">z4</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span>, <span class="fl">1</span>, <span class="fl">0.10</span><span class="op">)</span></span>
+<span><span class="va">z4_star</span><span class="op">[</span><span class="va">z4</span> <span class="op">==</span> <span class="fl">1</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fl">1</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">z4</span> <span class="op">==</span> <span class="fl">1</span><span class="op">)</span>, <span class="fl">1</span>, <span class="fl">0.15</span><span class="op">)</span></span>
+<span><span class="va">df4</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="fl">1</span> <span class="op">+</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">z4</span> <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">x4</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span>,</span>
+<span>                  z <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">z4_star</span><span class="op">)</span>, x <span class="op">=</span> <span class="va">x4</span><span class="op">)</span></span>
+<span><span class="va">fit4c</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">df4</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>truth <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">1</span>, <span class="fl">0.5</span><span class="op">)</span>, naive <span class="op">=</span> <span class="va">fit4c</span><span class="op">$</span><span class="va">naive.coefficients</span>,</span>
+<span>            improved <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit4c</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;              1 (Intercept)     x</span></span>
+<span><span class="co">#&gt; truth    2.000       1.000 0.500</span></span>
+<span><span class="co">#&gt; naive    1.348       1.266 0.721</span></span>
+<span><span class="co">#&gt; improved 1.957       1.016 0.528</span></span></code></pre></div>
+<p>Not assuming independence has a price. The coefficients of the other
+covariates are corrected with estimated cross-moments, so when the
+misclassified covariate has a large effect they are estimated less
+precisely than under the factor alone (in a simulation with independent
+covariates,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>1000</mn></mrow><annotation encoding="application/x-tex">n = 1000</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>0.7</mn></mrow><annotation encoding="application/x-tex">\pi = 0.7</annotation></semantics></math>
+and an effect of 3, the standard deviation of the other covariate’s
+coefficient was 0.074 against 0.047). The standard errors account for
+it, and the coefficient of the misclassified covariate itself is not
+affected.</p>
+<p>For other links the correction is a first-order approximation that
+can be visibly biased when the misclassified variable’s effect is large,
+so non-gaussian families default to <code>method = "standard"</code>;
+see Example 9.</p>
+</div>
+<div class="section level3">
+<h3 id="the-choice-of-lambda">The choice of lambda<a class="anchor" aria-label="anchor" href="#the-choice-of-lambda"></a>
+</h3>
+<p><code>lambda</code> counts the misclassification <em>added</em> to
+the observed proxy: the pseudo-proxy is misclassified through
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Π</mi><mrow><mn>1</mn><mo>+</mo><mi>λ</mi></mrow></msup><annotation encoding="application/x-tex">\Pi^{1 + \lambda}</annotation></semantics></math>.
+That total exponent is what Sevilimedu &amp; Yu call
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>,
+so their recommended
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\lambda = 1</annotation></semantics></math>
+(use the observed proxy, simulate nothing) is <code>lambda = 0</code>
+here, the default. Exponents below 1 in their notation describe a proxy
+with less misclassification than the observed one, which cannot be
+simulated from the observed data.</p>
+<p>Added misclassification is a garbling of the proxy, so the correction
+factor never decreases in <code>lambda</code>, and neither does the
+variance. <code>lambda = "optimal"</code> minimises the factor (for more
+than two categories, the largest singular value of the correction
+matrix) and therefore returns 0:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fit4_opt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df3</span>, lambda <span class="op">=</span> <span class="st">"optimal"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Optimal lambda:"</span>, <span class="va">fit4_opt</span><span class="op">$</span><span class="va">lambda</span><span class="op">[</span><span class="op">-</span><span class="fl">1</span><span class="op">]</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Optimal lambda: 0.1</span></span>
+<span><span class="co">#&gt; Optimal lambda: 0</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Optimal c(lambda):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit4_opt</span><span class="op">$</span><span class="va">c.lambda</span>, <span class="fl">4</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Optimal c(lambda): 1.3808</span></span></code></pre></div>
+<span><span class="co">#&gt; Optimal c(lambda): 1.341</span></span>
+<span></span>
+<span><span class="va">fit4_l1</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df3</span>, lambda <span class="op">=</span> <span class="fl">1</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="st">"lambda = 0"</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>c <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">fit4</span><span class="op">$</span><span class="va">c.lambda</span><span class="op">)</span>,</span>
+<span>                             se <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov</a></span><span class="op">(</span><span class="va">fit4</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">]</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>            <span class="st">"lambda = 1"</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>c <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">fit4_l1</span><span class="op">$</span><span class="va">c.lambda</span><span class="op">)</span>,</span>
+<span>                             se <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov</a></span><span class="op">(</span><span class="va">fit4_l1</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">]</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                c    se</span></span>
+<span><span class="co">#&gt; lambda = 0 1.341 0.082</span></span>
+<span><span class="co">#&gt; lambda = 1 1.795 0.131</span></span></code></pre></div>
 </div>
 </div>
 <div class="section level2">
 <h2 id="example-5-multiple-misclassified-covariates">Example 5: Multiple misclassified covariates<a class="anchor" aria-label="anchor" href="#example-5-multiple-misclassified-covariates"></a>
 </h2>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">z1</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fl">0.4</span><span class="op">)</span>; <span class="va">z2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fl">0.6</span><span class="op">)</span></span>
 <span><span class="va">y5</span> <span class="op">&lt;-</span> <span class="fl">1</span> <span class="op">+</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">z1</span> <span class="op">+</span> <span class="fl">1.5</span> <span class="op">*</span> <span class="va">z2</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
 <span></span>
@@ -396,17 +468,17 @@ absolute correction factor:</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Residuals:</span></span>
 <span><span class="co">#&gt;      Min       1Q   Median       3Q      Max </span></span>
-<span><span class="co">#&gt; -5.04944 -0.79086  0.06307  0.86372  5.21285 </span></span>
+<span><span class="co">#&gt; -4.52069 -0.76883  0.02697  0.84565  4.85523 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Naive coefficients:</span></span>
 <span><span class="co">#&gt;         z11         z21 (Intercept) </span></span>
-<span><span class="co">#&gt;      1.5543      1.2123      1.3934 </span></span>
+<span><span class="co">#&gt;      1.5051      1.1765      1.4740 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; MC-SIMEX corrected coefficients:</span></span>
 <span><span class="co">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)    </span></span>
-<span><span class="co">#&gt; z11          2.05372    0.08087   25.39   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; z21          1.53946    0.07246   21.24   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; (Intercept)  0.95523    0.06346   15.05   &lt;2e-16 ***</span></span>
+<span><span class="co">#&gt; z11          1.96099    0.07558   25.95   &lt;2e-16 ***</span></span>
+<span><span class="co">#&gt; z21          1.46591    0.07681   19.08   &lt;2e-16 ***</span></span>
+<span><span class="co">#&gt; (Intercept)  1.08104    0.06375   16.96   &lt;2e-16 ***</span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span></code></pre></div>
 <p>With multiple <code><a href="../reference/mc.html">mc()</a></code> terms, the standard method is used
@@ -418,7 +490,7 @@ misclassification matrix.</p>
 </h2>
 <p>When the outcome itself is misclassified, use <code><a href="../reference/mc.html">mc()</a></code> on
 the left-hand side:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">x6</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
 <span><span class="va">y6_true</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="op">-</span><span class="fl">0.5</span> <span class="op">+</span> <span class="fl">1.2</span> <span class="op">*</span> <span class="va">x6</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">y6_obs</span> <span class="op">&lt;-</span> <span class="va">y6_true</span></span>
@@ -434,12 +506,12 @@ the left-hand side:</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"True x effect:     1.200\n"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; True x effect:     1.200</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Naive x effect:   "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fit6</span><span class="op">$</span><span class="va">naive.coefficients</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Naive x effect:    0.9</span></span>
+<span><span class="co">#&gt; Naive x effect:    0.852</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"MC-SIMEX x effect:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit6</span><span class="op">)</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; MC-SIMEX x effect: 1.175</span></span></code></pre></div>
+<span><span class="co">#&gt; MC-SIMEX x effect: 1.105</span></span></code></pre></div>
 <p>Response misclassification can be combined with covariate
 misclassification:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">z6</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fl">0.4</span><span class="op">)</span></span>
 <span><span class="va">y6b_true</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="op">-</span><span class="fl">0.5</span> <span class="op">+</span> <span class="fl">1.0</span> <span class="op">*</span> <span class="va">z6</span> <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">x6</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">y6b_obs</span> <span class="op">&lt;-</span> <span class="va">y6b_true</span></span>
@@ -468,41 +540,69 @@ misclassification:</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Residuals:</span></span>
 <span><span class="co">#&gt;     Min      1Q  Median      3Q     Max </span></span>
-<span><span class="co">#&gt; -0.8432 -0.4503 -0.2201  0.4895  0.8450 </span></span>
+<span><span class="co">#&gt; -0.8861 -0.4266 -0.1024  0.4622  0.9242 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Naive coefficients:</span></span>
 <span><span class="co">#&gt;          z1 (Intercept)           x </span></span>
-<span><span class="co">#&gt;      0.4873     -0.2085      0.3293 </span></span>
+<span><span class="co">#&gt;      0.5951     -0.2432      0.4754 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; MC-SIMEX corrected coefficients:</span></span>
 <span><span class="co">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)    </span></span>
-<span><span class="co">#&gt; z1           0.75905    0.13461   5.639 1.96e-08 ***</span></span>
-<span><span class="co">#&gt; (Intercept) -0.35817    0.07945  -4.508 6.91e-06 ***</span></span>
-<span><span class="co">#&gt; x            0.39681    0.05847   6.786 1.51e-11 ***</span></span>
+<span><span class="co">#&gt; z1           0.92959    0.14575   6.378 2.23e-10 ***</span></span>
+<span><span class="co">#&gt; (Intercept) -0.42568    0.08036  -5.297 1.31e-07 ***</span></span>
+<span><span class="co">#&gt; x            0.59657    0.06330   9.425  &lt; 2e-16 ***</span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="example-7-berkson-measurement-error">Example 7: Berkson measurement error<a class="anchor" aria-label="anchor" href="#example-7-berkson-measurement-error"></a>
+<h2 id="example-7-berkson-error-is-not-a-simex-problem">Example 7: Berkson error is not a SIMEX problem<a class="anchor" aria-label="anchor" href="#example-7-berkson-error-is-not-a-simex-problem"></a>
 </h2>
 <p>In the Berkson model the true value is a noisy version of the
 observed (assigned) value:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>=</mo><mi>W</mi><mo>+</mo><mi>U</mi></mrow><annotation encoding="application/x-tex">X = W + U</annotation></semantics></math>.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>=</mo><mi>W</mi><mo>+</mo><mi>U</mi></mrow><annotation encoding="application/x-tex">X = W + U</annotation></semantics></math>,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>U</mi><annotation encoding="application/x-tex">U</annotation></semantics></math>
+independent of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>.
+SIMEX adds noise to the observed variable, which simulates
+<em>classical</em> error in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>
+whatever the sign of the noise, so it cannot undo Berkson error. In a
+linear model there is also nothing to undo: the naive fit is consistent
+for the slope. Applying SIMEX to Berkson data makes things worse.</p>
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">w</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
 <span><span class="va">u</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, sd <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
 <span><span class="va">x_true_b</span> <span class="op">&lt;-</span> <span class="va">w</span> <span class="op">+</span> <span class="va">u</span></span>
 <span><span class="va">y7</span> <span class="op">&lt;-</span> <span class="fl">1</span> <span class="op">+</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">x_true_b</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, sd <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
 <span><span class="va">df7</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">y7</span>, x <span class="op">=</span> <span class="va">w</span><span class="op">)</span></span>
 <span></span>
+<span><span class="va">fit7_naive</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">df7</span><span class="op">)</span></span>
 <span><span class="va">fit7_class</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/me.html">me</a></span><span class="op">(</span><span class="va">x</span>, <span class="fl">0.5</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df7</span>, B <span class="op">=</span> <span class="fl">200</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
-<span><span class="va">fit7_berk</span>  <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/me.html">me</a></span><span class="op">(</span><span class="va">x</span>, <span class="fl">0.5</span>, type <span class="op">=</span> <span class="st">"berkson"</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df7</span>,</span>
-<span>                    B <span class="op">=</span> <span class="fl">200</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Classical SIMEX slope:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit7_class</span><span class="op">)</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Classical SIMEX slope: 2.567</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Berkson SIMEX slope:  "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit7_berk</span><span class="op">)</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Berkson SIMEX slope:   2.562</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"True slope:                         2.000\n"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; True slope:                         2.000</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Naive slope (consistent):          "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit7_naive</span><span class="op">)</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Naive slope (consistent):           1.996</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Classical SIMEX slope (too large): "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit7_class</span><span class="op">)</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Classical SIMEX slope (too large):  2.525</span></span></code></pre></div>
+<p><code>me(x, sd, type = "berkson")</code> therefore stops with an
+error. (Up to version 0.7.1 it ran the classical correction with the
+sign of the noise flipped, which gives the inflated slope above.)</p>
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/conditions.html" class="external-link">tryCatch</a></span><span class="op">(</span><span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/me.html">me</a></span><span class="op">(</span><span class="va">x</span>, <span class="fl">0.5</span>, type <span class="op">=</span> <span class="st">"berkson"</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df7</span><span class="op">)</span>,</span>
+<span>         error <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">e</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/strwrap.html" class="external-link">strwrap</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/conditions.html" class="external-link">conditionMessage</a></span><span class="op">(</span><span class="va">e</span><span class="op">)</span><span class="op">)</span>, sep <span class="op">=</span> <span class="st">"\n"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; me(x, type = "berkson") is not supported: SIMEX adds classical error to</span></span>
+<span><span class="co">#&gt; the observed variable and cannot correct Berkson error (X = W + U).</span></span>
+<span><span class="co">#&gt; Earlier versions returned the classical-error correction here, which is</span></span>
+<span><span class="co">#&gt; biased for Berkson data (in a linear model it inflates a slope that the</span></span>
+<span><span class="co">#&gt; naive fit already estimates consistently). For an identity-link model</span></span>
+<span><span class="co">#&gt; use the naive glm() fit; its slopes are consistent under Berkson error.</span></span></code></pre></div>
+<p>For non-linear models the naive fit is not consistent under Berkson
+error, and a likelihood that integrates over
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>U</mi><annotation encoding="application/x-tex">U</annotation></semantics></math>
+or regression calibration is needed; neither is provided by
+<code><a href="../reference/simex.html">simex()</a></code>.</p>
 </div>
 <div class="section level2">
 <h2 id="example-8-non-zero-mean-measurement-error">Example 8: Non-zero mean measurement error<a class="anchor" aria-label="anchor" href="#example-8-non-zero-mean-measurement-error"></a>
@@ -510,8 +610,15 @@ observed (assigned) value:
 <p>When measurement error has a systematic component
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>U</mi><mo>∼</mo><mi>N</mi><mo stretchy="false" form="prefix">(</mo><mi>μ</mi><mo>,</mo><msup><mi>σ</mi><mn>2</mn></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">U \sim N(\mu, \sigma^2)</annotation></semantics></math>
 with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>μ</mi><mo>≠</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\mu \neq 0</annotation></semantics></math>:</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>μ</mi><mo>≠</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\mu \neq 0</annotation></semantics></math>,
+the variable is shifted as well as noisy.
+<code>me(x, sd, mean = mu)</code> subtracts
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math>
+from the variable before fitting, so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>−</mo><mi>μ</mi></mrow><annotation encoding="application/x-tex">W - \mu</annotation></semantics></math>
+has classical zero-mean error. The slope is the same as when the mean is
+ignored; the intercept is not:</p>
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">x_true_m</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
 <span><span class="va">x_obs_m</span> <span class="op">&lt;-</span> <span class="va">x_true_m</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, mean <span class="op">=</span> <span class="fl">0.3</span>, sd <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
 <span><span class="va">y8</span> <span class="op">&lt;-</span> <span class="fl">1</span> <span class="op">+</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">x_true_m</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, sd <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
@@ -520,10 +627,14 @@ with
 <span><span class="va">fit8_std</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/me.html">me</a></span><span class="op">(</span><span class="va">x</span>, <span class="fl">0.5</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df8</span>, B <span class="op">=</span> <span class="fl">200</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
 <span><span class="va">fit8_nzm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/me.html">me</a></span><span class="op">(</span><span class="va">x</span>, <span class="fl">0.5</span>, mean <span class="op">=</span> <span class="fl">0.3</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df8</span>, B <span class="op">=</span> <span class="fl">200</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Standard SIMEX (ignoring mean):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit8_std</span><span class="op">)</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Standard SIMEX (ignoring mean): 1.938</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Non-zero mean SIMEX:           "</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit8_nzm</span><span class="op">)</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Non-zero mean SIMEX:            1.938</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>truth <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span>, <span class="st">"ignoring the mean"</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit8_std</span><span class="op">)</span>,</span>
+<span>            <span class="st">"mean = 0.3"</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit8_nzm</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                   (Intercept)     x</span></span>
+<span><span class="co">#&gt; truth                   1.000 2.000</span></span>
+<span><span class="co">#&gt; ignoring the mean       0.424 1.966</span></span>
+<span><span class="co">#&gt; mean = 0.3              1.014 1.966</span></span></code></pre></div>
+<p>The naive coefficients, fitted values and <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> of
+such a fit refer to the mean-corrected variable.</p>
 </div>
 <div class="section level2">
 <h2 id="example-9-poisson-regression-with-misclassification">Example 9: Poisson regression with misclassification<a class="anchor" aria-label="anchor" href="#example-9-poisson-regression-with-misclassification"></a>
@@ -536,7 +647,7 @@ grows with the effect size of the misclassified variable. For logistic
 or Poisson models with strong effects, <code><a href="../reference/mcglm.html">mcglm()</a></code> with
 <code>method = "sub"</code>, <code>"il"</code> or <code>"cs_akn"</code>
 is the consistent alternative.</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">z9</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="fl">0.4</span><span class="op">)</span></span>
 <span><span class="va">y9</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="va">n</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fl">0.5</span> <span class="op">+</span> <span class="fl">0.8</span> <span class="op">*</span> <span class="va">z9</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
@@ -560,26 +671,49 @@ is the consistent alternative.</p>
 <span><span class="co">#&gt; B = 200 , n = 2000 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Residuals:</span></span>
-<span><span class="co">#&gt;     Min      1Q  Median      3Q     Max </span></span>
-<span><span class="co">#&gt; -3.6171 -1.6171  0.2924  1.2924  7.2924 </span></span>
+<span><span class="co">#&gt;    Min     1Q Median     3Q    Max </span></span>
+<span><span class="co">#&gt; -3.744 -0.744  0.256  1.256  7.304 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Naive coefficients:</span></span>
 <span><span class="co">#&gt;           1 (Intercept) </span></span>
-<span><span class="co">#&gt;      0.5784      0.6237 </span></span>
+<span><span class="co">#&gt;      0.6043      0.6319 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; MC-SIMEX corrected coefficients:</span></span>
 <span><span class="co">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)    </span></span>
-<span><span class="co">#&gt; 1            0.75059    0.04155   18.06   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt; (Intercept)  0.53507    0.02894   18.49   &lt;2e-16 ***</span></span>
+<span><span class="co">#&gt; 1            0.79173    0.04003   19.78   &lt;2e-16 ***</span></span>
+<span><span class="co">#&gt; (Intercept)  0.52843    0.02967   17.81   &lt;2e-16 ***</span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="example-10-frequency-weights">Example 10: Frequency weights<a class="anchor" aria-label="anchor" href="#example-10-frequency-weights"></a>
 </h2>
-<p>The <code>weights</code> argument supports frequency (prior)
-weights:</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<p>The <code>weights</code> argument takes frequency weights: a row with
+weight
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>
+stands for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>
+independent units. Whole-number weights give exactly the fit of the
+expanded data, estimates and standard errors. For <code><a href="../reference/me.html">me()</a></code>
+terms and standard MC-SIMEX the rows are expanded internally (in the
+order <code>rep(seq_len(n), weights)</code>), because each unit needs
+its own simulated error: one error shared by the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>
+copies of a row makes the between-replicate variance too large by about
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∑</mo><msup><mi>w</mi><mn>2</mn></msup><mi>/</mi><mo>∑</mo><mi>w</mi></mrow><annotation encoding="application/x-tex">\sum w^2 / \sum w</annotation></semantics></math>.
+The improved method needs no expansion. Fractional weights, and weights
+that sum to more than
+<code>getOption("mismeasured.simex_max_rows", 1e6)</code>, enter the
+fits as <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code> prior weights; their standard errors use the
+degrees of freedom of the expanded data and rescale the simulation
+variance by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∑</mo><mi>w</mi><mi>/</mi><mo>∑</mo><msup><mi>w</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\sum w / \sum w^2</annotation></semantics></math>,
+which is accurate when the weights are unrelated to the error-prone
+variable. <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> and <code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code> have one
+value per data row and <code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> is the sum of the weights.
+Trial counts of a <code>cbind(successes, failures)</code> response are
+handled separately from <code>weights</code>.</p>
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">df10_agg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2.5</span>, <span class="fl">3.1</span>, <span class="fl">4.2</span>, <span class="fl">5.0</span><span class="op">)</span>,</span>
 <span>  x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1.0</span>, <span class="fl">2.0</span>, <span class="fl">3.0</span>, <span class="fl">4.0</span><span class="op">)</span>,</span>
@@ -589,7 +723,18 @@ weights:</p>
 <span>               B <span class="op">=</span> <span class="fl">100</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit10</span><span class="op">)</span></span>
 <span><span class="co">#&gt; (Intercept)           x </span></span>
-<span><span class="co">#&gt;   1.4042179   0.9413936</span></span></code></pre></div>
+<span><span class="co">#&gt;   1.3258191   0.9426371</span></span>
+<span></span>
+<span><span class="co"># the same fit as the expanded data</span></span>
+<span><span class="va">df10_long</span> <span class="op">&lt;-</span> <span class="va">df10_agg</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, <span class="va">df10_agg</span><span class="op">$</span><span class="va">freq</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="va">fit10_long</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/me.html">me</a></span><span class="op">(</span><span class="va">x</span>, <span class="fl">0.3</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df10_long</span>, B <span class="op">=</span> <span class="fl">100</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/all.equal.html" class="external-link">all.equal</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit10</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit10_long</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] TRUE</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/all.equal.html" class="external-link">all.equal</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov</a></span><span class="op">(</span><span class="va">fit10</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov</a></span><span class="op">(</span><span class="va">fit10_long</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] TRUE</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>nobs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs</a></span><span class="op">(</span><span class="va">fit10</span><span class="op">)</span>, fitted <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted</a></span><span class="op">(</span><span class="va">fit10</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   nobs fitted </span></span>
+<span><span class="co">#&gt;    500      4</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="utility-functions">Utility functions<a class="anchor" aria-label="anchor" href="#utility-functions"></a>
@@ -599,8 +744,9 @@ weights:</p>
 </h3>
 <p><code><a href="../reference/build.mc.matrix.html">build.mc.matrix()</a></code> finds the nearest valid
 misclassification matrix (one that can be raised to fractional powers
-without negative probabilities):</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+without negative probabilities). Its result is column-stochastic and
+passes <code><a href="../reference/check.mc.matrix.html">check.mc.matrix()</a></code>:</p>
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">Pi_empirical</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.85</span>, <span class="fl">0.10</span>, <span class="fl">0.05</span>,</span>
 <span>                          <span class="fl">0.10</span>, <span class="fl">0.80</span>, <span class="fl">0.10</span>,</span>
 <span>                          <span class="fl">0.05</span>, <span class="fl">0.10</span>, <span class="fl">0.85</span><span class="op">)</span>, <span class="fl">3</span>, <span class="fl">3</span>, byrow <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
@@ -614,7 +760,7 @@ without negative probabilities):</p>
 <div class="section level3">
 <h3 id="checking-matrix-validity">Checking matrix validity<a class="anchor" aria-label="anchor" href="#checking-matrix-validity"></a>
 </h3>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">P1</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.9</span>, <span class="fl">0.1</span>, <span class="fl">0.2</span>, <span class="fl">0.8</span><span class="op">)</span>, <span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="va">P2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.4</span>, <span class="fl">0.6</span>, <span class="fl">0.6</span>, <span class="fl">0.4</span><span class="op">)</span>, <span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span>  <span class="co"># too much error</span></span>
 <span><span class="fu"><a href="../reference/check.mc.matrix.html">check.mc.matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">P1</span>, <span class="va">P2</span><span class="op">)</span><span class="op">)</span></span>
@@ -627,8 +773,8 @@ without negative probabilities):</p>
 <div class="section level3">
 <h3 id="c-backend">C++ backend<a class="anchor" aria-label="anchor" href="#c-backend"></a>
 </h3>
-<p>The simulation step runs in C++ via Rcpp/RcppEigen for all error
-types:</p>
+<p>The simulation step of SIMEX and standard MC-SIMEX runs in C++ via
+Rcpp/RcppEigen:</p>
 <ul>
 <li>
 <code>simex_sim_cpp</code> — continuous ME with IRLS fitting plus
@@ -641,9 +787,13 @@ optional response <code>mc</code>
 </li>
 </ul>
 <p>The IRLS solver supports Gaussian, Poisson, and Binomial canonical
-links. Matrix exponentiation for
+links. It starts from the response as <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm.fit()</a></code> does, stops
+on the relative change in deviance, halves a step that increases the
+deviance, and <code><a href="../reference/simex.html">simex()</a></code> warns when a simulated refit does not
+converge. Matrix exponentiation for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Π</mi><mi>λ</mi></msup><annotation encoding="application/x-tex">\Pi^\lambda</annotation></semantics></math>
-uses eigendecomposition.</p>
+uses eigendecomposition. The improved MC-SIMEX refits (one, by default)
+use <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm.fit()</a></code> in R.</p>
 </div>
 <div class="section level3">
 <h3 id="variance-estimation">Variance estimation<a class="anchor" aria-label="anchor" href="#variance-estimation"></a>
@@ -665,27 +815,54 @@ is then extrapolated to
 <strong>MC-SIMEX standard.</strong> The same jackknife approach with
 sandwich variance at the mean estimate per lambda.</li>
 <li>
-<strong>MC-SIMEX improved.</strong> Transform-sandwich variance. For
-each
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>l</mi></msub><annotation encoding="application/x-tex">\lambda_l</annotation></semantics></math>
-the correction is a linear map
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mi>l</mi></msub><annotation encoding="application/x-tex">T_l</annotation></semantics></math>
-(for binary
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
-its leading entry is
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>λ</mi><mi>l</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c(\lambda_l)</annotation></semantics></math>),
-and the sampling variance is the average of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>l</mi></msub><mspace width="0.167em"></mspace><mi>V</mi><mspace width="-0.167em"></mspace><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">(</mo><mover><mi>θ</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><msub><mi>λ</mi><mi>l</mi></msub><mo stretchy="false" form="postfix">)</mo><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">)</mo><mspace width="0.167em"></mspace><msubsup><mi>T</mi><mi>l</mi><mi>⊤</mi></msubsup></mrow><annotation encoding="application/x-tex">T_l\, V\!\big(\hat\theta(\lambda_l)\big)\, T_l^{\top}</annotation></semantics></math>
-over the lambda grid, where
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><mspace width="-0.167em"></mspace><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">(</mo><mover><mi>θ</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><msub><mi>λ</mi><mi>l</mi></msub><mo stretchy="false" form="postfix">)</mo><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">V\!\big(\hat\theta(\lambda_l)\big)</annotation></semantics></math>
-is the model-based variance of a refit on a
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Π</mi><msub><mi>λ</mi><mi>l</mi></msub></msup><annotation encoding="application/x-tex">\Pi^{\lambda_l}</annotation></semantics></math>-resampled
-design. With
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mi>λ</mi></msub><mi>B</mi><mo>&gt;</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n_\lambda B &gt; 1</annotation></semantics></math>
-replicates, the between-replicate covariance is subtracted and its
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mi>/</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mi>λ</mi></msub><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">1/(n_\lambda B)</annotation></semantics></math>
-Monte-Carlo share added back, so reported standard errors are stable in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>.</li>
+<strong>MC-SIMEX improved.</strong> Influence-function sandwich. For
+each replicate the corrected coefficients are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mover><mi>θ</mi><mo accent="true">̂</mo></mover></mrow><annotation encoding="application/x-tex">T\hat\theta</annotation></semantics></math>,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>θ</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat\theta</annotation></semantics></math>
+the naive coefficients of the (resampled) design and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+built from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+and sample moments. Each observation’s contribution to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mover><mi>θ</mi><mo accent="true">̂</mo></mover></mrow><annotation encoding="application/x-tex">T\hat\theta</annotation></semantics></math>
+collects its score in the naive fit and its share of the moments in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+(the proxy frequencies that give the latent prevalence, and the
+cross-moments with the other covariates). The contributions are averaged
+over the replicates and their outer products summed. The variance thus
+includes the sampling error of the estimated prevalence and, for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\lambda &gt; 0</annotation></semantics></math>,
+the resampling noise that the average over
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+and the lambda grid leaves. A numeric
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+is treated as known.</li>
+<li>
+<strong>Estimated
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>.</strong>
+With an <code><a href="../reference/estimate_mc.html">estimate_mc()</a></code> result in <code><a href="../reference/mc.html">mc()</a></code>, the
+uncertainty of the matrix is added (<code>mc_variance</code>). For the
+improved method with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>λ</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\lambda = 0</annotation></semantics></math>
+the coefficients are a smooth function of the estimate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>η</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat\eta</annotation></semantics></math>,
+and the delta method gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><mo>+</mo><mi>J</mi><msub><mi>V</mi><mi>η</mi></msub><msup><mi>J</mi><mi>⊤</mi></msup><mo>+</mo><mi>C</mi><msup><mi>J</mi><mi>⊤</mi></msup><mo>+</mo><mi>J</mi><msup><mi>C</mi><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">V + J V_\eta J^\top + C J^\top + J C^\top</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+is the Jacobian of the coefficients with respect to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>η</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat\eta</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>V</mi><mi>η</mi></msub><annotation encoding="application/x-tex">V_\eta</annotation></semantics></math>
+the covariance of the estimate with its sampling design, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+the covariance between the main-study part and the estimate, which is
+zero for an external audit and not for an internal one. Standard
+MC-SIMEX, whose simulated refits are not smooth in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>,
+reruns the fit for draws of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>η</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat\eta</annotation></semantics></math>
+and combines them by Rubin’s rule
+(<code>mc_variance = "draws"</code>).</li>
 </ul>
 </div>
 </div>
@@ -700,8 +877,8 @@ Monte-Carlo share added back, so reported standard errors are stable in
 <code>extrapolation = "linear"</code> for stability when the curvature
 is poorly estimated.</li>
 <li>
-<strong>Berkson assignment error.</strong>
-<code>me(x, sd, type = "berkson")</code>.</li>
+<strong>Berkson assignment error.</strong> Not a SIMEX problem
+(Example 7): in a linear model use the naive fit.</li>
 <li>
 <strong>Systematic bias on top of additive noise.</strong>
 <code>me(x, sd, mean = mu)</code>.</li>

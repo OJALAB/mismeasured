@@ -1,6 +1,10 @@
 # Sandwich variance for BCA/BCM estimators (binary)
 
-Sandwich variance for BCA/BCM estimators (binary)
+`corrected = TRUE`: the variance at fixed misclassification
+probabilities (`.mcglm_vcov_bc_stacked`; for iterated BCM, which solves
+the corrected-score equation, the CS sandwich). `corrected = FALSE`: the
+drifting-regime variance of Battaglia et al. (2025), the naive sandwich
+\\A^{-1} C A^{-1}\\ at the naive estimate.
 
 ## Usage
 
@@ -19,6 +23,7 @@ Sandwich variance for BCA/BCM estimators (binary)
   psi_naive = NULL,
   type = c("bca", "bcm"),
   corrected = FALSE,
-  wt = NULL
+  wt = NULL,
+  iterate = FALSE
 )
 ```

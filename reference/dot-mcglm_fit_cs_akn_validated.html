@@ -21,7 +21,7 @@ affect the regression estimates or their covariance."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -79,8 +79,18 @@ affect the regression estimates or their covariance.</p>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The corrected score is unbiased given \((Y, Z, x)\) when
+\(\Pr(\hat Z \mid Z)\) is \(\Pi\). Among the rows left out of an
+internal audit that was selected on the proxy it is not, so
+<code>beta_equation = "auto"</code> uses the unweighted <code>"yi"</code> equation
+only for a simple random audit and the design-weighted one otherwise; an
+explicit <code>"yi"</code> with a proxy-stratified audit gives a warning.</p>
+    </div>
 
-  </main></div>
+  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
+    </nav></aside></div>
 
 
     <footer><div class="pkgdown-footer-left">

@@ -23,11 +23,12 @@ for misclassification matrices estimated from an audit,
 | Type | Formula syntax | Method |
 |----|----|----|
 | Continuous measurement error | `me(x, sd)` | SIMEX (Cook & Stefanski, 1994) |
-| Berkson measurement error | `me(x, sd, type = "berkson")` | Berkson SIMEX |
-| Systematic (non-zero mean) ME | `me(x, sd, mean = mu)` | Non-zero mean SIMEX |
+| Systematic (non-zero mean) ME | `me(x, sd, mean = mu)` | SIMEX on the mean-corrected variable |
 | Discrete misclassification | `mc(z, Pi)` | MC-SIMEX (Kuechenhoff et al., 2006) |
 | Improved misclassification | `mc(z, Pi)`, `method = "improved"` | Sevilimedu & Yu (2026) |
 | Response misclassification | `mc(y, Pi_y) ~ ...` | MC-SIMEX on response |
+
+Berkson error ($`X = W + U`$) is not supported; see Example 7.
 
 ### Supported families
 
@@ -54,9 +55,16 @@ zero (attenuation bias). SIMEX corrects this in two steps:
 
 For misclassification, the MC-SIMEX algorithm replaces additive noise
 with resampling from $`\Pi^\lambda`$, the misclassification matrix
-raised to fractional powers. The improved method computes a closed-form
-correction factor $`c(\lambda)`$ in place of the parametric
-extrapolation.
+raised to fractional powers. The improved method replaces the parametric
+extrapolation by a closed-form correction (the factor $`c(\lambda)`$ of
+Sevilimedu & Yu for a binary covariate).
+
+[`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md)
+fixes the seed of its simulation step (`seed`, default 42) so that a
+call is reproducible, and it leaves the random-number stream of the
+session as it found it: data generated after a call to
+[`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md) do
+not depend on that call.
 
 ## Example 1: Continuous measurement error
 
@@ -209,40 +217,104 @@ cat("MC-SIMEX z effect:", round(coef(fit3)[1], 3), "\n")
 ## Example 4: Improved MC-SIMEX (closed-form correction)
 
 The improved method (Sevilimedu & Yu, 2026) computes a closed-form
-fixed-matrix correction instead of extrapolation. It needs only
-$`B = 1`$ replicate and is the default for a single misclassified
-covariate in [`gaussian()`](https://rdrr.io/r/stats/family.html) models,
-where the correction is exact. For other links it is a first-order
-approximation that can be visibly biased when the misclassified
-variable’s effect is large, so non-gaussian families default to
-`method = "standard"`; see Example 9. For binary covariates the
-correction factor is reported as `c.lambda`; for $`K`$-level factors the
+fixed-matrix correction instead of extrapolation. It is the default for
+a single misclassified covariate in
+[`gaussian()`](https://rdrr.io/r/stats/family.html) models and, at its
+default `lambda = 0`, needs no simulation at all: the naive coefficients
+are transformed directly. For binary covariates the correction factor of
+Sevilimedu & Yu is reported as `c.lambda`; for $`K`$-level factors the
 dummy-coefficient correction matrix is stored in `correction.matrix`.
 
 ``` r
 
-fit4 <- simex(y ~ mc(z, Pi), data = df3, seed = 42)  # default: improved
+fit4 <- simex(y ~ mc(z, Pi), data = df3)  # default: improved, lambda = 0
 
 cat("Method:", fit4$method, "\n")
 #> Method: improved
 cat("Correction factor c(lambda):", round(fit4$c.lambda, 4), "\n")
-#> Correction factor c(lambda): 1.7954
+#> Correction factor c(lambda): 1.341
 cat("Improved z effect:", round(coef(fit4)[1], 3), "\n")
-#> Improved z effect: 2.001
+#> Improved z effect: 1.991
 ```
 
-### Optimal lambda
+### When the correction is exact
 
-The improved method can search for the lambda that minimizes the
-absolute correction factor:
+Without other covariates the correction is the factor $`c(\lambda)`$
+applied to the naive coefficient. With other covariates,
+[`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md)
+solves the moment equations of the linear model, with the cross-moments
+of the unobserved category replaced by the values implied by $`\Pi`$ and
+the observed data. For an identity-link linear model this is exact under
+nondifferential misclassification, also when the misclassified covariate
+is correlated with the other covariates. The factor $`c(\lambda)`$ alone
+assumes that it is independent of them; under that assumption the two
+agree in large samples, and otherwise the factor alone is biased
+(versions up to 0.7.1 applied it; `fit$transform` holds the
+transformation that is applied now).
 
 ``` r
 
-fit4_opt <- simex(y ~ mc(z, Pi), data = df3, lambda = "optimal", seed = 42)
+x4 <- rnorm(n)
+z4 <- rbinom(n, 1, plogis(-0.5 + 1.2 * x4))     # z depends on x
+z4_star <- z4
+z4_star[z4 == 0] <- rbinom(sum(z4 == 0), 1, 0.10)
+z4_star[z4 == 1] <- 1 - rbinom(sum(z4 == 1), 1, 0.15)
+df4 <- data.frame(y = 1 + 2 * z4 + 0.5 * x4 + rnorm(n),
+                  z = factor(z4_star), x = x4)
+fit4c <- simex(y ~ mc(z, Pi) + x, data = df4)
+round(rbind(truth = c(2, 1, 0.5), naive = fit4c$naive.coefficients,
+            improved = coef(fit4c)), 3)
+#>              1 (Intercept)     x
+#> truth    2.000       1.000 0.500
+#> naive    1.348       1.266 0.721
+#> improved 1.957       1.016 0.528
+```
+
+Not assuming independence has a price. The coefficients of the other
+covariates are corrected with estimated cross-moments, so when the
+misclassified covariate has a large effect they are estimated less
+precisely than under the factor alone (in a simulation with independent
+covariates, $`n = 1000`$, $`\pi = 0.7`$ and an effect of 3, the standard
+deviation of the other covariate’s coefficient was 0.074 against 0.047).
+The standard errors account for it, and the coefficient of the
+misclassified covariate itself is not affected.
+
+For other links the correction is a first-order approximation that can
+be visibly biased when the misclassified variable’s effect is large, so
+non-gaussian families default to `method = "standard"`; see Example 9.
+
+### The choice of lambda
+
+`lambda` counts the misclassification *added* to the observed proxy: the
+pseudo-proxy is misclassified through $`\Pi^{1 + \lambda}`$. That total
+exponent is what Sevilimedu & Yu call $`\lambda`$, so their recommended
+$`\lambda = 1`$ (use the observed proxy, simulate nothing) is
+`lambda = 0` here, the default. Exponents below 1 in their notation
+describe a proxy with less misclassification than the observed one,
+which cannot be simulated from the observed data.
+
+Added misclassification is a garbling of the proxy, so the correction
+factor never decreases in `lambda`, and neither does the variance.
+`lambda = "optimal"` minimises the factor (for more than two categories,
+the largest singular value of the correction matrix) and therefore
+returns 0:
+
+``` r
+
+fit4_opt <- simex(y ~ mc(z, Pi), data = df3, lambda = "optimal")
 cat("Optimal lambda:", fit4_opt$lambda[-1], "\n")
-#> Optimal lambda: 0.1
+#> Optimal lambda: 0
 cat("Optimal c(lambda):", round(fit4_opt$c.lambda, 4), "\n")
-#> Optimal c(lambda): 1.3808
+#> Optimal c(lambda): 1.341
+
+fit4_l1 <- simex(y ~ mc(z, Pi), data = df3, lambda = 1, seed = 42)
+round(rbind("lambda = 0" = c(c = unname(fit4$c.lambda),
+                             se = sqrt(vcov(fit4)[1, 1])),
+            "lambda = 1" = c(c = unname(fit4_l1$c.lambda),
+                             se = sqrt(vcov(fit4_l1)[1, 1]))), 3)
+#>                c    se
+#> lambda = 0 1.341 0.082
+#> lambda = 1 1.795 0.131
 ```
 
 ## Example 5: Multiple misclassified covariates
@@ -280,17 +352,17 @@ summary(fit5)
 #> 
 #> Residuals:
 #>      Min       1Q   Median       3Q      Max 
-#> -5.04944 -0.79086  0.06307  0.86372  5.21285 
+#> -4.52069 -0.76883  0.02697  0.84565  4.85523 
 #> 
 #> Naive coefficients:
 #>         z11         z21 (Intercept) 
-#>      1.5543      1.2123      1.3934 
+#>      1.5051      1.1765      1.4740 
 #> 
 #> MC-SIMEX corrected coefficients:
 #>             Estimate Std. Error t value Pr(>|t|)    
-#> z11          2.05372    0.08087   25.39   <2e-16 ***
-#> z21          1.53946    0.07246   21.24   <2e-16 ***
-#> (Intercept)  0.95523    0.06346   15.05   <2e-16 ***
+#> z11          1.96099    0.07558   25.95   <2e-16 ***
+#> z21          1.46591    0.07681   19.08   <2e-16 ***
+#> (Intercept)  1.08104    0.06375   16.96   <2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -323,9 +395,9 @@ fit6 <- simex(mc(y, Pi_y) ~ x, family = binomial(), data = df6,
 cat("True x effect:     1.200\n")
 #> True x effect:     1.200
 cat("Naive x effect:   ", round(fit6$naive.coefficients["x"], 3), "\n")
-#> Naive x effect:    0.9
+#> Naive x effect:    0.852
 cat("MC-SIMEX x effect:", round(coef(fit6)["x"], 3), "\n")
-#> MC-SIMEX x effect: 1.175
+#> MC-SIMEX x effect: 1.105
 ```
 
 Response misclassification can be combined with covariate
@@ -361,25 +433,30 @@ summary(fit6b)
 #> 
 #> Residuals:
 #>     Min      1Q  Median      3Q     Max 
-#> -0.8432 -0.4503 -0.2201  0.4895  0.8450 
+#> -0.8861 -0.4266 -0.1024  0.4622  0.9242 
 #> 
 #> Naive coefficients:
 #>          z1 (Intercept)           x 
-#>      0.4873     -0.2085      0.3293 
+#>      0.5951     -0.2432      0.4754 
 #> 
 #> MC-SIMEX corrected coefficients:
 #>             Estimate Std. Error t value Pr(>|t|)    
-#> z1           0.75905    0.13461   5.639 1.96e-08 ***
-#> (Intercept) -0.35817    0.07945  -4.508 6.91e-06 ***
-#> x            0.39681    0.05847   6.786 1.51e-11 ***
+#> z1           0.92959    0.14575   6.378 2.23e-10 ***
+#> (Intercept) -0.42568    0.08036  -5.297 1.31e-07 ***
+#> x            0.59657    0.06330   9.425  < 2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
 
-## Example 7: Berkson measurement error
+## Example 7: Berkson error is not a SIMEX problem
 
 In the Berkson model the true value is a noisy version of the observed
-(assigned) value: $`X = W + U`$.
+(assigned) value: $`X = W + U`$, with $`U`$ independent of $`W`$. SIMEX
+adds noise to the observed variable, which simulates *classical* error
+in $`W`$ whatever the sign of the noise, so it cannot undo Berkson
+error. In a linear model there is also nothing to undo: the naive fit is
+consistent for the slope. Applying SIMEX to Berkson data makes things
+worse.
 
 ``` r
 
@@ -389,20 +466,45 @@ x_true_b <- w + u
 y7 <- 1 + 2 * x_true_b + rnorm(n, sd = 0.5)
 df7 <- data.frame(y = y7, x = w)
 
+fit7_naive <- lm(y ~ x, data = df7)
 fit7_class <- simex(y ~ me(x, 0.5), data = df7, B = 200, seed = 42)
-fit7_berk  <- simex(y ~ me(x, 0.5, type = "berkson"), data = df7,
-                    B = 200, seed = 42)
 
-cat("Classical SIMEX slope:", round(coef(fit7_class)["x"], 3), "\n")
-#> Classical SIMEX slope: 2.567
-cat("Berkson SIMEX slope:  ", round(coef(fit7_berk)["x"], 3), "\n")
-#> Berkson SIMEX slope:   2.562
+cat("True slope:                         2.000\n")
+#> True slope:                         2.000
+cat("Naive slope (consistent):          ", round(coef(fit7_naive)["x"], 3), "\n")
+#> Naive slope (consistent):           1.996
+cat("Classical SIMEX slope (too large): ", round(coef(fit7_class)["x"], 3), "\n")
+#> Classical SIMEX slope (too large):  2.525
 ```
+
+`me(x, sd, type = "berkson")` therefore stops with an error. (Up to
+version 0.7.1 it ran the classical correction with the sign of the noise
+flipped, which gives the inflated slope above.)
+
+``` r
+
+tryCatch(simex(y ~ me(x, 0.5, type = "berkson"), data = df7),
+         error = function(e) cat(strwrap(conditionMessage(e)), sep = "\n"))
+#> me(x, type = "berkson") is not supported: SIMEX adds classical error to
+#> the observed variable and cannot correct Berkson error (X = W + U).
+#> Earlier versions returned the classical-error correction here, which is
+#> biased for Berkson data (in a linear model it inflates a slope that the
+#> naive fit already estimates consistently). For an identity-link model
+#> use the naive glm() fit; its slopes are consistent under Berkson error.
+```
+
+For non-linear models the naive fit is not consistent under Berkson
+error, and a likelihood that integrates over $`U`$ or regression
+calibration is needed; neither is provided by
+[`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md).
 
 ## Example 8: Non-zero mean measurement error
 
 When measurement error has a systematic component
-$`U \sim N(\mu, \sigma^2)`$ with $`\mu \neq 0`$:
+$`U \sim N(\mu, \sigma^2)`$ with $`\mu \neq 0`$, the variable is shifted
+as well as noisy. `me(x, sd, mean = mu)` subtracts $`\mu`$ from the
+variable before fitting, so $`W - \mu`$ has classical zero-mean error.
+The slope is the same as when the mean is ignored; the intercept is not:
 
 ``` r
 
@@ -414,11 +516,17 @@ df8 <- data.frame(y = y8, x = x_obs_m)
 fit8_std <- simex(y ~ me(x, 0.5), data = df8, B = 200, seed = 42)
 fit8_nzm <- simex(y ~ me(x, 0.5, mean = 0.3), data = df8, B = 200, seed = 42)
 
-cat("Standard SIMEX (ignoring mean):", round(coef(fit8_std)["x"], 3), "\n")
-#> Standard SIMEX (ignoring mean): 1.938
-cat("Non-zero mean SIMEX:           ", round(coef(fit8_nzm)["x"], 3), "\n")
-#> Non-zero mean SIMEX:            1.938
+round(rbind(truth = c(1, 2), "ignoring the mean" = coef(fit8_std),
+            "mean = 0.3" = coef(fit8_nzm)), 3)
+#>                   (Intercept)     x
+#> truth                   1.000 2.000
+#> ignoring the mean       0.424 1.966
+#> mean = 0.3              1.014 1.966
 ```
+
+The naive coefficients, fitted values and
+[`predict()`](https://rdrr.io/r/stats/predict.html) of such a fit refer
+to the mean-corrected variable.
 
 ## Example 9: Poisson regression with misclassification
 
@@ -458,24 +566,42 @@ summary(fit9)
 #> B = 200 , n = 2000 
 #> 
 #> Residuals:
-#>     Min      1Q  Median      3Q     Max 
-#> -3.6171 -1.6171  0.2924  1.2924  7.2924 
+#>    Min     1Q Median     3Q    Max 
+#> -3.744 -0.744  0.256  1.256  7.304 
 #> 
 #> Naive coefficients:
 #>           1 (Intercept) 
-#>      0.5784      0.6237 
+#>      0.6043      0.6319 
 #> 
 #> MC-SIMEX corrected coefficients:
 #>             Estimate Std. Error t value Pr(>|t|)    
-#> 1            0.75059    0.04155   18.06   <2e-16 ***
-#> (Intercept)  0.53507    0.02894   18.49   <2e-16 ***
+#> 1            0.79173    0.04003   19.78   <2e-16 ***
+#> (Intercept)  0.52843    0.02967   17.81   <2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
 
 ## Example 10: Frequency weights
 
-The `weights` argument supports frequency (prior) weights:
+The `weights` argument takes frequency weights: a row with weight $`w`$
+stands for $`w`$ independent units. Whole-number weights give exactly
+the fit of the expanded data, estimates and standard errors. For
+[`me()`](https://ojalab.github.io/mismeasured/reference/me.md) terms and
+standard MC-SIMEX the rows are expanded internally (in the order
+`rep(seq_len(n), weights)`), because each unit needs its own simulated
+error: one error shared by the $`w`$ copies of a row makes the
+between-replicate variance too large by about $`\sum w^2 / \sum w`$. The
+improved method needs no expansion. Fractional weights, and weights that
+sum to more than `getOption("mismeasured.simex_max_rows", 1e6)`, enter
+the fits as [`glm()`](https://rdrr.io/r/stats/glm.html) prior weights;
+their standard errors use the degrees of freedom of the expanded data
+and rescale the simulation variance by $`\sum w / \sum w^2`$, which is
+accurate when the weights are unrelated to the error-prone variable.
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+[`residuals()`](https://rdrr.io/r/stats/residuals.html) have one value
+per data row and [`nobs()`](https://rdrr.io/r/stats/nobs.html) is the
+sum of the weights. Trial counts of a `cbind(successes, failures)`
+response are handled separately from `weights`.
 
 ``` r
 
@@ -488,7 +614,18 @@ fit10 <- simex(y ~ me(x, 0.3), data = df10_agg, weights = df10_agg$freq,
                B = 100, seed = 42)
 coef(fit10)
 #> (Intercept)           x 
-#>   1.4042179   0.9413936
+#>   1.3258191   0.9426371
+
+# the same fit as the expanded data
+df10_long <- df10_agg[rep(1:4, df10_agg$freq), ]
+fit10_long <- simex(y ~ me(x, 0.3), data = df10_long, B = 100, seed = 42)
+all.equal(coef(fit10), coef(fit10_long))
+#> [1] TRUE
+all.equal(vcov(fit10), vcov(fit10_long))
+#> [1] TRUE
+c(nobs = nobs(fit10), fitted = length(fitted(fit10)))
+#>   nobs fitted 
+#>    500      4
 ```
 
 ## Utility functions
@@ -497,7 +634,9 @@ coef(fit10)
 
 [`build.mc.matrix()`](https://ojalab.github.io/mismeasured/reference/build.mc.matrix.md)
 finds the nearest valid misclassification matrix (one that can be raised
-to fractional powers without negative probabilities):
+to fractional powers without negative probabilities). Its result is
+column-stochastic and passes
+[`check.mc.matrix()`](https://ojalab.github.io/mismeasured/reference/check.mc.matrix.md):
 
 ``` r
 
@@ -526,7 +665,8 @@ check.mc.matrix(list(P1, P2))
 
 ### C++ backend
 
-The simulation step runs in C++ via Rcpp/RcppEigen for all error types:
+The simulation step of SIMEX and standard MC-SIMEX runs in C++ via
+Rcpp/RcppEigen:
 
 - `simex_sim_cpp` — continuous ME with IRLS fitting plus model-vcov
   accumulation
@@ -535,8 +675,14 @@ The simulation step runs in C++ via Rcpp/RcppEigen for all error types:
   response `mc`
 
 The IRLS solver supports Gaussian, Poisson, and Binomial canonical
-links. Matrix exponentiation for $`\Pi^\lambda`$ uses
-eigendecomposition.
+links. It starts from the response as
+[`glm.fit()`](https://rdrr.io/r/stats/glm.html) does, stops on the
+relative change in deviance, halves a step that increases the deviance,
+and [`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md)
+warns when a simulated refit does not converge. Matrix exponentiation
+for $`\Pi^\lambda`$ uses eigendecomposition. The improved MC-SIMEX
+refits (one, by default) use
+[`glm.fit()`](https://rdrr.io/r/stats/glm.html) in R.
 
 ### Variance estimation
 
@@ -548,23 +694,41 @@ eigendecomposition.
   is then extrapolated to $`\lambda = -1`$.
 - **MC-SIMEX standard.** The same jackknife approach with sandwich
   variance at the mean estimate per lambda.
-- **MC-SIMEX improved.** Transform-sandwich variance. For each
-  $`\lambda_l`$ the correction is a linear map $`T_l`$ (for binary $`z`$
-  its leading entry is $`c(\lambda_l)`$), and the sampling variance is
-  the average of
-  $`T_l\, V\!\big(\hat\theta(\lambda_l)\big)\, T_l^{\top}`$ over the
-  lambda grid, where $`V\!\big(\hat\theta(\lambda_l)\big)`$ is the
-  model-based variance of a refit on a $`\Pi^{\lambda_l}`$-resampled
-  design. With $`n_\lambda B > 1`$ replicates, the between-replicate
-  covariance is subtracted and its $`1/(n_\lambda B)`$ Monte-Carlo share
-  added back, so reported standard errors are stable in $`B`$.
+- **MC-SIMEX improved.** Influence-function sandwich. For each replicate
+  the corrected coefficients are $`T\hat\theta`$, with $`\hat\theta`$
+  the naive coefficients of the (resampled) design and $`T`$ built from
+  $`\Pi`$ and sample moments. Each observation’s contribution to
+  $`T\hat\theta`$ collects its score in the naive fit and its share of
+  the moments in $`T`$ (the proxy frequencies that give the latent
+  prevalence, and the cross-moments with the other covariates). The
+  contributions are averaged over the replicates and their outer
+  products summed. The variance thus includes the sampling error of the
+  estimated prevalence and, for $`\lambda > 0`$, the resampling noise
+  that the average over $`B`$ and the lambda grid leaves. A numeric
+  $`\Pi`$ is treated as known.
+- **Estimated $`\Pi`$.** With an
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  result in
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md), the
+  uncertainty of the matrix is added (`mc_variance`). For the improved
+  method with $`\lambda = 0`$ the coefficients are a smooth function of
+  the estimate $`\hat\eta`$, and the delta method gives
+  $`V + J V_\eta J^\top + C J^\top + J C^\top`$: $`J`$ is the Jacobian
+  of the coefficients with respect to $`\hat\eta`$, $`V_\eta`$ the
+  covariance of the estimate with its sampling design, and $`C`$ the
+  covariance between the main-study part and the estimate, which is zero
+  for an external audit and not for an internal one. Standard MC-SIMEX,
+  whose simulated refits are not smooth in $`\Pi`$, reruns the fit for
+  draws of $`\hat\eta`$ and combines them by Rubin’s rule
+  (`mc_variance = "draws"`).
 
 ## When to use what
 
 - **Continuous additive error, known $`\sigma_u`$.** `me(x, sd)`.
   Quadratic extrapolation is the default; use `extrapolation = "linear"`
   for stability when the curvature is poorly estimated.
-- **Berkson assignment error.** `me(x, sd, type = "berkson")`.
+- **Berkson assignment error.** Not a SIMEX problem (Example 7): in a
+  linear model use the naive fit.
 - **Systematic bias on top of additive noise.** `me(x, sd, mean = mu)`.
 - **Single misclassified factor.** `mc(z, Pi)`. For
   [`gaussian()`](https://rdrr.io/r/stats/family.html) models the default

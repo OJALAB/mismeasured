@@ -9,9 +9,11 @@ range of the mean of the family: \([0, 1]\) for binomial outcomes,
 the range by more than two standard errors means that \(\Pi\) does not
 fit this study (it does not transport, or the errors are differential);
 one outside by less is a mean on the boundary within sampling noise.
-sub, cs and cs_akn solve the same system in a
-class-saturated model, so they have no root when a class mean is
-outside the range."><meta property="og:description" content="Under constant, non-differential misclassification the proxy-class
+In a class-saturated model sub, cs and cs_akn
+solve class-mean equations of this kind, and exactly this system when
+the prevalence is \(\Pi^{-1}\) times the proxy shares (otherwise
+their class means differ slightly from \(\tilde\mu\)); they have no
+root when a class mean is outside the range."><meta property="og:description" content="Under constant, non-differential misclassification the proxy-class
 means of the outcome satisfy
 \(E\{Y 1(\hat Z = j)\} = \sum_\ell \Pi_{j\ell}\pi_\ell\mu_\ell\) with
 \(\mu_\ell = E(Y \mid Z = \ell)\). The test solves this linear system
@@ -21,9 +23,11 @@ range of the mean of the family: \([0, 1]\) for binomial outcomes,
 the range by more than two standard errors means that \(\Pi\) does not
 fit this study (it does not transport, or the errors are differential);
 one outside by less is a mean on the boundary within sampling noise.
-sub, cs and cs_akn solve the same system in a
-class-saturated model, so they have no root when a class mean is
-outside the range."></head><body>
+In a class-saturated model sub, cs and cs_akn
+solve class-mean equations of this kind, and exactly this system when
+the prevalence is \(\Pi^{-1}\) times the proxy shares (otherwise
+their class means differ slightly from \(\tilde\mu\)); they have no
+root when a class mean is outside the range."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -31,7 +35,7 @@ outside the range."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -74,9 +78,11 @@ range of the mean of the family: \([0, 1]\) for binomial outcomes,
 the range by more than two standard errors means that \(\Pi\) does not
 fit this study (it does not transport, or the errors are differential);
 one outside by less is a mean on the boundary within sampling noise.
-<code>sub</code>, <code>cs</code> and <code>cs_akn</code> solve the same system in a
-class-saturated model, so they have no root when a class mean is
-outside the range.</p>
+In a class-saturated model <code>sub</code>, <code>cs</code> and <code>cs_akn</code>
+solve class-mean equations of this kind, and exactly this system when
+the prevalence is \(\Pi^{-1}\) times the proxy shares (otherwise
+their class means differ slightly from \(\tilde\mu\)); they have no
+root when a class mean is outside the range.</p>
     </div>
 
     <div class="section level2">
@@ -116,9 +122,10 @@ covariate-dependent probabilities).</p></dd>
 
 
 <dt id="arg-est">est<a class="anchor" aria-label="anchor" href="#arg-est"></a></dt>
-<dd><p>Optional <code>"mc_estimate"</code>; its covariance is added to the
-standard errors (through the average \(\Pi\) and \(\pi\) with a
-prevalence or misclassification model).</p></dd>
+<dd><p>Optional <code>"mc_estimate"</code>; the standard errors then
+include its estimation (through the average \(\Pi\) and \(\pi\)
+with a prevalence or misclassification model) and its covariance with
+the proxy-class means, see <code>.mc_range_joint_vcov</code>.</p></dd>
 
 
 <dt id="arg-levels">levels<a class="anchor" aria-label="anchor" href="#arg-levels"></a></dt>

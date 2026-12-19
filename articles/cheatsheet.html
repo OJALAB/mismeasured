@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-18</h4>
+            <h4 data-toc-skip class="date">2026-12-19</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/cheatsheet.Rmd" class="external-link"><code>vignettes/cheatsheet.Rmd</code></a></small>
       <div class="d-none name"><code>cheatsheet.Rmd</code></div>
@@ -461,13 +461,15 @@ when the misclassification is not small.</p>
 </h2>
 <p>Maximises
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∏</mo><mi>i</mi></msub><msub><mo>∑</mo><mi>ℓ</mi></msub><msub><mi>ω</mi><mrow><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mi>ℓ</mi></mrow></msub><mspace width="0.167em"></mspace><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>Y</mi><mi>i</mi></msub><mo>∣</mo><mi>ℓ</mi><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo>;</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\prod_i \sum_\ell \omega_{\hat Z_i \ell}\, f(Y_i \mid \ell, x_i; \psi)</annotation></semantics></math>.
-With <code>fix_omega = TRUE</code> the weights are
+With <code>fix_omega = TRUE</code> (the default when probabilities are
+supplied) the weights are
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mrow><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mi>ℓ</mi></mrow></msub><annotation encoding="application/x-tex">W_{\hat Z_i \ell}</annotation></semantics></math>
 and the estimate is that of <code>il</code>; with
-<code>fix_omega = FALSE</code> they are estimated from the main study,
-which needs no
+<code>fix_omega = FALSE</code> (the default without them) they are
+estimated from the main study, which needs no
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-but relies entirely on the response distribution for identification. It
+but relies entirely on the response distribution for identification: it
+is not identified for a 0/1 response, and <code><a href="../reference/mcglm.html">mcglm()</a></code> warns. It
 requires the RTMB package.</p>
 </div>
 <div class="section level2">
@@ -641,7 +643,8 @@ sandwich over
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ψ</mi><annotation encoding="application/x-tex">\psi</annotation></semantics></math>
 and the misclassification parameters. On the rows of an internal
 validation sample <code>sub</code>, <code>ec</code> and
-<code>cs_akn</code> use by default the score at the true category
+<code>cs_akn</code> use the score at the true category or, when the
+audit’s design calls for it, a design-weighted correction
 (<code>control_mc(beta_equation = )</code>), and <code>il</code>
 maximises the joint likelihood of the main study and the validation
 sample. Details are in

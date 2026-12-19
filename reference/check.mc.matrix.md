@@ -1,12 +1,14 @@
 # Check if a misclassification matrix is valid for fractional powers
 
 Tests whether the misclassification matrix can be raised to powers less
-than 1 without producing negative probabilities.
+than 1 without producing negative probabilities. Matrices with complex
+eigenvalue pairs (possible for three or more categories) are handled; a
+matrix without a real logarithm is reported as not valid.
 
 ## Usage
 
 ``` r
-check.mc.matrix(mc.matrix, tol = .Machine$double.eps)
+check.mc.matrix(mc.matrix, tol = sqrt(.Machine$double.eps))
 ```
 
 ## Arguments
@@ -17,8 +19,11 @@ check.mc.matrix(mc.matrix, tol = .Machine$double.eps)
 
 - tol:
 
-  tolerance for checking non-negativity (default:
-  `.Machine$double.eps`).
+  tolerance for checking non-negativity of the off-diagonal entries of
+  the matrix logarithm (default: `sqrt(.Machine$double.eps)`, the size
+  of the entries that
+  [`build.mc.matrix`](https://ojalab.github.io/mismeasured/reference/build.mc.matrix.md)
+  leaves, so that a matrix it builds passes).
 
 ## Value
 

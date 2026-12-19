@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-18</h4>
+            <h4 data-toc-skip class="date">2026-12-19</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/validation.Rmd" class="external-link"><code>vignettes/validation.Rmd</code></a></small>
       <div class="d-none name"><code>validation.Rmd</code></div>
@@ -383,17 +383,44 @@ the benchmark’s
 <span>                  mc_control <span class="op">=</span> <span class="fu"><a href="../reference/control_mc.html">control_mc</a></span><span class="op">(</span>il_feedback <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit2_il0</span><span class="op">$</span><span class="va">transport_test</span></span>
 <span><span class="co">#&gt; Score test of the audit's misclassification probabilities in the main study</span></span>
-<span><span class="co">#&gt;   statistic = 23.24 on 2 df, p = 8.995e-06</span></span>
+<span><span class="co">#&gt;   statistic = 19.4 on 2 df, p = 6.124e-05</span></span>
 <span><span class="co">#&gt;   by true class (errors of that class):</span></span>
 <span><span class="co">#&gt;  class statistic df   p_value</span></span>
-<span><span class="co">#&gt;      0      4.80  1   0.02846</span></span>
-<span><span class="co">#&gt;      1     23.15  1 1.502e-06</span></span></code></pre></div>
-<p>The test has power when the outcome separates the classes; with a
-weak association between
+<span><span class="co">#&gt;      0     10.90  1 0.0009613</span></span>
+<span><span class="co">#&gt;      1     11.48  1 0.0007035</span></span></code></pre></div>
+<p>The test is evaluated at the joint fit (<code>il_feedback = 1</code>,
+the fit under the null hypothesis that <code>df</code> shares the
+benchmark’s
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>).
+It has power when the outcome separates the classes; with a weak
+association between
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
 and the category the regression data say little about
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-and the test rarely rejects.</p>
+and the test rarely rejects. A 0/1 outcome is the extreme case: with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
+proxy categories the regression data have
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>K</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">2K - 1</annotation></semantics></math>
+free cell probabilities per covariate pattern, which the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
+class means and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">K - 1</annotation></semantics></math>
+prevalences use up, so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+is identified only through the benchmark’s prevalence and the functional
+form of the covariates. The test is then conservative and has little
+power, <code><a href="../reference/mcglm.html">mcglm()</a></code> warns, and a large p-value is not evidence
+that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+transports. With fewer than about ten audited units of an error type the
+chi-squared approximation is rough and the test rejects somewhat too
+often (about 8% at the 5% level for three categories and 400 audited
+units); the printed test notes both cases.</p>
+<p>With an internal audit, <code>il_feedback = 0</code> estimates
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+from the audited rows with their design weights (the estimate of
+<code><a href="../reference/estimate_mc.html">estimate_mc()</a></code>), so a declared design, such as
+<code>strata = "z_hat"</code>, is respected.</p>
 </div>
 <div class="section level2">
 <h2 id="scenario-3-internal-simple-random-subsample">Scenario 3: internal simple random subsample<a class="anchor" aria-label="anchor" href="#scenario-3-internal-simple-random-subsample"></a>
@@ -405,18 +432,44 @@ and the test rarely rejects.</p>
 <span><span class="va">fit3</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, method <span class="op">=</span> <span class="st">"sub"</span>, validation <span class="op">=</span> <span class="va">val3</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit3</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">sub</span></span>
 <span><span class="co">#&gt;               Estimate Std. Error   z value     Pr(&gt;|z|)</span></span>
-<span><span class="co">#&gt; gamma        0.7931603 0.04944771 16.040385 6.673940e-58</span></span>
-<span><span class="co">#&gt; (Intercept) -0.2945008 0.03135139 -9.393547 5.801284e-21</span></span>
-<span><span class="co">#&gt; x1           0.4990998 0.01288890 38.723214 0.000000e+00</span></span>
+<span><span class="co">#&gt; gamma        0.7931603 0.04944712 16.040576 6.653467e-58</span></span>
+<span><span class="co">#&gt; (Intercept) -0.2945008 0.03135113 -9.393625 5.796993e-21</span></span>
+<span><span class="co">#&gt; x1           0.4990998 0.01288884 38.723415 0.000000e+00</span></span>
 <span><span class="va">fit3</span><span class="op">$</span><span class="va">nuisance</span><span class="op">$</span><span class="va">sub</span><span class="op">$</span><span class="va">beta_equation</span></span>
 <span><span class="co">#&gt; [1] "yi"</span></span></code></pre></div>
 <p>The proxies of the audited rows are read from <code>df</code>. The
 audited rows also enter the regression with their <strong>true</strong>
 category, replacing the corrected score (Yi, Yan, Liao and Spiegelman,
 2019, eq. 23; <code>beta_equation = "yi"</code>). This uses the extra
-information and is valid whenever selection into the audit depends only
-on
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\hat Z, x)</annotation></semantics></math>.</p>
+information. It is valid when the corrected score still has mean zero
+among the rows that were <em>not</em> audited, which depends on the
+method:</p>
+<ul>
+<li>
+<code>"sub"</code>: selection into the audit may depend on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\hat Z, x)</annotation></semantics></math>,
+but not on the outcome;</li>
+<li>
+<code>"ec"</code>: selection may depend on the observed
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo>,</mo><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(y, \hat Z, x)</annotation></semantics></math>;</li>
+<li>
+<code>"cs_akn"</code>: selection must not depend on the proxy
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>Z</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat Z</annotation></semantics></math>
+(given
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+and the true category).</li>
+</ul>
+<p><code>beta_equation = "auto"</code> (the default) uses this equation
+only for designs that are known to satisfy the method’s condition: a
+simple random audit for every method, and an audit declared with
+<code>strata = "z_hat"</code> for <code>"sub"</code> and
+<code>"ec"</code>. In every other case (user-supplied strata or design
+weights, which may depend on the outcome, and <code>"cs_akn"</code> with
+a proxy-stratified audit) it uses the design-weighted equation of
+Scenario 5, which is valid for any known inclusion probabilities.
+<code>"il"</code> uses the likelihood of the audited rows and needs
+neither.</p>
 </div>
 <div class="section level2">
 <h2 id="scenario-4-audit-stratified-by-the-predicted-category">Scenario 4: audit stratified by the predicted category<a class="anchor" aria-label="anchor" href="#scenario-4-audit-stratified-by-the-predicted-category"></a>
@@ -521,8 +574,9 @@ classifier confidence. Pass the design weights
 <span><span class="co">#&gt; x1           0.4825946 0.01961811 24.599446 1.280536e-133</span></span>
 <span><span class="va">fit5</span><span class="op">$</span><span class="va">nuisance</span><span class="op">$</span><span class="va">sub</span><span class="op">$</span><span class="va">beta_equation</span></span>
 <span><span class="co">#&gt; [1] "weighted"</span></span></code></pre></div>
-<p>With design weights, <code>beta_equation = "auto"</code> switches to
-the design-weighted estimating equation</p>
+<p>With design weights or user-supplied strata,
+<code>beta_equation = "auto"</code> switches to the design-weighted
+estimating equation</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>U</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><mi>V</mi></mrow></munder><msub><mi>d</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">{</mo><msub><mi>S</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mi>U</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>ψ</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo><mo>=</mo><mn>0</mn><mo>,</mo></mrow><annotation encoding="application/x-tex">
 \sum_{i} U_i(\psi) + \sum_{i \in V} d_i\{S_i(\psi) - U_i(\psi)\} = 0,
 </annotation></semantics></math></p>
@@ -533,10 +587,19 @@ is the audit,
 the corrected score and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
 the score at the true category. It is unbiased for any known inclusion
-probabilities, including selection that depends on the outcome. Both
-equations can be requested explicitly with
-<code>control_mc(beta_equation = "yi")</code> or
-<code>"weighted"</code>.</p>
+probabilities, including selection that depends on the outcome, and for
+any corrected score
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>U</mi><annotation encoding="application/x-tex">U</annotation></semantics></math>.
+It is less precise than the unweighted equation of Scenario 3, so when
+user-supplied strata or weights depend only on the proxy and the model’s
+covariates, request <code>control_mc(beta_equation = "yi")</code> for
+<code>"sub"</code> or <code>"ec"</code>. <code>"cs_akn"</code> uses the
+design-weighted equation for every internal audit selected on the proxy,
+including <code>strata = "z_hat"</code>: among the rows left out of such
+an audit the proxy no longer follows
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+given the true category, and the unweighted equation is biased (an
+explicit <code>beta_equation = "yi"</code> warns).</p>
 <div class="section level3">
 <h3 id="hajek-or-horvitzthompson">Hajek or Horvitz–Thompson<a class="anchor" aria-label="anchor" href="#hajek-or-horvitzthompson"></a>
 </h3>
@@ -563,7 +626,21 @@ HT by the frame size
 (for an internal audit, the number of rows of <code>df</code>). Hajek is
 the usual choice; HT is exactly design-unbiased for totals when
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>
-is known.</p>
+is known. The standard errors of the HT prevalence treat the audit’s
+size as fixed. For an internal audit drawn as a simple random or
+proxy-stratified sample they use the finite-population (two-phase)
+variance; with <code>weights =</code> an internal audit is taken as
+drawn independently unit by unit (Poisson sampling). For an
+<em>external</em> audit with unequal weights the size is taken as fixed
+by default. If it was itself random (each unit of the frame drawn
+independently with its own probability), the HT total also varies with
+the realised size and the default standard error is too small (by about
+20% in our simulations): declare the design with
+<code>validation_sample(..., sampling = "poisson")</code>, which gives
+the HT prevalence the variance of Poisson sampling from the frame of
+<code>N</code> units (delta method, bootstrap and posterior alike). The
+Hajek ratio does not depend on the realised size and is the same under
+both declarations.</p>
 </div>
 </div>
 <div class="section level2">
@@ -848,9 +925,9 @@ them: the infeasible regression on the true category, and
 <td align="left">4 strata declared, EM prevalence</td>
 <td align="right">500</td>
 <td align="right">0.755</td>
-<td align="right">0.045</td>
+<td align="right">0.044</td>
 <td align="right">-0.276</td>
-<td align="right">0.031</td>
+<td align="right">0.030</td>
 </tr>
 <tr class="odd">
 <td align="left">4 strata ignored, EM prevalence</td>
@@ -940,9 +1017,9 @@ misclassification probabilities.</p>
 <span><span class="va">fit3_all</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sub"</span>, <span class="st">"ec"</span>, <span class="st">"il"</span><span class="op">)</span>,</span>
 <span>                  validation <span class="op">=</span> <span class="va">val3</span><span class="op">)</span></span>
 <span><span class="fu">gamma_table</span><span class="op">(</span><span class="va">fit3_all</span><span class="op">)</span></span>
-<span><span class="co">#&gt;               naive        sub         ec         il</span></span>
-<span><span class="co">#&gt; estimate 0.54736121 0.79316028 0.77758983 0.77256867</span></span>
-<span><span class="co">#&gt; se       0.02716329 0.04944771 0.03679631 0.03493497</span></span></code></pre></div>
+<span><span class="co">#&gt;               naive        sub        ec         il</span></span>
+<span><span class="co">#&gt; estimate 0.54736121 0.79316028 0.7775898 0.77256867</span></span>
+<span><span class="co">#&gt; se       0.02716329 0.04944712 0.0367963 0.03493473</span></span></code></pre></div>
 <p>With an outcome-dependent audit (scenario 5), <code>"ec"</code> and
 <code>"sub"</code> rely on the design weights, while <code>"il"</code>
 does not need them because the selection depends only on observed
@@ -971,12 +1048,24 @@ find no solution<a class="anchor" aria-label="anchor" href="#when-sub-cs-or-cs_a
 </h3>
 <p>In a model with only the category (and no covariates),
 <code>"sub"</code>, <code>"cs"</code> and <code>"cs_akn"</code> solve
-the same equations: the proxy-class means of
+linear equations of the same form: the proxy-class means of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
-equal
+are mixtures of the true-class means. <code>"cs_akn"</code> builds the
+mixture from
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
-applied to the true-class means. When the true-class means that solve
-them fall outside the range of
+and the observed proxy shares, <code>"sub"</code> and <code>"cs"</code>
+from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+and the prevalence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>.
+The three systems, and their solutions, are identical when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><msup><mi mathvariant="normal">Π</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mover><mi>p</mi><mo accent="true">̂</mo></mover></mrow><annotation encoding="application/x-tex">\pi = \Pi^{-1}\hat p</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>p</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat p</annotation></semantics></math>
+the proxy shares (the prevalence inferred from the proxies when no audit
+is given); with a prevalence taken from an audit or supplied by the user
+they differ, and so do the estimates. When the true-class means that
+solve them fall outside the range of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
 (below 0 for a binary outcome, say), there is no solution and the
 solvers diverge. <code><a href="../reference/mcglm.html">mcglm()</a></code> then sets those methods’ estimates
@@ -993,8 +1082,8 @@ the same test on any fit:</p>
 <div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/diagnose_mc.html">diagnose_mc</a></span><span class="op">(</span><span class="va">fit3_all</span><span class="op">)</span><span class="op">$</span><span class="va">range</span></span>
 <span><span class="co">#&gt;   class     mean         se status</span></span>
-<span><span class="co">#&gt; 1     0 0.845920 0.05894809 inside</span></span>
-<span><span class="co">#&gt; 2     1 1.891669 0.16390103 inside</span></span></code></pre></div>
+<span><span class="co">#&gt; 1     0 0.845920 0.05412511 inside</span></span>
+<span><span class="co">#&gt; 2     1 1.891669 0.14954792 inside</span></span></code></pre></div>
 <p>A class mean outside the range by more than two standard errors means
 that
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
@@ -1045,8 +1134,8 @@ and stays consistent:</p>
 <span>                 validation <span class="op">=</span> <span class="fu"><a href="../reference/validation_sample.html">validation_sample</a></span><span class="op">(</span><span class="va">df_dep</span><span class="op">$</span><span class="va">z_true</span><span class="op">[</span><span class="va">idx_dep</span><span class="op">]</span>,</span>
 <span>                                                index <span class="op">=</span> <span class="va">idx_dep</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Warning: In the validation sample the true category of z is associated with the</span></span>
-<span><span class="co">#&gt; covariates (LR = 99.6, df = 1, p = &lt;2e-16). sub/il assume a constant</span></span>
-<span><span class="co">#&gt; prevalence; consider prevalence_formula = ~ x1 or method = 'cs_akn'.</span></span>
+<span><span class="co">#&gt; covariates (LR = 114, df = 1, p = &lt;2e-16). sub/il assume a constant prevalence;</span></span>
+<span><span class="co">#&gt; consider prevalence_formula = ~ x1 or method = 'cs_akn'.</span></span>
 <span><span class="va">fit_dep_true</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">z_true</span> <span class="op">+</span> <span class="va">x1</span>, family <span class="op">=</span> <span class="va">poisson</span>, data <span class="op">=</span> <span class="va">df_dep</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">dep</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span></span>
@@ -1058,21 +1147,21 @@ and stays consistent:</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">dep</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"gamma"</span>, <span class="st">"x1"</span>, <span class="st">"se_gamma"</span>, <span class="st">"se_x1"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">dep</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;          true Z (infeasible)   sub    il cs_akn</span></span>
-<span><span class="co">#&gt; gamma                  0.820 0.671 0.729  0.722</span></span>
-<span><span class="co">#&gt; x1                     0.487 0.578 0.567  0.522</span></span>
-<span><span class="co">#&gt; se_gamma               0.029 0.045 0.042  0.058</span></span>
-<span><span class="co">#&gt; se_x1                  0.013 0.015 0.014  0.022</span></span></code></pre></div>
+<span><span class="co">#&gt; gamma                  0.811 0.756 0.768  0.875</span></span>
+<span><span class="co">#&gt; x1                     0.466 0.539 0.532  0.423</span></span>
+<span><span class="co">#&gt; se_gamma               0.029 0.052 0.040  0.086</span></span>
+<span><span class="co">#&gt; se_x1                  0.013 0.013 0.014  0.032</span></span></code></pre></div>
 <p>The fit on the true category is the reference for this draw (its
-slope of <code>x1</code> is 0.487; the true value is 0.5). Against it,
-<code>"sub"</code> and <code>"il"</code> move the slope by +0.091 and
-+0.080: with
+slope of <code>x1</code> is 0.466; the true value is 0.5). Against it,
+<code>"sub"</code> and <code>"il"</code> move the slope by +0.073 and
++0.066: with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
 correlated with <code>x1</code>, a single prevalence makes them
 attribute part of the effect of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
 to <code>x1</code>, and this bias does not shrink with the sample size.
-<code>"cs_akn"</code> differs by +0.035, that is 1.6 of its standard
-errors (0.022), which is ordinary sampling variation; in repeated
+<code>"cs_akn"</code> differs by -0.042, that is 1.3 of its standard
+errors (0.032), which is ordinary sampling variation; in repeated
 samples it is unbiased. Its standard errors are larger: it needs neither
 the independence of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
@@ -1087,10 +1176,10 @@ warned about the prevalence:</p>
 <div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_dep</span><span class="op">$</span><span class="va">covariate_tests</span></span>
 <span><span class="co">#&gt;               check  part   statistic df      p.value   n note</span></span>
-<span><span class="co">#&gt; 1        prevalence Z ~ x 99.61252630  1 1.853286e-23 500     </span></span>
-<span><span class="co">#&gt; 2 misclassification   p01  0.08784287  1 7.669376e-01 298     </span></span>
-<span><span class="co">#&gt; 3 misclassification   p10  0.02305612  1 8.793112e-01 202     </span></span>
-<span><span class="co">#&gt; 4 misclassification   all  0.11089898  2 9.460598e-01 500</span></span></code></pre></div>
+<span><span class="co">#&gt; 1        prevalence Z ~ x 114.1997547  1 1.178210e-26 500     </span></span>
+<span><span class="co">#&gt; 2 misclassification   p01   0.3281963  1 5.667231e-01 328     </span></span>
+<span><span class="co">#&gt; 3 misclassification   p10   0.1732176  1 6.772679e-01 172     </span></span>
+<span><span class="co">#&gt; 4 misclassification   all   0.5014139  2 7.782504e-01 500</span></span></code></pre></div>
 <p>The remedy is a covariate-dependent prevalence, a multinomial logit
 for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">Pr</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>Z</mi><mo>∣</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Pr(Z \mid x)</annotation></semantics></math>
@@ -1108,13 +1197,13 @@ given as <code>prevalence_formula</code>:</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">dep_pm</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"gamma"</span>, <span class="st">"x1"</span>, <span class="st">"se_gamma"</span>, <span class="st">"se_x1"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">dep</span>, model_sub <span class="op">=</span> <span class="va">dep_pm</span><span class="op">[</span>, <span class="st">"sub"</span><span class="op">]</span>, model_il <span class="op">=</span> <span class="va">dep_pm</span><span class="op">[</span>, <span class="st">"il"</span><span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;          true Z (infeasible)   sub    il cs_akn model_sub model_il</span></span>
-<span><span class="co">#&gt; gamma                  0.820 0.671 0.729  0.722     0.770    0.824</span></span>
-<span><span class="co">#&gt; x1                     0.487 0.578 0.567  0.522     0.502    0.490</span></span>
-<span><span class="co">#&gt; se_gamma               0.029 0.045 0.042  0.058     0.062    0.045</span></span>
-<span><span class="co">#&gt; se_x1                  0.013 0.015 0.014  0.022     0.021    0.018</span></span></code></pre></div>
+<span><span class="co">#&gt; gamma                  0.811 0.756 0.768  0.875     0.834    0.845</span></span>
+<span><span class="co">#&gt; x1                     0.466 0.539 0.532  0.423     0.449    0.446</span></span>
+<span><span class="co">#&gt; se_gamma               0.029 0.052 0.040  0.086     0.065    0.042</span></span>
+<span><span class="co">#&gt; se_x1                  0.013 0.013 0.014  0.032     0.021    0.016</span></span></code></pre></div>
 <p>With the prevalence model the slopes of <code>"sub"</code> and
-<code>"il"</code> differ from the true-category fit by +0.015 and
-+0.003, and they keep smaller standard errors than
+<code>"il"</code> differ from the true-category fit by -0.017 and
+-0.020, and they keep smaller standard errors than
 <code>"cs_akn"</code>. For an external audit, give its covariates with
 <code>validation_sample(z, z_hat, data = audit_df)</code>, or estimate
 the model from the regression data’s proxies with
@@ -1201,7 +1290,8 @@ per predicted class</td>
 <td><code>(z, index = rows, strata = "z_hat")</code></td>
 <td>weights
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>N</mi><mi>j</mi></msub><mi>/</mi><msub><mi>n</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">N_j/n_j</annotation></semantics></math>
-from the data</td>
+from the data; <code>"cs_akn"</code> uses the design-weighted
+equation</td>
 </tr>
 <tr class="odd">
 <td>Internal, unequal known probabilities</td>

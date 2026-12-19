@@ -3,13 +3,23 @@
 functions in estfun.mcglm: \((\hat I + \hat M)^{-1}\) for
 method = &quot;cs&quot;, \(\{N^{-1}\sum_i \hat\xi_i\,
 \partial\nu_i/\partial\psi^\top\}^{-1}\) for &quot;sub&quot; (known
-probabilities only) and \(\hat I^{-1}\) for &quot;naive&quot;,
-&quot;bca&quot;, &quot;bcm&quot;, each evaluated at that method's coefficients."><meta property="og:description" content="Returns the inverse of the (negated, averaged) Jacobian of the estimating
+probabilities only), each evaluated at that method's coefficients, and
+\(\hat I^{-1}\) at the naive estimate for &quot;naive&quot;,
+&quot;bca&quot; and &quot;bcm&quot; (the drifting-regime variance; see
+estfun.mcglm). For &quot;cs_akn&quot; it is the inverse of
+the corrected information, and for &quot;ec&quot;, &quot;il&quot; and
+&quot;onestep&quot; the inverse of the observed information of the induced
+likelihood (Louis' identity), with the gaussian scale profiled out."><meta property="og:description" content="Returns the inverse of the (negated, averaged) Jacobian of the estimating
 functions in estfun.mcglm: \((\hat I + \hat M)^{-1}\) for
 method = &quot;cs&quot;, \(\{N^{-1}\sum_i \hat\xi_i\,
 \partial\nu_i/\partial\psi^\top\}^{-1}\) for &quot;sub&quot; (known
-probabilities only) and \(\hat I^{-1}\) for &quot;naive&quot;,
-&quot;bca&quot;, &quot;bcm&quot;, each evaluated at that method's coefficients."></head><body>
+probabilities only), each evaluated at that method's coefficients, and
+\(\hat I^{-1}\) at the naive estimate for &quot;naive&quot;,
+&quot;bca&quot; and &quot;bcm&quot; (the drifting-regime variance; see
+estfun.mcglm). For &quot;cs_akn&quot; it is the inverse of
+the corrected information, and for &quot;ec&quot;, &quot;il&quot; and
+&quot;onestep&quot; the inverse of the observed information of the induced
+likelihood (Louis' identity), with the gaussian scale profiled out."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -17,7 +27,7 @@ probabilities only) and \(\hat I^{-1}\) for &quot;naive&quot;,
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -54,8 +64,13 @@ probabilities only) and \(\hat I^{-1}\) for &quot;naive&quot;,
 functions in <code><a href="estfun.mcglm.html">estfun.mcglm</a></code>: \((\hat I + \hat M)^{-1}\) for
 <code>method = "cs"</code>, \(\{N^{-1}\sum_i \hat\xi_i\,
 \partial\nu_i/\partial\psi^\top\}^{-1}\) for <code>"sub"</code> (known
-probabilities only) and \(\hat I^{-1}\) for <code>"naive"</code>,
-<code>"bca"</code>, <code>"bcm"</code>, each evaluated at that method's coefficients.</p>
+probabilities only), each evaluated at that method's coefficients, and
+\(\hat I^{-1}\) at the naive estimate for <code>"naive"</code>,
+<code>"bca"</code> and <code>"bcm"</code> (the drifting-regime variance; see
+<code><a href="estfun.mcglm.html">estfun.mcglm</a></code>). For <code>"cs_akn"</code> it is the inverse of
+the corrected information, and for <code>"ec"</code>, <code>"il"</code> and
+<code>"onestep"</code> the inverse of the observed information of the induced
+likelihood (Louis' identity), with the gaussian scale profiled out.</p>
     </div>
 
     <div class="section level2">

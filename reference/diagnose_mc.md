@@ -47,14 +47,16 @@ For a fit from
 adds a range test of the class means implied by the misclassification
 model (element `range`): the linear system \\E\\Y 1(\hat Z = j)\\ =
 \sum\_\ell \Pi\_{j\ell}\pi\_\ell\mu\_\ell\\ solved for the class means
-\\\mu\\ without link or covariates, with delta-method standard errors. A
-class mean outside the range of the outcome (\\\[0, 1\]\\ for binomial
-outcomes, \\\[0, \infty)\\ for counts) by more than two standard errors
-means that \\\Pi\\ does not fit the study (it does not transport from
-the audit, or the errors are differential); one outside by less is a
-mean on the boundary within sampling noise. Methods `"sub"`, `"cs"` and
-`"cs_akn"` have no solution in either case; `"ec"` returns the boundary
-solution.
+\\\mu\\ without link or covariates, with delta-method standard errors
+that include the estimation of \\\Pi\\ and \\\pi\\ and their covariance
+with the proxy-class means (an internal audit, or a prevalence estimated
+from the main study's proxies). A class mean outside the range of the
+outcome (\\\[0, 1\]\\ for binomial outcomes, \\\[0, \infty)\\ for
+counts) by more than two standard errors means that \\\Pi\\ does not fit
+the study (it does not transport from the audit, or the errors are
+differential); one outside by less is a mean on the boundary within
+sampling noise. Methods `"sub"`, `"cs"` and `"cs_akn"` have no solution
+in either case; `"ec"` returns the boundary solution.
 
 ## See also
 

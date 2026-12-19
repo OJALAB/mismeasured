@@ -22,7 +22,8 @@ estimating function depends on the misclassification probabilities.
   true_fun = NULL,
   psi_fixed = NULL,
   warn = TRUE,
-  beta_equation = NULL
+  beta_equation = NULL,
+  yi_selection = "proxy"
 )
 ```
 
@@ -82,6 +83,11 @@ estimating function depends on the misclassification probabilities.
   Optional override of `control$beta_equation`; `"none"` keeps the
   corrected score on every row (no true-category rows), for methods
   whose estimate does not use the audit's true categories.
+
+- yi_selection:
+
+  Designs under which the method's unweighted `"yi"` equation is
+  unbiased, for `beta_equation = "auto"` (see `.mcglm_beta_equation`).
 
 ## Value
 

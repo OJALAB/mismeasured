@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -45,7 +45,7 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.mc_meat</span><span class="op">(</span><span class="va">G_m</span>, <span class="va">G_v</span>, <span class="va">vb</span>, <span class="va">wt_m</span>, <span class="va">n_m</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.mc_meat</span><span class="op">(</span><span class="va">G_m</span>, <span class="va">G_v</span>, <span class="va">vb</span>, <span class="va">wt_m</span>, <span class="va">n_m</span>, phase2 <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -71,12 +71,34 @@
 <dt id="arg-n-m">n_m<a class="anchor" aria-label="anchor" href="#arg-n-m"></a></dt>
 <dd><p>Number of main-study rows.</p></dd>
 
+
+<dt id="arg-phase-">phase2<a class="anchor" aria-label="anchor" href="#arg-phase-"></a></dt>
+<dd><p>For an internal sample: whether <code>G_v</code> is everything
+in a unit's row that depends on its being validated (<code>G_m</code> is
+then what the unit contributes whether validated or not). If so, and
+the design weights follow from the design (\(N_h / n_h\) within
+strata, \(N / n\) for a simple random subsample), the second-phase
+variance is that of sampling a fixed number of units without
+replacement in each stratum; see Details.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Internal validation rows are added to their main-study unit
   (one unit, one row) and the meat is the frequency-weighted sum of
-  outer products. For an external sample the validation part is added
+  outer products. This is the two-phase variance when units are
+  validated independently (Poisson sampling with the inclusion
+  probabilities \(1 / d_i\)): the first-phase variance plus
+  \(\sum_V (1 - 1/d_i) v_i v_i^\top\). When a fixed number
+  \(n_h\) of the \(N_h\) units of a stratum is validated, the
+  second-phase variance is \(\sum_h (1 - n_h/N_h)\sum_{V_h}
+  (v_i - \bar v_h)(v_i - \bar v_h)^\top\) instead, so with
+  <code>phase2 = TRUE</code> the meat is reduced by \(\sum_h (1 - n_h/N_h)
+  n_h \bar v_h \bar v_h^\top\). The two agree when the validation rows
+  have mean zero in every stratum (ratio estimators under simple random
+  subsampling); the unit-level meat overstates the variance when the
+  stratum means differ, as they do for an audit stratified on the
+  proxy. For an external sample the validation part is added
   separately: stratum-centred with factor \(n_h/(n_h - 1)\) when
   strata are given, the plain sum of outer products otherwise.</p>
     </div>

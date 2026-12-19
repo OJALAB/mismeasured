@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-18</h4>
+            <h4 data-toc-skip class="date">2026-12-19</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/mcglm.Rmd" class="external-link"><code>vignettes/mcglm.Rmd</code></a></small>
       <div class="d-none name"><code>mcglm.Rmd</code></div>
@@ -303,8 +303,16 @@ and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>⋅</mi><mo>∣</mo><mi>ℓ</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(\cdot \mid \ell, x)</annotation></semantics></math>
 the response density (Poisson, Bernoulli, or normal with an estimated
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>σ</mi><annotation encoding="application/x-tex">\sigma</annotation></semantics></math>).
-<code>ec</code>, <code>il</code> and <code>onestep</code> need a count
-response for Poisson and a 0/1 response for the binomial family.</p>
+<code>weights</code> are frequencies. A binomial response may be 0/1 or,
+as in <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>, <code>cbind(successes, failures)</code> or a
+proportion of successes with <code>weights</code> = trials: it is then
+fitted as the equivalent 0/1 rows (one row of successes and one of
+failures per group, with those counts as frequencies), so the estimates
+and standard errors of every method are those of the ungrouped data.
+<code>ec</code>, <code>il</code> and <code>onestep</code> also need a
+count response for Poisson. Rows with a missing value in the response,
+the <code><a href="../reference/mc.html">mc()</a></code> variable or a covariate are dropped, as in
+<code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>.</p>
 <div class="section level3">
 <h3 id="how-they-relate">How they relate<a class="anchor" aria-label="anchor" href="#how-they-relate"></a>
 </h3>
@@ -364,9 +372,25 @@ Section 3.5).</li>
 approximations to <code>cs</code> derived under misclassification
 probabilities that shrink with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-(Battaglia et al., 2025); with fixed misclassification <code>bcm</code>
-is close to <code>cs</code> and <code>bca</code> keeps a first-order
-bias.</li>
+(Battaglia et al., 2025). With fixed misclassification <code>bca</code>
+keeps a first-order bias. <code>bcm</code> is one Newton step from the
+naive estimate towards the root of the <code>cs</code> equation: it
+equals <code>cs</code> for the identity link, and for other links it
+keeps a bias of second order in the misclassification rates. That bias
+is small for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">K = 2</annotation></semantics></math>
+and moderate rates (0.015 on a coefficient of 1 in a Poisson simulation
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>01</mn></msub><mo>=</mo><mn>0.15</mn></mrow><annotation encoding="application/x-tex">p_{01} = 0.15</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>10</mn></msub><mo>=</mo><mn>0.20</mn></mrow><annotation encoding="application/x-tex">p_{10} = 0.20</annotation></semantics></math>)
+but not in general: in a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">K = 3</annotation></semantics></math>
+Poisson simulation with off-diagonal rates of 0.05–0.15 it was 0.10 on a
+coefficient of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.6</mn></mrow><annotation encoding="application/x-tex">-0.6</annotation></semantics></math>
+at every sample size, where <code>cs</code> was unbiased.
+<code>iterate = TRUE</code> iterates <code>bcm</code> to the
+<code>cs</code> solution.</li>
 </ul>
 </div>
 <div class="section level3">
@@ -374,10 +398,21 @@ bias.</li>
 </h3>
 <p>With known probabilities:</p>
 <ul>
-<li>naive, BCA, BCM:
+<li>naive:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>A</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mi>C</mi><msup><mi>A</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">A^{-1} C A^{-1}</annotation></semantics></math>;</li>
+<li>BCA, BCM: the sandwich of their estimating equations stacked with
+the naive score, which is valid at fixed misclassification
+probabilities. <code>vcov_corrected = FALSE</code> gives the
+drifting-regime formula
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>A</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mi>C</mi><msup><mi>A</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">A^{-1} C A^{-1}</annotation></semantics></math>
-(drifting-regime formula); <code>vcov_corrected = TRUE</code> gives a
-more conservative BCA/BCM sandwich;</li>
+of Battaglia et al. (2025) instead; it assumes rates that shrink with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+and is too small otherwise (with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>01</mn></msub><mo>=</mo><mn>0.15</mn></mrow><annotation encoding="application/x-tex">p_{01} = 0.15</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>10</mn></msub><mo>=</mo><mn>0.20</mn></mrow><annotation encoding="application/x-tex">p_{10} = 0.20</annotation></semantics></math>
+its standard errors were 0.6–0.75 of the Monte Carlo standard deviation,
+and at rates of 2–3% the two agree);</li>
 <li>CS, SUB, EC, CS-AKN: the Z-estimator sandwich
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>J</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mi>S</mi><msup><mi>J</mi><mrow><mi>−</mi><mi>⊤</mi></mrow></msup></mrow><annotation encoding="application/x-tex">J^{-1} S J^{-\top}</annotation></semantics></math>
 (EC with the Louis-identity Jacobian);</li>
@@ -415,7 +450,7 @@ or posterior variances are available; see the validation vignette.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>estimate <span class="op">=</span> <span class="va">gamma_hat</span>, se <span class="op">=</span> <span class="va">se_gamma</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;          naive   bca   bcm    cs   sub    ec    il cs_akn</span></span>
 <span><span class="co">#&gt; estimate 0.680 0.818 0.854 0.855 0.855 0.853 0.853  0.856</span></span>
-<span><span class="co">#&gt; se       0.028 0.029 0.029 0.036 0.036 0.032 0.032  0.036</span></span></code></pre></div>
+<span><span class="co">#&gt; se       0.028 0.034 0.036 0.036 0.036 0.032 0.032  0.036</span></span></code></pre></div>
 <p>The true effect is
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>γ</mi><mn>0</mn></msub><mo>=</mo><mn>0.8</mn></mrow><annotation encoding="application/x-tex">\gamma_0 = 0.8</annotation></semantics></math>.
 The naive estimate, 0.680, is attenuated; the corrected estimates lie
@@ -715,18 +750,35 @@ fits; every true category needs correctly classified audited units.</p>
 <div class="section level3">
 <h3 id="one-step-joint-mixture-likelihood">One-step (joint mixture likelihood)<a class="anchor" aria-label="anchor" href="#one-step-joint-mixture-likelihood"></a>
 </h3>
-<p>With <code>fix_omega = FALSE</code> (default) the one-step estimator
-estimates the mixture weights jointly with
+<p>When misclassification probabilities are supplied, the one-step
+estimator uses them as fixed mixture weights
+(<code>fix_omega = TRUE</code>, the default in that case) and equals
+<code>il</code> and <code>ec</code>. Without them, or with
+<code>fix_omega = FALSE</code>, it estimates the mixture weights jointly
+with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ψ</mi><annotation encoding="application/x-tex">\psi</annotation></semantics></math>
-from the main study alone, so it needs no misclassification
-probabilities but relies on the mixture being identified by the response
-distribution; with <code>fix_omega = TRUE</code> and known probabilities
-it equals <code>il</code> and <code>ec</code>. It uses
-<code>RTMB</code>.</p>
+from the main study alone. That needs no misclassification probabilities
+but relies on the response distribution to identify the mixture: a
+mixture of Poisson or of normal distributions is not Poisson or normal,
+so those families work, whereas a mixture of Bernoulli distributions is
+again Bernoulli. For a 0/1 response the free-weight estimator is
+therefore not identified (only weakly, through the functional form in
+the covariates) and <code><a href="../reference/mcglm.html">mcglm()</a></code> warns; in a simulation with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>2000</mn></mrow><annotation encoding="application/x-tex">n = 2000</annotation></semantics></math>
+and a true coefficient of 0.8 its estimates ranged from 0.5 to 15. It
+uses <code>RTMB</code>.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit_os</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
+<code class="sourceCode R"><span><span class="co"># Pi supplied: fixed weights, the same estimate as "il" and "ec"</span></span>
+<span><span class="va">fit_os</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>                method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"onestep"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_os</span>, method <span class="op">=</span> <span class="st">"onestep"</span><span class="op">)</span></span>
+<span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
+<span><span class="co">#&gt;   0.8859932  -0.5139491   0.6958782</span></span>
+<span></span>
+<span><span class="co"># no Pi: the weights are estimated (count response, so identified)</span></span>
+<span><span class="va">fit_free</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/mcglm.html">mcglm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="op">+</span> <span class="va">x1</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
+<span>                  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"naive"</span>, <span class="st">"onestep"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_free</span>, method <span class="op">=</span> <span class="st">"onestep"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;       gamma (Intercept)          x1 </span></span>
 <span><span class="co">#&gt;   0.8492809  -0.5019135   0.6972155</span></span></code></pre></div>
 </div>
@@ -811,7 +863,8 @@ misclassification <code>bca</code> keeps a first-order bias.</li>
 <li>
 <strong>No information on the misclassification:</strong>
 <code>onestep</code> with free mixture weights, if the response
-distribution identifies the mixture.</li>
+distribution identifies the mixture (Poisson or Gaussian; not a 0/1 or
+multinomial response).</li>
 <li>
 <strong>Multinomial response:</strong> <code>naive</code> and
 <code>onestep</code> only.</li>
@@ -832,10 +885,15 @@ per method;</li>
 estimator; <code>fit$se</code> holds all standard errors;</li>
 <li>
 <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>, <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code>,
-<code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code> – on the original (proxy) data;</li>
+<code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code> – at the original (proxy) data; for the
+corrected methods the fitted values take the proxy as the category at
+which to predict (see <code><a href="../reference/fitted.mcglm.html">?fitted.mcglm</a></code>), and
+<code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> accepts <code>newdata</code>;</li>
 <li>
 <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code>, <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">BIC()</a></code>,
-<code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> – for the naive and one-step fits;</li>
+<code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> – for the naive and one-step fits (on different
+scales: the one-step likelihood is that of the response and the proxy
+jointly, so the two are not comparable);</li>
 <li>
 <code>fit$nuisance</code>, <code>fit$mc_estimate</code>,
 <code>fit$convergence</code> – estimated misclassification quantities

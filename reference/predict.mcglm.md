@@ -1,6 +1,14 @@
 # Linear-predictor or response predictions
 
-Currently supports in-sample prediction only.
+Predictions \\\psi^\top \xi\\ (`type = "link"`) or \\\mu(\psi^\top
+\xi)\\ (`type = "response"`) at the coefficients of the chosen method,
+in sample or for `newdata`. The value of the
+[`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) variable
+is used as the category at which to predict: without `newdata` that is
+the observed proxy \\\hat Z_i\\ (see
+[`fitted.mcglm`](https://ojalab.github.io/mismeasured/reference/fitted.mcglm.md)
+for what this means for the corrected methods); in `newdata` supply the
+true category when it is known. Not available for multinomial fits.
 
 ## Usage
 

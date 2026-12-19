@@ -16,8 +16,16 @@ BCA for multicategory misclassification
   Pi,
   pi_z,
   iterate = FALSE,
-  max_iter = 50,
+  max_iter = 500,
   tol = 1e-08,
-  wt = NULL
+  wt = NULL,
+  details = FALSE
 )
 ```
+
+## Arguments
+
+- details:
+
+  If `TRUE`, return a list with `coefficients`, `converged` and
+  `iterations` instead of the coefficients.

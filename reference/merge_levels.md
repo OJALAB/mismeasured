@@ -7,15 +7,14 @@ vector (e.g. the
 [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) variable
 in the data) or to a
 [`validation_sample`](https://ojalab.github.io/mismeasured/reference/validation_sample.md)
-(its true and proxy categories, and the stratum sizes of a
-`strata = "z_hat"` design). Labels not in the mapping are kept. The
+(its true and proxy categories). Labels not in the mapping are kept. The
 merged levels keep the order of their first original level, so the
 baseline category stays first.
 
 ## Usage
 
 ``` r
-merge_levels(x, mapping, step = NULL)
+merge_levels(x, mapping, step = NULL, z_hat = NULL, main_weights = NULL)
 ```
 
 ## Arguments
@@ -33,9 +32,39 @@ merge_levels(x, mapping, step = NULL)
   For an `"mc_merge"` object, the step whose mapping is used (default:
   the last).
 
+- z_hat:
+
+  The *unmerged* main-study proxies (the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)
+  variable before `merge_levels()`); needed for an internal validation
+  sample with `strata = "z_hat"` when the mapping merges proxy
+  categories.
+
+- main_weights:
+
+  Optional main-study frequency weights, used with `z_hat` for the
+  stratum sizes of an internal audit.
+
 ## Value
 
 The recoded factor, or the recoded validation sample.
+
+## Details
+
+An audit stratified by the proxy (`strata = "z_hat"`) was sampled within
+the *unmerged* proxy categories, each with its own sampling fraction.
+When the mapping merges proxy categories, the merged sample therefore
+keeps the unmerged proxies as its strata (with their frame sizes
+`N_strata`), so that the design weights \\N_h / n_h\\ are those of the
+audit and the estimate from the merged sample equals the collapsed
+estimate from the unmerged one. Recomputing the weights within the
+merged categories would weight units sampled at different rates equally
+and bias \\\hat\Pi\\ and the prevalence. An internal audit takes its
+proxies from the main study, so for it the unmerged main-study proxies
+have to be given in `z_hat`. Selection into the merged audit depends on
+the unmerged proxy, which the merged model does not condition on; use
+`control_mc(beta_equation = "weighted")` for the regression equation of
+an internal audit.
 
 ## Examples
 

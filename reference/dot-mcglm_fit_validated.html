@@ -9,7 +9,7 @@ estimating function depends on the misclassification probabilities."></head><bod
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -64,7 +64,8 @@ estimating function depends on the misclassification probabilities.</p>
 <span>  true_fun <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  psi_fixed <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  warn <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  beta_equation <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  beta_equation <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  yi_selection <span class="op">=</span> <span class="st">"proxy"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -123,6 +124,12 @@ estimators whose point estimate comes from elsewhere).</p></dd>
 <code>"none"</code> keeps the corrected score on every row (no true-category
 rows), for methods whose estimate does not use the audit's true
 categories.</p></dd>
+
+
+<dt id="arg-yi-selection">yi_selection<a class="anchor" aria-label="anchor" href="#arg-yi-selection"></a></dt>
+<dd><p>Designs under which the method's unweighted
+<code>"yi"</code> equation is unbiased, for <code>beta_equation = "auto"</code>
+(see <code>.mcglm_beta_equation</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">

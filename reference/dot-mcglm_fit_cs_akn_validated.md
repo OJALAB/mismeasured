@@ -24,3 +24,12 @@ regression estimates or their covariance.
   control = control_mc()
 )
 ```
+
+## Details
+
+The corrected score is unbiased given \\(Y, Z, x)\\ when \\\Pr(\hat Z
+\mid Z)\\ is \\\Pi\\. Among the rows left out of an internal audit that
+was selected on the proxy it is not, so `beta_equation = "auto"` uses
+the unweighted `"yi"` equation only for a simple random audit and the
+design-weighted one otherwise; an explicit `"yi"` with a
+proxy-stratified audit gives a warning.

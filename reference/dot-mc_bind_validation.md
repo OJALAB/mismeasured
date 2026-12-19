@@ -46,4 +46,4 @@ functions.
 List with `type`, `z`, `proxy` (0-based codes), `index`, `n`, `d`
 (design weights), `w_v` (frequency weights of validation rows), `strata`
 (factor or `NULL`), `N`, `N_h` (frame size per validation unit's
-stratum), `estimator`, `user_weights` and `levels`.
+stratum), `estimator`, `user_weights`, `sampling` and `levels`.

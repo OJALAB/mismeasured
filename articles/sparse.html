@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,7 @@
                         <h4 data-toc-skip class="author">Maciej
 Beręsewicz</h4>
             
-            <h4 data-toc-skip class="date">2026-12-18</h4>
+            <h4 data-toc-skip class="date">2026-12-19</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/OJALAB/mismeasured/blob/main/vignettes/sparse.Rmd" class="external-link"><code>vignettes/sparse.Rmd</code></a></small>
       <div class="d-none name"><code>sparse.Rmd</code></div>
@@ -273,12 +273,37 @@ enters the derivative
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
 but not the meat
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-(it is not random), and
+(it is not random). That is the whole covariance only when
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
-are treated as fixed. The induced likelihood (<code>"il"</code>), which
-estimates
+are given (<code>concentration =</code>,
+<code>target = "matrix"</code>). When they are estimated from the audit
+(the default),
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mspace width="0.167em"></mspace><mi>T</mi></mrow><annotation encoding="application/x-tex">c\,T</annotation></semantics></math>
+is as random as the counts: with a pooled target and a large
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>c</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat c</annotation></semantics></math>
+the estimate <em>is</em> the target, and its error is that of the pooled
+accuracy, not zero. <code><a href="../reference/estimate_mc.html">estimate_mc()</a></code> therefore applies the
+delta method to the whole map from the table of counts to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mover><mi mathvariant="normal">Π</mi><mo accent="true">̂</mo></mover><mrow><mi>E</mi><mi>B</mi></mrow></msup><annotation encoding="application/x-tex">\hat\Pi^{EB}</annotation></semantics></math>,
+target and concentration included (the concentration is held fixed where
+the search stops at a bound, where the estimator is not differentiable),
+and the regression methods inherit it through the stacked sandwich. One
+case needs a convention: with a <em>given</em> target matrix and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>c</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat c</annotation></semantics></math>
+at its upper bound the estimate is the target and nothing in it varies
+with the audit, so the delta method would report standard errors of
+zero, as if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+were known. The audit only failed to tell
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+from the target, so the covariance reported is that of the unshrunk
+estimate (the audit’s own precision). This is conservative when the
+target holds and keeps the intervals honest when it is slightly off. The
+intervals are still centred on a shrunken estimate: where the truth is
+far from the target they undercover because of the bias, not the
+variance. The induced likelihood (<code>"il"</code>), which estimates
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
 jointly with the regression, maximises the penalised likelihood
 <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><munder><mo>∑</mo><mi>i</mi></munder><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><munder><mo>∑</mo><mi>ℓ</mi></munder><msub><mi mathvariant="normal">Π</mi><mrow><msub><mover><mi>z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub><mi>ℓ</mi></mrow></msub><mspace width="0.167em"></mspace><msub><mi>π</mi><mi>ℓ</mi></msub><mspace width="0.167em"></mspace><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>∣</mo><mi>ℓ</mi><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mspace width="0.278em"></mspace><mo>+</mo><mspace width="0.278em"></mspace><munder><mo>∑</mo><mrow><mi>j</mi><mi>ℓ</mi></mrow></munder><mi>c</mi><mspace width="0.167em"></mspace><msub><mi>T</mi><mrow><mi>j</mi><mi>ℓ</mi></mrow></msub><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><msub><mi mathvariant="normal">Π</mi><mrow><mi>j</mi><mi>ℓ</mi></mrow></msub><mo>,</mo></mrow><annotation encoding="application/x-tex">
@@ -289,7 +314,25 @@ prior; its M-step for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
 adds
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mspace width="0.167em"></mspace><mi>T</mi></mrow><annotation encoding="application/x-tex">c\,T</annotation></semantics></math>
-to the expected counts.</p>
+to the expected counts. When
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+are estimated from the audit (<code>estimator = "eb"</code>), each
+audited unit also contributes the derivative of the penalty
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo stretchy="false" form="prefix">(</mo><mi>T</mi><mo>−</mo><mi mathvariant="normal">Π</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c(T - \Pi)</annotation></semantics></math>
+with respect to the table of counts to the meat of its sandwich. These
+rows sum to zero, so the estimate is unchanged, and they carry the
+sampling variation of the target and the concentration into the standard
+errors (without them the standard errors of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
+go to zero as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>c</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat c</annotation></semantics></math>
+grows). With a given target matrix and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>c</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat c</annotation></semantics></math>
+at its upper bound the prior’s curvature is left out of the covariance,
+the same convention as above. A <code>"dirichlet"</code> prior is fixed
+and needs neither.</p>
 </div>
 </div>
 <div class="section level2">
@@ -343,9 +386,15 @@ prevalence): draw
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi mathvariant="normal">Π</mi><mrow><mi>⋅</mi><mi>ℓ</mi></mrow><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msubsup><mo>∼</mo><mrow><mi mathvariant="normal">Dirichlet</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mrow><mi>⋅</mi><mi>ℓ</mi></mrow></msub><mo>+</mo><mi>c</mi><mspace width="0.167em"></mspace><msub><mi>T</mi><mrow><mi>⋅</mi><mi>ℓ</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Pi^{(b)}_{\cdot\ell} \sim \operatorname{Dirichlet}(C_{\cdot\ell} + c\,
 T_{\cdot\ell})</annotation></semantics></math> (Jeffreys
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><annotation encoding="application/x-tex">\tfrac12</annotation></semantics></math>
-per cell without shrinkage) and
+per cell without shrinkage, and for a given target matrix with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>c</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat c</annotation></semantics></math>
+at its upper bound) and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>π</mi><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msup><annotation encoding="application/x-tex">\pi^{(b)}</annotation></semantics></math>
-from its Dirichlet posterior (or by EM from the main study), refit with
+from its Dirichlet posterior (or by EM from the main study; for a
+weighted audit with <code>estimator = "ht"</code> as the weighted totals
+over the frame size
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>),
+refit with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msup><mi mathvariant="normal">Π</mi><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msup><mo>,</mo><msup><mi>π</mi><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Pi^{(b)}, \pi^{(b)})</annotation></semantics></math>
 treated as known, and combine (Rubin, 1987)
 <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi mathvariant="normal">Var</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mover><mi>V</mi><mo accent="true">‾</mo></mover><mo>+</mo><mo minsize="180%" maxsize="180%" stretchy="true" form="prefix">(</mo><mn>1</mn><mo>+</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><mo minsize="180%" maxsize="180%" stretchy="true" form="postfix">)</mo><msub><mrow><mi mathvariant="normal">Var</mi><mo>⁡</mo></mrow><mi>b</mi></msub><mo stretchy="false" form="prefix">(</mo><msup><mover><mi>ψ</mi><mo accent="true">̂</mo></mover><mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow></msup><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="2.0em"></mspace><mover><mi>V</mi><mo accent="true">‾</mo></mover><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munder><mo>∑</mo><mi>b</mi></munder><msubsup><mi>V</mi><mi>b</mi><mtext mathvariant="normal">cond</mtext></msubsup><mi>.</mi></mrow><annotation encoding="application/x-tex">
@@ -356,7 +405,14 @@ treated as known, and combine (Rubin, 1987)
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Π</mi><annotation encoding="application/x-tex">\Pi</annotation></semantics></math>
 itself) and <code>"bca"</code>/<code>"bcm"</code> (whose conditional
 covariances understate the fixed-misclassification variance) keep the
-delta-method covariance.</li>
+delta-method covariance. For an audit with unequal design weights or
+strata, the Dirichlet draw is replaced by its weighted form: a Dirichlet
+draw is a set of Gamma draws divided by their sum, and each audited
+unit’s
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">Exp</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\operatorname{Exp}(1)</annotation></semantics></math>
+share of them is multiplied by its design weight (scaled to mean 1
+within each stratum), so that the spread of the draws follows the
+design.</li>
 </ul>
 <p>The bootstrap and the posterior are useful when
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>n</mi><mi>ℓ</mi></msub><annotation encoding="application/x-tex">n_\ell</annotation></semantics></math>
@@ -421,7 +477,7 @@ and the group targets:</p>
 <span>                                           groups <span class="op">=</span> <span class="va">groups</span>, on_ill <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>pooled <span class="op">=</span> <span class="va">est_eb</span><span class="op">$</span><span class="va">shrinkage</span><span class="op">$</span><span class="va">c</span>, groups <span class="op">=</span> <span class="va">est_gr</span><span class="op">$</span><span class="va">shrinkage</span><span class="op">$</span><span class="va">c</span><span class="op">)</span></span>
 <span><span class="co">#&gt;    pooled    groups </span></span>
-<span><span class="co">#&gt;  88.34185 477.50262</span></span>
+<span><span class="co">#&gt;  88.34235 477.50200</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">est_gr</span><span class="op">$</span><span class="va">Pi</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;             z</span></span>
 <span><span class="co">#&gt; z_hat        clerk sales service craft operator elementary</span></span>
@@ -476,11 +532,11 @@ vignette fast; it works the same way for every method but refits
 <span>            bootstrap   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu">se_sales</span><span class="op">(</span><span class="va">fit_boot</span>, <span class="st">"sub"</span><span class="op">)</span>, <span class="cn">NA</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">se</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;               sub    il</span></span>
-<span><span class="co">#&gt; delta       0.054 0.052</span></span>
+<span><span class="co">#&gt; delta       0.059 0.055</span></span>
 <span><span class="co">#&gt; conditional 0.053 0.052</span></span>
 <span><span class="co">#&gt; bootstrap   0.056    NA</span></span></code></pre></div>
 <p>Here the three standard errors of <code>"sub"</code> are close (delta
-0.054, conditional 0.053, bootstrap 0.056): with a concentration of 478
+0.059, conditional 0.053, bootstrap 0.056): with a concentration of 478
 the shrunk
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi mathvariant="normal">Π</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat\Pi</annotation></semantics></math>
 draws most of its information from the group structure, so its
@@ -853,8 +909,10 @@ units finite; not with <code>"onestep"</code>,
 <td>yes</td>
 <td>yes</td>
 <td>
-<code><a href="../reference/merge_levels.html">merge_levels()</a></code> recodes the data’s proxy and the audit
-(and z_hat stratum sizes)</td>
+<code><a href="../reference/merge_levels.html">merge_levels()</a></code> recodes the data’s proxy and the audit;
+an audit stratified on the proxy keeps its unmerged strata and their
+sizes (an internal one needs <code>z_hat =</code> the unmerged
+proxies)</td>
 </tr>
 </tbody>
 </table>

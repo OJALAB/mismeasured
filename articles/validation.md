@@ -239,16 +239,34 @@ fit2_il0 <- mcglm(y ~ mc(z) + x1, data = df, method = "il",
                   mc_control = control_mc(il_feedback = 0))
 fit2_il0$transport_test
 #> Score test of the audit's misclassification probabilities in the main study
-#>   statistic = 23.24 on 2 df, p = 8.995e-06
+#>   statistic = 19.4 on 2 df, p = 6.124e-05
 #>   by true class (errors of that class):
 #>  class statistic df   p_value
-#>      0      4.80  1   0.02846
-#>      1     23.15  1 1.502e-06
+#>      0     10.90  1 0.0009613
+#>      1     11.48  1 0.0007035
 ```
 
-The test has power when the outcome separates the classes; with a weak
-association between $`y`$ and the category the regression data say
-little about $`\Pi`$ and the test rarely rejects.
+The test is evaluated at the joint fit (`il_feedback = 1`, the fit under
+the null hypothesis that `df` shares the benchmark’s $`\Pi`$). It has
+power when the outcome separates the classes; with a weak association
+between $`y`$ and the category the regression data say little about
+$`\Pi`$ and the test rarely rejects. A 0/1 outcome is the extreme case:
+with $`K`$ proxy categories the regression data have $`2K - 1`$ free
+cell probabilities per covariate pattern, which the $`K`$ class means
+and $`K - 1`$ prevalences use up, so $`\Pi`$ is identified only through
+the benchmark’s prevalence and the functional form of the covariates.
+The test is then conservative and has little power,
+[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+warns, and a large p-value is not evidence that $`\Pi`$ transports. With
+fewer than about ten audited units of an error type the chi-squared
+approximation is rough and the test rejects somewhat too often (about 8%
+at the 5% level for three categories and 400 audited units); the printed
+test notes both cases.
+
+With an internal audit, `il_feedback = 0` estimates $`\Pi`$ from the
+audited rows with their design weights (the estimate of
+[`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)),
+so a declared design, such as `strata = "z_hat"`, is respected.
 
 ## Scenario 3: internal simple random subsample
 
@@ -261,9 +279,9 @@ val3 <- validation_sample(z = df$z_true[idx3], index = idx3)
 fit3 <- mcglm(y ~ mc(z) + x1, data = df, method = "sub", validation = val3)
 coef(summary(fit3))$sub
 #>               Estimate Std. Error   z value     Pr(>|z|)
-#> gamma        0.7931603 0.04944771 16.040385 6.673940e-58
-#> (Intercept) -0.2945008 0.03135139 -9.393547 5.801284e-21
-#> x1           0.4990998 0.01288890 38.723214 0.000000e+00
+#> gamma        0.7931603 0.04944712 16.040576 6.653467e-58
+#> (Intercept) -0.2945008 0.03135113 -9.393625 5.796993e-21
+#> x1           0.4990998 0.01288884 38.723415 0.000000e+00
 fit3$nuisance$sub$beta_equation
 #> [1] "yi"
 ```
@@ -271,8 +289,25 @@ fit3$nuisance$sub$beta_equation
 The proxies of the audited rows are read from `df`. The audited rows
 also enter the regression with their **true** category, replacing the
 corrected score (Yi, Yan, Liao and Spiegelman, 2019, eq. 23;
-`beta_equation = "yi"`). This uses the extra information and is valid
-whenever selection into the audit depends only on $`(\hat Z, x)`$.
+`beta_equation = "yi"`). This uses the extra information. It is valid
+when the corrected score still has mean zero among the rows that were
+*not* audited, which depends on the method:
+
+- `"sub"`: selection into the audit may depend on $`(\hat Z, x)`$, but
+  not on the outcome;
+- `"ec"`: selection may depend on the observed $`(y, \hat Z, x)`$;
+- `"cs_akn"`: selection must not depend on the proxy $`\hat Z`$ (given
+  $`y`$, $`x`$ and the true category).
+
+`beta_equation = "auto"` (the default) uses this equation only for
+designs that are known to satisfy the method’s condition: a simple
+random audit for every method, and an audit declared with
+`strata = "z_hat"` for `"sub"` and `"ec"`. In every other case
+(user-supplied strata or design weights, which may depend on the
+outcome, and `"cs_akn"` with a proxy-stratified audit) it uses the
+design-weighted equation of Scenario 5, which is valid for any known
+inclusion probabilities. `"il"` uses the likelihood of the audited rows
+and needs neither.
 
 ## Scenario 4: audit stratified by the predicted category
 
@@ -385,8 +420,8 @@ fit5$nuisance$sub$beta_equation
 #> [1] "weighted"
 ```
 
-With design weights, `beta_equation = "auto"` switches to the
-design-weighted estimating equation
+With design weights or user-supplied strata, `beta_equation = "auto"`
+switches to the design-weighted estimating equation
 
 ``` math
 \sum_{i} U_i(\psi) + \sum_{i \in V} d_i\{S_i(\psi) - U_i(\psi)\} = 0,
@@ -395,8 +430,15 @@ design-weighted estimating equation
 where the first sum runs over all rows of `df`, $`V`$ is the audit,
 $`U`$ the corrected score and $`S`$ the score at the true category. It
 is unbiased for any known inclusion probabilities, including selection
-that depends on the outcome. Both equations can be requested explicitly
-with `control_mc(beta_equation = "yi")` or `"weighted"`.
+that depends on the outcome, and for any corrected score $`U`$. It is
+less precise than the unweighted equation of Scenario 3, so when
+user-supplied strata or weights depend only on the proxy and the model’s
+covariates, request `control_mc(beta_equation = "yi")` for `"sub"` or
+`"ec"`. `"cs_akn"` uses the design-weighted equation for every internal
+audit selected on the proxy, including `strata = "z_hat"`: among the
+rows left out of such an audit the proxy no longer follows $`\Pi`$ given
+the true category, and the unweighted equation is biased (an explicit
+`beta_equation = "yi"` warns).
 
 ### Hajek or Horvitz–Thompson
 
@@ -422,7 +464,20 @@ The misclassification matrix is a ratio of two weighted totals and is
 the same under both. The prevalence differs: Hajek divides by
 $`\sum d_i`$, HT by the frame size $`N`$ (for an internal audit, the
 number of rows of `df`). Hajek is the usual choice; HT is exactly
-design-unbiased for totals when $`N`$ is known.
+design-unbiased for totals when $`N`$ is known. The standard errors of
+the HT prevalence treat the audit’s size as fixed. For an internal audit
+drawn as a simple random or proxy-stratified sample they use the
+finite-population (two-phase) variance; with `weights =` an internal
+audit is taken as drawn independently unit by unit (Poisson sampling).
+For an *external* audit with unequal weights the size is taken as fixed
+by default. If it was itself random (each unit of the frame drawn
+independently with its own probability), the HT total also varies with
+the realised size and the default standard error is too small (by about
+20% in our simulations): declare the design with
+`validation_sample(..., sampling = "poisson")`, which gives the HT
+prevalence the variance of Poisson sampling from the frame of `N` units
+(delta method, bootstrap and posterior alike). The Hajek ratio does not
+depend on the realised size and is the same under both declarations.
 
 ## Scenario 6: external audit stratified by predicted class
 
@@ -640,7 +695,7 @@ knitr::kable(comparison, digits = 3)
 | 3 internal SRS | 500 | 0.793 | 0.049 | -0.295 | 0.031 |
 | 4 internal, strata declared | 500 | 0.755 | 0.044 | -0.276 | 0.030 |
 | 4 internal, strata ignored | 500 | 0.755 | 0.044 | -0.276 | 0.030 |
-| 4 strata declared, EM prevalence | 500 | 0.755 | 0.045 | -0.276 | 0.031 |
+| 4 strata declared, EM prevalence | 500 | 0.755 | 0.044 | -0.276 | 0.030 |
 | 4 strata ignored, EM prevalence | 500 | 0.825 | 0.057 | -0.243 | 0.024 |
 | 5 internal, weights (Hajek) | 562 | 0.763 | 0.100 | -0.305 | 0.054 |
 | 5 internal, weights (HT) | 562 | 0.764 | 0.101 | -0.305 | 0.054 |
@@ -689,9 +744,9 @@ gamma_table <- function(fit)
 fit3_all <- mcglm(y ~ mc(z) + x1, data = df, method = c("sub", "ec", "il"),
                   validation = val3)
 gamma_table(fit3_all)
-#>               naive        sub         ec         il
-#> estimate 0.54736121 0.79316028 0.77758983 0.77256867
-#> se       0.02716329 0.04944771 0.03679631 0.03493497
+#>               naive        sub        ec         il
+#> estimate 0.54736121 0.79316028 0.7775898 0.77256867
+#> se       0.02716329 0.04944712 0.0367963 0.03493473
 ```
 
 With an outcome-dependent audit (scenario 5), `"ec"` and `"sub"` rely on
@@ -720,10 +775,17 @@ standard errors match the sampling spread (see the package tests).
 ### When `"sub"`, `"cs"` or `"cs_akn"` find no solution
 
 In a model with only the category (and no covariates), `"sub"`, `"cs"`
-and `"cs_akn"` solve the same equations: the proxy-class means of $`y`$
-equal $`\Pi`$ applied to the true-class means. When the true-class means
-that solve them fall outside the range of $`y`$ (below 0 for a binary
-outcome, say), there is no solution and the solvers diverge.
+and `"cs_akn"` solve linear equations of the same form: the proxy-class
+means of $`y`$ are mixtures of the true-class means. `"cs_akn"` builds
+the mixture from $`\Pi`$ and the observed proxy shares, `"sub"` and
+`"cs"` from $`\Pi`$ and the prevalence $`\pi`$. The three systems, and
+their solutions, are identical when $`\pi = \Pi^{-1}\hat p`$ with
+$`\hat p`$ the proxy shares (the prevalence inferred from the proxies
+when no audit is given); with a prevalence taken from an audit or
+supplied by the user they differ, and so do the estimates. When the
+true-class means that solve them fall outside the range of $`y`$ (below
+0 for a binary outcome, say), there is no solution and the solvers
+diverge.
 [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
 then sets those methods’ estimates to `NA` and warns with a range test
 of the implied class means; `control_mc(on_no_root = "error")` stops
@@ -740,8 +802,8 @@ runs the same test on any fit:
 
 diagnose_mc(fit3_all)$range
 #>   class     mean         se status
-#> 1     0 0.845920 0.05894809 inside
-#> 2     1 1.891669 0.16390103 inside
+#> 1     0 0.845920 0.05412511 inside
+#> 2     1 1.891669 0.14954792 inside
 ```
 
 A class mean outside the range by more than two standard errors means
@@ -782,8 +844,8 @@ fit_dep <- mcglm(y ~ mc(z) + x1, data = df_dep,
                  validation = validation_sample(df_dep$z_true[idx_dep],
                                                 index = idx_dep))
 #> Warning: In the validation sample the true category of z is associated with the
-#> covariates (LR = 99.6, df = 1, p = <2e-16). sub/il assume a constant
-#> prevalence; consider prevalence_formula = ~ x1 or method = 'cs_akn'.
+#> covariates (LR = 114, df = 1, p = <2e-16). sub/il assume a constant prevalence;
+#> consider prevalence_formula = ~ x1 or method = 'cs_akn'.
 fit_dep_true <- glm(y ~ z_true + x1, family = poisson, data = df_dep)
 
 dep <- cbind(
@@ -795,18 +857,18 @@ dep <- cbind(
 rownames(dep) <- c("gamma", "x1", "se_gamma", "se_x1")
 round(dep, 3)
 #>          true Z (infeasible)   sub    il cs_akn
-#> gamma                  0.820 0.671 0.729  0.722
-#> x1                     0.487 0.578 0.567  0.522
-#> se_gamma               0.029 0.045 0.042  0.058
-#> se_x1                  0.013 0.015 0.014  0.022
+#> gamma                  0.811 0.756 0.768  0.875
+#> x1                     0.466 0.539 0.532  0.423
+#> se_gamma               0.029 0.052 0.040  0.086
+#> se_x1                  0.013 0.013 0.014  0.032
 ```
 
 The fit on the true category is the reference for this draw (its slope
-of `x1` is 0.487; the true value is 0.5). Against it, `"sub"` and `"il"`
-move the slope by +0.091 and +0.080: with $`Z`$ correlated with `x1`, a
+of `x1` is 0.466; the true value is 0.5). Against it, `"sub"` and `"il"`
+move the slope by +0.073 and +0.066: with $`Z`$ correlated with `x1`, a
 single prevalence makes them attribute part of the effect of $`Z`$ to
 `x1`, and this bias does not shrink with the sample size. `"cs_akn"`
-differs by +0.035, that is 1.6 of its standard errors (0.022), which is
+differs by -0.042, that is 1.3 of its standard errors (0.032), which is
 ordinary sampling variation; in repeated samples it is unbiased. Its
 standard errors are larger: it needs neither the independence of $`Z`$
 and $`x`$ nor a model for $`\Pr(Z \mid x)`$.
@@ -821,10 +883,10 @@ misclassification is) and warned about the prevalence:
 
 fit_dep$covariate_tests
 #>               check  part   statistic df      p.value   n note
-#> 1        prevalence Z ~ x 99.61252630  1 1.853286e-23 500     
-#> 2 misclassification   p01  0.08784287  1 7.669376e-01 298     
-#> 3 misclassification   p10  0.02305612  1 8.793112e-01 202     
-#> 4 misclassification   all  0.11089898  2 9.460598e-01 500
+#> 1        prevalence Z ~ x 114.1997547  1 1.178210e-26 500     
+#> 2 misclassification   p01   0.3281963  1 5.667231e-01 328     
+#> 3 misclassification   p10   0.1732176  1 6.772679e-01 172     
+#> 4 misclassification   all   0.5014139  2 7.782504e-01 500
 ```
 
 The remedy is a covariate-dependent prevalence, a multinomial logit for
@@ -845,14 +907,14 @@ dep_pm <- sapply(c("sub", "il"), function(m)
 rownames(dep_pm) <- c("gamma", "x1", "se_gamma", "se_x1")
 round(cbind(dep, model_sub = dep_pm[, "sub"], model_il = dep_pm[, "il"]), 3)
 #>          true Z (infeasible)   sub    il cs_akn model_sub model_il
-#> gamma                  0.820 0.671 0.729  0.722     0.770    0.824
-#> x1                     0.487 0.578 0.567  0.522     0.502    0.490
-#> se_gamma               0.029 0.045 0.042  0.058     0.062    0.045
-#> se_x1                  0.013 0.015 0.014  0.022     0.021    0.018
+#> gamma                  0.811 0.756 0.768  0.875     0.834    0.845
+#> x1                     0.466 0.539 0.532  0.423     0.449    0.446
+#> se_gamma               0.029 0.052 0.040  0.086     0.065    0.042
+#> se_x1                  0.013 0.013 0.014  0.032     0.021    0.016
 ```
 
 With the prevalence model the slopes of `"sub"` and `"il"` differ from
-the true-category fit by +0.015 and +0.003, and they keep smaller
+the true-category fit by -0.017 and -0.020, and they keep smaller
 standard errors than `"cs_akn"`. For an external audit, give its
 covariates with `validation_sample(z, z_hat, data = audit_df)`, or
 estimate the model from the regression data’s proxies with
@@ -895,7 +957,7 @@ errors.
 | External, same population | `(z, z_hat)` | assumes $`\Pi`$ and $`\pi`$ carry over |
 | External, different population | `(z, z_hat)` + `control_mc(prevalence = "em")` | only $`\Pi`$ carries over; `method = "ec"` is the two-step estimator |
 | Internal SRS | `(z, index = rows)` | audited rows use their true category |
-| Internal, fixed $`n`$ per predicted class | `(z, index = rows, strata = "z_hat")` | weights $`N_j/n_j`$ from the data |
+| Internal, fixed $`n`$ per predicted class | `(z, index = rows, strata = "z_hat")` | weights $`N_j/n_j`$ from the data; `"cs_akn"` uses the design-weighted equation |
 | Internal, unequal known probabilities | `(z, index = rows, weights = 1/p)` | design-weighted equation; Hajek or `estimator = "ht"` |
 | External, stratified | `(z, z_hat, strata = ..., N_strata = ...)` | stratum-centred variance |
 | True category depends on covariates | any of the above + `prevalence_formula = ~ x1 + ...`, or `method = "cs_akn"` | external audits with `prevalence = "validation"` need `validation_sample(data = )` |

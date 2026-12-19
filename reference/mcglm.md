@@ -29,8 +29,8 @@ mcglm(
   K = NULL,
   iterate = FALSE,
   jacobian = c("analytical", "numerical"),
-  fix_omega = FALSE,
-  vcov_corrected = FALSE,
+  fix_omega = NULL,
+  vcov_corrected = TRUE,
   weights = NULL,
   J = NULL,
   homoskedastic = TRUE,
@@ -132,10 +132,12 @@ mcglm(
 
   Latent prevalence: a scalar \\\pi = \Pr(Z = 1)\\ or one value
   \\\Pr(Z_i = 1 \mid x_i)\\ per observation (`K = 2`), or a \\K\\-vector
-  \\(\pi_0, \dots, \pi\_{K-1})\\ of class probabilities. If `NULL`,
-  `pi_z` is estimated from `z_hat` and `Pi` by maximum likelihood (EM;
-  equal to \\\Pi^{-1} \hat\pi\_{\text{obs}}\\ when that is a valid
-  probability vector, the boundary estimate with a warning otherwise).
+  \\(\pi_0, \dots, \pi\_{K-1})\\ of class probabilities, in the order of
+  the levels of a factor proxy or named by them (names are matched, as
+  for `Pi`). If `NULL`, `pi_z` is estimated from `z_hat` and `Pi` by
+  maximum likelihood (EM; equal to \\\Pi^{-1} \hat\pi\_{\text{obs}}\\
+  when that is a valid probability vector, the boundary estimate with a
+  warning otherwise).
 
 - Pi:
 
@@ -143,7 +145,16 @@ mcglm(
   Z = j - 1 \mid Z = \ell - 1)\\; columns must sum to 1. Extracted
   automatically from the
   [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) term
-  when using the formula interface.
+  when using the formula interface. Without dimnames, rows (proxy
+  category) and columns (true category) are taken in the order of the
+  factor levels of the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)
+  variable (or of the codes `0, ..., K-1`). When `Pi` has row or column
+  names and the
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)
+  variable is a factor or character vector, they are matched to its
+  levels *by name* (in any order), and names that are not the levels are
+  an error.
 
 - K:
 
@@ -152,9 +163,14 @@ mcglm(
 
 - iterate:
 
-  Logical. If `TRUE`, iterate the BCA/BCM updates to convergence (the
-  iterated BCM solves the corrected score equation; iterated BCA
-  performs Newton steps on the additive correction).
+  Logical. If `TRUE`, iterate the BCA/BCM updates to convergence. The
+  iterated BCM solves the corrected score equation, so it equals `"cs"`
+  and reports the CS sandwich. The iterated BCA is the fixed point of
+  \\\psi = \hat\psi - \hat I(\hat\psi)^{-1} \hat m(\psi)\\; it equals
+  `"cs"` for the identity link only. Convergence is recorded in
+  `$convergence`; an iteration that does not converge (for BCM: the
+  corrected score has no root) gives `NA` estimates with a warning, or
+  an error with `control_mc(on_no_root = "error")`.
 
 - jacobian:
 
@@ -167,22 +183,52 @@ mcglm(
 
 - fix_omega:
 
-  Logical. If `TRUE`, fix the mixture weights in the one-step estimator
-  at the values implied by the supplied misclassification parameters; if
-  `FALSE` (default), they are estimated jointly with \\\psi\\ via a
-  softmax parameterization.
+  Logical or `NULL`, for the one-step estimator. If `TRUE`, the mixture
+  weights \\\omega\_{j\ell} = \Pi\_{j\ell}\pi\_\ell\\ are fixed at the
+  values implied by the misclassification probabilities; if `FALSE`,
+  they are estimated jointly with \\\psi\\ via a softmax
+  parameterization and the supplied probabilities are not used (a
+  message says so). `NULL` (default) fixes the weights whenever the
+  probabilities are available (`Pi`, also inside
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md), or
+  `p01`, `p10` and `pi_z`, or `validation`) and estimates them
+  otherwise; versions up to 0.7.1 defaulted to `FALSE` and ignored a
+  supplied `Pi`. Free weights are identified by the response
+  distribution only: a mixture of Poisson or of normal distributions is
+  not Poisson or normal, but a mixture of Bernoulli (or multinomial)
+  distributions is again one, so for a 0/1 or multinomial response the
+  weights and \\\psi\\ are separated only through the functional form in
+  the covariates. `mcglm` then warns: in a simulation with a 0/1
+  response, \\n = 2000\\ and a true coefficient of 0.8 the free-weight
+  estimates ranged from 0.5 to 15.
 
 - vcov_corrected:
 
-  Logical. If `TRUE`, the BCA/BCM variance accounts for the additional
-  uncertainty due to plug-in estimation of \\\hat m(\hat\psi)\\ (joint
-  score-and-drift sandwich); if `FALSE` (default), the drifting-regime
-  asymptotic variance \\A^{-1} C A^{-1}\\ is used. Both share the same
-  point estimate.
+  Logical, for BCA and BCM with known probabilities. If `TRUE`
+  (default), their variance is the sandwich of the estimating equations
+  that define them, stacked with the naive score. It is valid at fixed
+  misclassification probabilities: besides the naive score it carries
+  the sampling variability of the estimated drift \\\hat m\\ and
+  information \\\hat I\\, and the dependence of the correction on
+  \\\hat\psi\\. If `FALSE`, the drifting-regime variance of Battaglia et
+  al. (2025) is used, the naive sandwich \\A^{-1} C A^{-1}\\ at the
+  naive estimate, which assumes misclassification probabilities that
+  shrink with \\n\\ and is too small otherwise: in simulations with
+  \\p\_{01} = 0.15\\, \\p\_{10} = 0.20\\ and \\n = 4000\\ its standard
+  errors for \\\gamma\\ were 0.61 to 0.74 of the Monte Carlo standard
+  deviation (BCM coverage 77–80%), against 0.95 to 1.03 for the default;
+  at rates of 2–3% the two agree. Both share the same point estimate.
+  Versions up to 0.7.1 defaulted to `FALSE`. With `validation` the
+  stacked sandwich is always used and includes the estimated
+  probabilities. Note that BCA keeps a first-order bias at fixed
+  probabilities, which no variance repairs; use `"sub"`, `"cs"` or
+  iterated BCM there.
 
 - weights:
 
-  Optional positive frequency weights of length \\n\\.
+  Optional positive frequency weights of length \\n\\; numbers of trials
+  for a binomial response given as a proportion (see the section on
+  grouped binomial responses).
 
 - J:
 
@@ -240,7 +286,8 @@ mcglm(
       [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)),
       `p01`, `p10`, or `pi_z` is then an error. With internal validation
       the validated rows enter the estimating equation through their
-      true category (see
+      true category, or through the design-weighted equation when the
+      audit has user-supplied strata or weights (see
       [`control_mc`](https://ojalab.github.io/mismeasured/reference/control_mc.md)`(beta_equation = )`).
       The reported covariance is the stacked sandwich for the regression
       and misclassification parameters (or conditional on the latter
@@ -277,8 +324,9 @@ mcglm(
       normalised to sum to \\n_V\\, give a pseudo-likelihood). The
       estimates are in `$nuisance$il`. With
       `control_mc(il_feedback = 0)` the main study does not inform
-      \\\Pi\\ (it comes from the audit alone), and `fit$transport_test`
-      tests whether the main study agrees with it.
+      \\\Pi\\ (it comes from the audit alone, with the design weights of
+      an internal audit), and `fit$transport_test` tests whether the
+      main study agrees with it.
 
   misclassification and prevalence models
 
@@ -299,18 +347,23 @@ mcglm(
       uncertainty. The prevalence is not used, so neither its source nor
       a dependence of \\Z\\ on \\x\\ matters; the design of the audit
       does (a \\\hat Z\\-stratified audit must be declared, otherwise
-      \\\hat\Pi\\ is biased).
+      \\\hat\Pi\\ is biased). With an internal audit selected on the
+      proxy, the corrected score is biased among the rows that were not
+      audited, so `beta_equation = "auto"` uses the design-weighted
+      equation for every internal audit that is not a simple random
+      sample; `"sub"` and `"ec"` are more precise for a \\\hat
+      Z\\-stratified audit.
 
   `"cs"`, `"bca"`, `"bcm"`, `"onestep"`
 
   :   use the estimated probabilities as plug-ins (their point estimates
-      do not use the audit's true categories; `"onestep"` needs
-      `fix_omega = TRUE`). Their covariance adds the uncertainty of the
-      estimated probabilities through the stacked estimating functions,
-      for any audit design: `"cs"` and `"onestep"` as Z-estimators,
-      `"bca"` and `"bcm"` through their estimating equations stacked
-      with the naive score. Probabilities supplied together with the
-      audit must equal its estimates.
+      do not use the audit's true categories; `"onestep"` uses fixed
+      weights, `fix_omega = FALSE` is an error). Their covariance adds
+      the uncertainty of the estimated probabilities through the stacked
+      estimating functions, for any audit design: `"cs"` and `"onestep"`
+      as Z-estimators, `"bca"` and `"bcm"` through their estimating
+      equations stacked with the naive score. Probabilities supplied
+      together with the audit must equal its estimates.
 
   With `NULL`, all methods condition on the supplied probabilities,
   including when `pi_z` is inferred from proxy frequencies.
@@ -378,10 +431,33 @@ An object of class `"mcglm"` with components:
 
   Frequency weights used (`NULL` if unweighted).
 
-- loglik_onestep, npar_onestep, vcov_onestep:
+- loglik_onestep, npar_onestep, vcov_onestep, fix_omega:
 
-  One-step log-likelihood, full optimized parameter count, and variance
-  (when `onestep` is fit).
+  One-step log-likelihood, full optimized parameter count, variance, and
+  whether the mixture weights were fixed (when `onestep` is fit).
+
+- onestep_par:
+
+  The optimised parameter vector of `"onestep"` (`theta`: coefficients,
+  free mixture weights if any, log residual scale for the gaussian
+  family) and `homoskedastic`; used by `estfun()` and `bread()`.
+
+- na.action:
+
+  Row numbers dropped for a missing value in the response, the proxy or
+  a covariate (absent when there are none).
+
+- trials:
+
+  For a grouped binomial response: `n`, the number of rows of the data,
+  and `row`, the data row of each 0/1 row of the fit.
+
+- convergence:
+
+  Named list with the convergence record of the iteratively solved
+  methods (`converged`, `iterations` and, for the root-finding methods,
+  the solver code `termcd`); `"bca"` and `"bcm"` have an entry when
+  `iterate = TRUE`.
 
 - call, formula:
 
@@ -514,17 +590,19 @@ explicit formulas.
 
 *Inference.* All estimators report an asymptotic variance through
 [`vcov.mcglm`](https://ojalab.github.io/mismeasured/reference/vcov.mcglm.md):
-\\A^{-1} C A^{-1}\\ for naive / BCA / BCM (Theorems on the two-step
-expansion and on bias-corrected estimators under drifting
-misclassification), \\J^{-1} S J^{-\top}\\ for CS (Z-estimator sandwich,
-with \\J = -(\hat I + \hat M)\\, \\S = E\[\phi_i \phi_i^\top\]\\), and
-the inverse Hessian of the integrated log-likelihood for one-step. SUB
-and EC use the Z-estimator sandwich \\J^{-1} S J^{-\top}\\ (EC with the
-Louis-identity Jacobian), or, with a validation sample, the stacked
-sandwich for the regression and misclassification parameters (Yi et al.,
-2019, Section 4.2). IL with a validation sample uses the sandwich of its
-joint (pseudo-)likelihood. See `vcov_corrected` below for an
-alternative, more conservative BCA/BCM sandwich.
+\\A^{-1} C A^{-1}\\ for naive; for BCA and BCM the sandwich of their
+estimating equations stacked with the naive score, which is valid at
+fixed misclassification probabilities (see `vcov_corrected`;
+`vcov_corrected = FALSE` gives \\A^{-1} C A^{-1}\\, the variance of the
+theorems on bias-corrected estimators under drifting misclassification);
+\\J^{-1} S J^{-\top}\\ for CS (Z-estimator sandwich, with \\J = -(\hat
+I + \hat M)\\, \\S = E\[\phi_i \phi_i^\top\]\\), and the inverse Hessian
+of the integrated log-likelihood for one-step. SUB and EC use the
+Z-estimator sandwich \\J^{-1} S J^{-\top}\\ (EC with the Louis-identity
+Jacobian), or, with a validation sample, the stacked sandwich for the
+regression and misclassification parameters (Yi et al., 2019, Section
+4.2). IL with a validation sample uses the sandwich of its joint
+(pseudo-)likelihood.
 
 ## Required inputs by method
 
@@ -538,8 +616,59 @@ supply parameters for methods you are not fitting.
 | `"bca"`, `"bcm"`, `"cs"` | `p01`/`p10`/`pi_z`, or `Pi`, or `validation` | `Pi` and `pi_z`, or `validation` |
 | `"cs_akn"` | `Pi` or `p01`/`p10`, or `validation` | `Pi`, or `validation` |
 | `"sub"`, `"ec"`, `"il"` | `p01`/`p10`/`pi_z` or `Pi` (+ `pi_z`), or `validation` | `Pi` (+ `pi_z`), or `validation` |
-| `"onestep"` (`fix_omega = FALSE`) | *none* (mixture weights estimated) | *none* |
-| `"onestep"` (`fix_omega = TRUE`) | `p01`, `p10`, `pi_z` | `Pi`, `pi_z` |
+| `"onestep"` (`fix_omega = FALSE`) | *none* (mixture weights estimated; not for 0/1 responses) | *none* |
+| `"onestep"` (`fix_omega = TRUE`) | `p01`, `p10`, `pi_z`, or `Pi` | `Pi` (+ `pi_z`) |
+
+## Grouped binomial responses and missing values
+
+`weights` are frequencies: a row with weight \\w\\ stands for \\w\\
+independent units with the same data. A binomial (or quasibinomial)
+response may also be given as in
+[`glm()`](https://rdrr.io/r/stats/glm.html): as
+`cbind(successes, failures)` in a formula (frequency weights then
+multiply the counts), or as the proportion of successes with `weights` =
+number of trials. It is fitted as the equivalent 0/1 data – for each row
+a row with `y = 1` and frequency weight successes and a row with `y = 0`
+and frequency weight failures – so every method, its standard errors and
+the validation-based variances are those of a call on the 0/1 rows: the
+trials of a row are independent units that share the proxy and the
+covariates (aggregated data). If a row is instead one unit observed
+repeatedly, so that its trials share the true category, they are
+correlated given the proxy and the standard errors are somewhat too
+small, as they are for the 0/1 rows. The stored `n`, `y`, `xi_hat`,
+`weights` and `estfun()` refer to the 0/1 rows (`trials$row` maps them
+to the rows of the data), while
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+[`residuals()`](https://rdrr.io/r/stats/residuals.html) have one value
+per row of the data; an internal `validation` unit is attached to both
+rows of its data row. A row of a
+[`cbind()`](https://rdrr.io/r/base/cbind.html) response without trials
+contributes nothing and has `NA` fitted values and residuals. A response
+strictly between 0 and 1 for which `weights * y` is not a whole number
+of successes (or without weights) is a fractional response: the
+estimating-equation methods are then quasi-likelihood fits with weights
+read as frequencies (a warning says so when weights are given),
+`"onestep"` warns that it has no likelihood, and `"ec"` and `"il"` are
+an error.
+
+Rows with a missing value (`NA`) in the response, in the
+[`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) variable
+(`z_hat`) or in a covariate (`x`) are dropped, as
+[`glm()`](https://rdrr.io/r/stats/glm.html) does under the default
+`na.action`, together with their `weights`, their per-observation `p01`,
+`p10` and `pi_z` and their entry in an internal `validation` sample
+(whose `index` is renumbered); the fit is identical to one on the
+complete rows, and `na.action` in the result lists the dropped rows (its
+attribute `"missing"` counts them by source) and
+[`print()`](https://rdrr.io/r/base/print.html) reports them. The matrix
+interface says how many rows were dropped;
+`options(na.action = "na.fail")` makes them an error. An
+[`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+object built on an internal validation sample cannot follow dropped rows
+and is an error in that case. Missing `weights`, missing values in the
+variables of `misclass_formula` or `prevalence_formula`, and missing
+values in `newdata` of
+[`predict()`](https://rdrr.io/r/stats/predict.html) remain errors.
 
 *Auto-derivations performed by* `mcglm`*:*
 
@@ -705,17 +834,17 @@ summary(fit)
 #> 
 #> --- BCA ---
 #>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.70558    0.04446   15.87   <2e-16 ***
-#> (Intercept) -0.43937    0.03749  -11.72   <2e-16 ***
-#> x1           0.71102    0.02020   35.20   <2e-16 ***
+#> gamma        0.70558    0.05499   12.83   <2e-16 ***
+#> (Intercept) -0.43937    0.04024  -10.92   <2e-16 ***
+#> x1           0.71102    0.02031   35.00   <2e-16 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 #> --- BCM ---
 #>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.75378    0.04485   16.80   <2e-16 ***
-#> (Intercept) -0.46289    0.03831  -12.08   <2e-16 ***
-#> x1           0.71065    0.02019   35.20   <2e-16 ***
+#> gamma        0.75378    0.05886   12.81   <2e-16 ***
+#> (Intercept) -0.46289    0.04206  -11.01   <2e-16 ***
+#> x1           0.71065    0.02036   34.91   <2e-16 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 

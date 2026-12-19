@@ -19,7 +19,8 @@ validation_sample(
   estimator = c("hajek", "ht"),
   N = NULL,
   N_strata = NULL,
-  data = NULL
+  data = NULL,
+  sampling = c("fixed", "poisson")
 )
 ```
 
@@ -93,6 +94,18 @@ validation_sample(
   [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md))
   is estimated from the audit. Internal audits take the covariates from
   the main study.
+
+- sampling:
+
+  How an external audit with design `weights` was drawn; it matters only
+  for the standard errors of `estimator = "ht"`. `"fixed"` (default): a
+  sample of fixed size (the with-replacement approximation).
+  `"poisson"`: every unit of the frame was included independently with
+  probability \\1 / d_i\\, so the sample size is random and the
+  Horvitz–Thompson total varies with it; the variance then counts the
+  \\N - n\\ frame units that were not drawn. Ratio (Hajek) estimates,
+  and so \\\hat\Pi\\, have the same standard errors under both. Internal
+  audits with `weights` are always treated as drawn unit by unit.
 
 ## Value
 

@@ -96,8 +96,18 @@ $`c_2(x_i) = c_1(x_i) - p_{10}(x_i)\rho(x_i)`$.
 
 Here $`S_{i\ell}(\psi)`$ is the complete-data score at $`Z_i = \ell`$
 and $`f(\cdot \mid \ell, x)`$ the response density (Poisson, Bernoulli,
-or normal with an estimated $`\sigma`$). `ec`, `il` and `onestep` need a
-count response for Poisson and a 0/1 response for the binomial family.
+or normal with an estimated $`\sigma`$). `weights` are frequencies. A
+binomial response may be 0/1 or, as in
+[`glm()`](https://rdrr.io/r/stats/glm.html),
+`cbind(successes, failures)` or a proportion of successes with `weights`
+= trials: it is then fitted as the equivalent 0/1 rows (one row of
+successes and one of failures per group, with those counts as
+frequencies), so the estimates and standard errors of every method are
+those of the ungrouped data. `ec`, `il` and `onestep` also need a count
+response for Poisson. Rows with a missing value in the response, the
+[`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) variable
+or a covariate are dropped, as in
+[`glm()`](https://rdrr.io/r/stats/glm.html).
 
 ### How they relate
 
@@ -128,15 +138,30 @@ count response for Poisson and a 0/1 response for the binomial family.
   Section 3.5).
 - **`bca` and `bcm`** are one-step approximations to `cs` derived under
   misclassification probabilities that shrink with $`n`$ (Battaglia et
-  al., 2025); with fixed misclassification `bcm` is close to `cs` and
-  `bca` keeps a first-order bias.
+  al., 2025). With fixed misclassification `bca` keeps a first-order
+  bias. `bcm` is one Newton step from the naive estimate towards the
+  root of the `cs` equation: it equals `cs` for the identity link, and
+  for other links it keeps a bias of second order in the
+  misclassification rates. That bias is small for $`K = 2`$ and moderate
+  rates (0.015 on a coefficient of 1 in a Poisson simulation with
+  $`p_{01} = 0.15`$, $`p_{10} = 0.20`$) but not in general: in a
+  $`K = 3`$ Poisson simulation with off-diagonal rates of 0.05–0.15 it
+  was 0.10 on a coefficient of $`-0.6`$ at every sample size, where `cs`
+  was unbiased. `iterate = TRUE` iterates `bcm` to the `cs` solution.
 
 ### Inference
 
 With known probabilities:
 
-- naive, BCA, BCM: $`A^{-1} C A^{-1}`$ (drifting-regime formula);
-  `vcov_corrected = TRUE` gives a more conservative BCA/BCM sandwich;
+- naive: $`A^{-1} C A^{-1}`$;
+- BCA, BCM: the sandwich of their estimating equations stacked with the
+  naive score, which is valid at fixed misclassification probabilities.
+  `vcov_corrected = FALSE` gives the drifting-regime formula
+  $`A^{-1} C A^{-1}`$ of Battaglia et al. (2025) instead; it assumes
+  rates that shrink with $`n`$ and is too small otherwise (with
+  $`p_{01} = 0.15`$ and $`p_{10} = 0.20`$ its standard errors were
+  0.6–0.75 of the Monte Carlo standard deviation, and at rates of 2–3%
+  the two agree);
 - CS, SUB, EC, CS-AKN: the Z-estimator sandwich $`J^{-1} S J^{-\top}`$
   (EC with the Louis-identity Jacobian);
 - onestep: inverse Hessian of the integrated log-likelihood.
@@ -171,7 +196,7 @@ se_gamma  <- sapply(methods, function(m) fit$se[[m]][["gamma"]])
 round(rbind(estimate = gamma_hat, se = se_gamma), 3)
 #>          naive   bca   bcm    cs   sub    ec    il cs_akn
 #> estimate 0.680 0.818 0.854 0.855 0.855 0.853 0.853  0.856
-#> se       0.028 0.029 0.029 0.036 0.036 0.032 0.032  0.036
+#> se       0.028 0.034 0.036 0.036 0.036 0.032 0.032  0.036
 ```
 
 The true effect is $`\gamma_0 = 0.8`$. The naive estimate, 0.680, is
@@ -448,17 +473,34 @@ confint(fit, method = "cs_akn")
 
 ### One-step (joint mixture likelihood)
 
-With `fix_omega = FALSE` (default) the one-step estimator estimates the
-mixture weights jointly with $`\psi`$ from the main study alone, so it
-needs no misclassification probabilities but relies on the mixture being
-identified by the response distribution; with `fix_omega = TRUE` and
-known probabilities it equals `il` and `ec`. It uses `RTMB`.
+When misclassification probabilities are supplied, the one-step
+estimator uses them as fixed mixture weights (`fix_omega = TRUE`, the
+default in that case) and equals `il` and `ec`. Without them, or with
+`fix_omega = FALSE`, it estimates the mixture weights jointly with
+$`\psi`$ from the main study alone. That needs no misclassification
+probabilities but relies on the response distribution to identify the
+mixture: a mixture of Poisson or of normal distributions is not Poisson
+or normal, so those families work, whereas a mixture of Bernoulli
+distributions is again Bernoulli. For a 0/1 response the free-weight
+estimator is therefore not identified (only weakly, through the
+functional form in the covariates) and
+[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+warns; in a simulation with $`n = 2000`$ and a true coefficient of 0.8
+its estimates ranged from 0.5 to 15. It uses `RTMB`.
 
 ``` r
 
+# Pi supplied: fixed weights, the same estimate as "il" and "ec"
 fit_os <- mcglm(y ~ mc(z, Pi) + x1, data = df, family = "poisson",
                 method = c("naive", "onestep"))
 coef(fit_os, method = "onestep")
+#>       gamma (Intercept)          x1 
+#>   0.8859932  -0.5139491   0.6958782
+
+# no Pi: the weights are estimated (count response, so identified)
+fit_free <- mcglm(y ~ mc(z) + x1, data = df, family = "poisson",
+                  method = c("naive", "onestep"))
+coef(fit_free, method = "onestep")
 #>       gamma (Intercept)          x1 
 #>   0.8492809  -0.5019135   0.6972155
 ```
@@ -530,7 +572,8 @@ deviation jointly (`fitg$nuisance$il$sigma`).
 - **Small, shrinking misclassification:** `bca`/`bcm` are valid in that
   regime; with fixed misclassification `bca` keeps a first-order bias.
 - **No information on the misclassification:** `onestep` with free
-  mixture weights, if the response distribution identifies the mixture.
+  mixture weights, if the response distribution identifies the mixture
+  (Poisson or Gaussian; not a 0/1 or multinomial response).
 - **Multinomial response:** `naive` and `onestep` only.
 
 ## Result object and S3 methods
@@ -550,13 +593,18 @@ return objects of class `"mcglm"`:
   errors;
 - [`predict()`](https://rdrr.io/r/stats/predict.html),
   [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
-  [`residuals()`](https://rdrr.io/r/stats/residuals.html) – on the
-  original (proxy) data;
+  [`residuals()`](https://rdrr.io/r/stats/residuals.html) – at the
+  original (proxy) data; for the corrected methods the fitted values
+  take the proxy as the category at which to predict (see
+  [`?fitted.mcglm`](https://ojalab.github.io/mismeasured/reference/fitted.mcglm.md)),
+  and [`predict()`](https://rdrr.io/r/stats/predict.html) accepts
+  `newdata`;
 - [`logLik()`](https://rdrr.io/r/stats/logLik.html),
   [`AIC()`](https://rdrr.io/r/stats/AIC.html),
   [`BIC()`](https://rdrr.io/r/stats/AIC.html),
   [`nobs()`](https://rdrr.io/r/stats/nobs.html) – for the naive and
-  one-step fits;
+  one-step fits (on different scales: the one-step likelihood is that of
+  the response and the proxy jointly, so the two are not comparable);
 - `fit$nuisance`, `fit$mc_estimate`, `fit$convergence` – estimated
   misclassification quantities and solver status.
 

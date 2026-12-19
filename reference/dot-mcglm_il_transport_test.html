@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -59,7 +59,9 @@
 <span>  <span class="va">s</span>,</span>
 <span>  <span class="va">has_mis</span>,</span>
 <span>  <span class="va">est</span>,</span>
-<span>  B_prior <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  B_prior <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  evaluated <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"restricted"</span>, <span class="st">"null"</span><span class="op">)</span>,</span>
+<span>  binary <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -68,7 +70,8 @@
 
 
 <dl><dt id="arg-a">A<a class="anchor" aria-label="anchor" href="#arg-a"></a></dt>
-<dd><p>Sum-scale Jacobian of the restricted estimating equations.</p></dd>
+<dd><p>Sum-scale Jacobian of the estimating equations at the fit where
+the test is evaluated.</p></dd>
 
 
 <dt id="arg-g-m-g-v">G_m, G_v<a class="anchor" aria-label="anchor" href="#arg-g-m-g-v"></a></dt>
@@ -118,13 +121,25 @@ the parameter layout of a misclassification model).</p></dd>
 <code>control_mc(misclass_prior = )</code> on the scale of <code>A</code>, or
 <code>NULL</code>.</p></dd>
 
+
+<dt id="arg-evaluated">evaluated<a class="anchor" aria-label="anchor" href="#arg-evaluated"></a></dt>
+<dd><p><code>"null"</code> when the arguments come from the fit
+under the null hypothesis (the left-out rows inform \(\Pi\)),
+<code>"restricted"</code> when they come from the restricted fit.</p></dd>
+
+
+<dt id="arg-binary">binary<a class="anchor" aria-label="anchor" href="#arg-binary"></a></dt>
+<dd><p>Whether the outcome is 0/1; the result then carries a
+note, and a warning is issued, that the test is conservative and has
+little power.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>Object of class <code>"mc_transport"</code>: <code>statistic</code>,
-  <code>df</code>, <code>p_value</code> and <code>by_class</code> (the same test for the
-  parameters of each true class), or <code>NULL</code> when the Jacobian is
-  singular.</p>
+  <code>df</code>, <code>p_value</code>, <code>by_class</code> (the same test for the
+  parameters of each true class), <code>evaluated</code> and <code>notes</code>, or
+  <code>NULL</code> when the Jacobian is singular.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -121,10 +121,25 @@ under the Hajek and Horvitz–Thompson estimators. With
 (HT). For an audit stratified by the proxy (`strata = "z_hat"`) with
 weights \\N_j / n_j\\, the implied \\W\\ is the within-stratum
 proportion of each true category. Covariances come from the stacked
-estimating functions; a validation sample with strata uses a
-stratum-centred, with-replacement meat for an external sample, and the
-unit-level meat (exact for Poisson sampling, conservative for fixed
-stratum sizes) for an internal one.
+estimating functions. An external sample with strata uses a
+stratum-centred, with-replacement meat. An internal sample is the second
+phase of a two-phase design: with weights that follow from the design
+(\\N_h / n_h\\ within `strata`, or a simple random subsample) its
+second-phase variance is that of drawing a fixed number of units without
+replacement in each stratum, with the finite-population factor \\1 - n_h
+/ N_h\\; with user-supplied `weights` the units are taken to be
+validated independently with probabilities \\1 / d_i\\ (Poisson
+sampling), for which the unit-level meat is exact; it is conservative if
+such weights describe fixed stratum sizes. The covariance propagated
+into [`mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+for an internal audit uses the same two-phase meat. Horvitz–Thompson
+standard errors of an external sample with unequal `weights` assume a
+fixed sample size (with-replacement approximation) by default; if the
+sample size was random (every frame unit drawn independently) they are
+too small unless the design is declared with
+`validation_sample(sampling = "poisson")`, which adds the variation of
+the realised size (the frame units that were not drawn). The default
+Hajek estimator needs no such declaration.
 
 ## References
 

@@ -6,16 +6,28 @@ For method = &quot;cs&quot; these are the corrected-score contributions
 for method = &quot;sub&quot; these are the subtraction-correction contributions
 \(\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}\);
 for &quot;naive&quot;, &quot;bca&quot; and &quot;bcm&quot; they are the proxy-score
-contributions \(\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}\) (whose sandwich is
-the asymptotic variance of all three estimators in the drifting regime)."><meta property="og:description" content="Returns the \(n \times p\) matrix of per-observation estimating
+contributions \(\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}\) at the naive
+estimate, whose sandwich is the asymptotic variance of all three
+estimators in the drifting regime, i.e. vcov() of a fit with
+vcov_corrected = FALSE. The default variance of &quot;bca&quot; and
+&quot;bcm&quot; at fixed misclassification probabilities
+(vcov_corrected = TRUE) is the sandwich of a stacked system and
+is not reproduced by these \(p\) estimating functions; use
+vcov() for it."><meta property="og:description" content="Returns the \(n \times p\) matrix of per-observation estimating
 functions evaluated at the coefficients of the chosen method.
 For method = &quot;cs&quot; these are the corrected-score contributions
 \(\phi_i(\hat\psi) = \hat\xi_i\{y_i - \mu(\tilde\eta_i)\} - m_i(\hat\psi)\);
 for method = &quot;sub&quot; these are the subtraction-correction contributions
 \(\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}\);
 for &quot;naive&quot;, &quot;bca&quot; and &quot;bcm&quot; they are the proxy-score
-contributions \(\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}\) (whose sandwich is
-the asymptotic variance of all three estimators in the drifting regime)."></head><body>
+contributions \(\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}\) at the naive
+estimate, whose sandwich is the asymptotic variance of all three
+estimators in the drifting regime, i.e. vcov() of a fit with
+vcov_corrected = FALSE. The default variance of &quot;bca&quot; and
+&quot;bcm&quot; at fixed misclassification probabilities
+(vcov_corrected = TRUE) is the sandwich of a stacked system and
+is not reproduced by these \(p\) estimating functions; use
+vcov() for it."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -23,7 +35,7 @@ the asymptotic variance of all three estimators in the drifting regime)."></head
 
     <a class="navbar-brand me-2" href="../index.html">mismeasured</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,8 +75,14 @@ For <code>method = "cs"</code> these are the corrected-score contributions
 for <code>method = "sub"</code> these are the subtraction-correction contributions
 \(\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}\);
 for <code>"naive"</code>, <code>"bca"</code> and <code>"bcm"</code> they are the proxy-score
-contributions \(\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}\) (whose sandwich is
-the asymptotic variance of all three estimators in the drifting regime).</p>
+contributions \(\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}\) at the naive
+estimate, whose sandwich is the asymptotic variance of all three
+estimators in the drifting regime, i.e. <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> of a fit with
+<code>vcov_corrected = FALSE</code>. The default variance of <code>"bca"</code> and
+<code>"bcm"</code> at fixed misclassification probabilities
+(<code>vcov_corrected = TRUE</code>) is the sandwich of a stacked system and
+is not reproduced by these \(p\) estimating functions; use
+<code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> for it.</p>
     </div>
 
     <div class="section level2">
@@ -83,8 +101,20 @@ the asymptotic variance of all three estimators in the drifting regime).</p>
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
 <dd><p>One of <code>"naive"</code>, <code>"bca"</code>, <code>"bcm"</code>,
-<code>"cs"</code>, <code>"sub"</code>; defaults to the last of these that was
-fitted.</p></dd>
+<code>"cs"</code>, <code>"sub"</code> and, for fits with known misclassification
+probabilities, <code>"cs_akn"</code>, <code>"ec"</code>, <code>"il"</code> and
+<code>"onestep"</code> (fixed mixture weights; not the gaussian family with
+<code>homoskedastic = FALSE</code>). Defaults to the method that
+<code><a href="coef.mcglm.html">coef.mcglm</a></code> and <code><a href="vcov.mcglm.html">vcov.mcglm</a></code> use (the last
+one fitted), so that <code>sandwich::sandwich(fit)</code> and
+<code>coef(fit)</code> describe the same estimator. When that method has no
+estimating functions in this fit – <code>"cs_akn"</code>, <code>"ec"</code>,
+<code>"il"</code> or <code>"onestep"</code> with a <code>validation</code> sample,
+whose equations involve the estimated probabilities, and
+<code>"onestep"</code> with free mixture weights – the last fitted method
+that has them is used instead and a message names it (an error only
+when none was fitted); the result then describes that method, not the
+one of <code>coef(fit)</code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -97,11 +127,31 @@ fitted.</p></dd>
   rows are multiplied by the weights (the <span class="pkg">sandwich</span> convention for
   <code>glm</code>), in which case <code><a href="https://zeileis.codeberg.page/sandwich/reference/sandwich.html" class="external-link">sandwich::sandwich()</a></code> treats them as
   probability weights and differs from <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>, which treats them
-  as frequencies.</p>
+  as frequencies. For a grouped binomial response (<code>weights</code> =
+  trials) <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> also takes a row as one unit, and the two
+  agree.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Together with <code><a href="bread.mcglm.html">bread.mcglm</a></code> this makes <code>mcglm</code> fits work
+    <p>With known misclassification probabilities (no <code>validation</code>) the
+other corrected methods have estimating functions too:
+for <code>"cs_akn"</code> the corrected-score contributions built from the
+unbiased surrogate of the true category; for <code>"ec"</code> and
+<code>"il"</code> the scores of the induced (mixture) likelihood,
+\(\sum_\ell \omega_{i\ell} S_{i\ell}\) with posterior class weights
+\(\omega_{i\ell}\); and for <code>"onestep"</code> with fixed mixture
+weights the same likelihood scores at the one-step estimate. For the
+gaussian family the scale parameter is profiled out: the columns are
+the scores of the regression coefficients minus their projection on
+the score of \(\log\sigma\), and <code>bread()</code> is the inverse of the
+matching Schur complement, so that the sandwich is the block of the
+regression coefficients of the full sandwich. The sandwich of these
+functions equals <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> for <code>"cs_akn"</code>, <code>"ec"</code> and
+<code>"il"</code>. For <code>"onestep"</code> it is the robust (sandwich)
+covariance of the maximum likelihood estimate, whereas <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>
+is the inverse Hessian; the two agree asymptotically when the model is
+correct.</p>
+<p>Together with <code><a href="bread.mcglm.html">bread.mcglm</a></code> this makes <code>mcglm</code> fits work
 with the <span class="pkg">sandwich</span> ecosystem (<code>meat()</code>,
 <code>lmtest::coeftest(vcov. = )</code>, bootstrap tools, ...).</p>
     </div>
@@ -114,17 +164,24 @@ sandwich \(J^{-1} S J^{-\top}/n\). Do not pass <code>method</code> to
 <code><a href="https://zeileis.codeberg.page/sandwich/reference/sandwich.html" class="external-link">sandwich::sandwich()</a></code> – it forwards extra arguments to the meat
 but <em>not</em> to the bread, silently mixing estimators – and note
 that <code><a href="https://zeileis.codeberg.page/sandwich/reference/sandwich.html" class="external-link">sandwich::sandwich()</a></code> assembles <code>bread %*% meat %*%
-bread</code> without a transpose, which is only valid for the symmetric
-bread of <code>"naive"</code>/<code>"bca"</code>/<code>"bcm"</code>; the corrected-score
-bread \((\hat I + \hat M)^{-1}\) is not symmetric. To assemble by
+bread</code> without a transpose, which is only valid for a symmetric
+bread: that of <code>"naive"</code>, <code>"bca"</code>, <code>"bcm"</code>,
+<code>"cs_akn"</code>, <code>"ec"</code>, <code>"il"</code> and <code>"onestep"</code>; the
+corrected-score bread \((\hat I + \hat M)^{-1}\) of <code>"cs"</code> and
+the bread of <code>"sub"</code> are not symmetric. To assemble by
 hand: <code>B %*% meat(fit, method = m) %*% t(B) / n</code> with
 <code>B = bread(fit, method = m)</code>, which reproduces
 <code>vcov(fit, method = m)</code> exactly for unweighted fits without
-<code>validation</code>. With probabilities estimated from <code>validation</code>,
+<code>validation</code> (for <code>"bca"</code> and <code>"bcm"</code>: of a fit with
+<code>vcov_corrected = FALSE</code>; for <code>"onestep"</code>: the robust
+sandwich, not the inverse Hessian of <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>). With probabilities
+estimated from <code>validation</code>,
 <code>estfun()</code> returns the <code>"naive"</code>, <code>"bca"</code>, <code>"bcm"</code>
 and <code>"cs"</code> scores conditional on the estimates, and is an error for
-<code>"sub"</code>, whose estimating equation then differs on internal
-validation rows; use <code>vcov(fit, method = )</code> for the stacked sandwich
+<code>"sub"</code>, <code>"cs_akn"</code>, <code>"ec"</code>, <code>"il"</code> and
+<code>"onestep"</code>, whose estimating equations then involve the estimated
+probabilities (and differ on internal validation rows); use
+<code>vcov(fit, method = )</code> for the stacked sandwich
 that includes the uncertainty of the estimated probabilities.</p>
     </div>
     <div class="section level2">

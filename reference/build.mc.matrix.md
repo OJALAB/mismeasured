@@ -47,7 +47,10 @@ build.mc.matrix(
 
 ## Value
 
-A valid misclassification matrix.
+A valid misclassification matrix: column-stochastic, with a generator
+whose off-diagonal entries are at least `tuning`, so that
+[`check.mc.matrix`](https://ojalab.github.io/mismeasured/reference/check.mc.matrix.md)
+accepts it.
 
 ## References
 
@@ -65,5 +68,5 @@ check.mc.matrix(list(Pi))
 #> [1] FALSE
 Pi_fixed <- build.mc.matrix(Pi)
 check.mc.matrix(list(Pi_fixed))
-#> [1] FALSE
+#> [1] TRUE
 ```

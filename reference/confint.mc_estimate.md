@@ -41,6 +41,16 @@ the rows.
 
 ## Details
 
+A cell of a constant \\\Pi\\ that is estimated at 0 or 1 has a standard
+error of 0, so its Wald interval would be a single point; it gets the
+Clopper-Pearson interval at Kish's effective number of audited units of
+its true class instead (\\\[0, 1 - (\alpha/2)^{1/n}\]\\ for a cell at
+0). With `control_mc(estimator = "dirichlet")` the cells get the
+equal-tailed intervals of their Beta posterior, because a Wald interval
+around an estimate that the pseudo-counts pull away from 0 misses small
+probabilities. With `estimator = "eb"` the Wald intervals are centred on
+the shrunk estimate and do not account for its bias towards the target.
+
 The prevalence rows cover each class in each cell of a factor
 `prevalence_formula` (one cell without a formula), including the
 reference class and classes fixed at 0. With `prevalence = "em"` (or

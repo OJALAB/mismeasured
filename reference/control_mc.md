@@ -43,9 +43,27 @@ control_mc(
   \\\hat\Pi\_{\cdot\ell} = (C\_{\cdot\ell} + c\\T\_{\cdot\ell}) /
   (n\_\ell + c)\\) or `"dirichlet"` (add `alpha` to every cell; shrinks
   towards the singular uniform matrix). Shrinkage helps with many
-  categories and few audited units per true class; it changes the
-  estimate by \\O(1/n\_\ell)\\, so the delta-method inference is
-  unchanged to first order.
+  categories and few audited units per true class. The covariance of
+  `"eb"` is the delta method applied to the whole estimate, including
+  its target and (with `concentration = "ml"`) its concentration, both
+  estimated from the audit; treating them as fixed would give standard
+  errors that go to zero as the estimate approaches the target.
+  Shrinkage trades variance for bias towards the target, which the
+  standard errors do not measure: intervals are centred on the shrunk
+  estimate and cover the truth only when the target is close to it. When
+  the target holds exactly the concentration is estimated at its upper
+  bound about half the time (the estimate is then the target) and the
+  delta method is an approximation. With a given `target_matrix` and the
+  concentration at its upper bound nothing in the estimate varies with
+  the audit, which did not tell \\\Pi\\ from the target; the covariance
+  reported is then that of the unshrunk estimate instead of zero
+  (conservative when the target holds), in
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  and in every
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  method. `method = "il"` uses the shrinkage prior as a penalty and adds
+  the sampling variation of its estimated target and concentration to
+  its standard errors.
 
 - prevalence:
 
@@ -79,18 +97,36 @@ control_mc(
   `"posterior"` (external audits, constant prevalence) draws \\\Pi\\
   from its Dirichlet posterior, refits with the draws treated as known
   and combines the conditional covariance and the between-draw spread as
-  \\\bar V + (1 + 1/B)\\\widehat{\mathrm{Var}}(\hat\psi^{(b)})\\.
+  \\\bar V + (1 + 1/B)\\\widehat{\mathrm{Var}}(\hat\psi^{(b)})\\. For an
+  audit with unequal design weights or strata the draws are a weighted
+  Bayesian bootstrap with the same prior (each unit's Exp(1) draw times
+  its design weight, scaled to mean 1 within strata), so their spread
+  follows the design; the prevalence of a weighted audit without strata
+  and with `estimator = "ht"` is drawn as the weighted totals over the
+  frame size, so that the draws are centred on the Horvitz–Thompson
+  estimate and have its variance. `"il"`, `"bca"` and `"bcm"` keep their
+  delta-method covariance.
 
 - beta_equation:
 
   Regression estimating equation for an internal validation sample.
   `"yi"`: validated rows contribute the score at their true category
   instead of the corrected score (Yi et al., 2019, eq. 23); valid when
-  selection into the validation sample depends only on \\(\hat Z, x)\\.
+  the corrected score keeps mean zero among the rows that were not
+  validated, i.e. when selection into the validation sample depends only
+  on \\(\hat Z, x)\\ for `"sub"`, only on the observed \\(Y, \hat Z,
+  x)\\ for `"ec"`, and not on the proxy \\\hat Z\\ for `"cs_akn"`.
   `"weighted"`: every row keeps the corrected score and validated rows
-  add \\d_i(S_i - U_i)\\; valid for any known inclusion probabilities.
-  `"auto"` (default) uses `"weighted"` when the validation sample has
-  user-supplied design weights and `"yi"` otherwise.
+  add \\d_i(S_i - U_i)\\; valid for any known inclusion probabilities,
+  less precise. `"auto"` (default) uses `"yi"` only for designs known to
+  meet the method's condition: a simple random sample (every method) and
+  `strata = "z_hat"` without user-supplied weights (`"sub"` and `"ec"`).
+  It uses `"weighted"` otherwise: with user-supplied strata or design
+  weights, which may depend on the response, and for `"cs_akn"` with a
+  proxy-stratified sample. When user-supplied strata or weights depend
+  only on the proxy and the model's covariates, `"yi"` can be requested
+  for `"sub"` and `"ec"`. The equation used is in
+  `fit$nuisance$<method>$beta_equation`.
 
 - kappa_max, sigma_min, min_class_n:
 
@@ -188,10 +224,23 @@ control_mc(
   main study and the audit over all parameters; `0` estimates \\\Pi\\
   (or the misclassification model) from the audit alone and the outcome
   model and the prevalence from the main study given it, the two-step
-  (three-step) estimator of latent-class analysis. With `0` a
+  (three-step) estimator of latent-class analysis. The rows of an
+  internal audit carry their design weights in the equations of \\\Pi\\,
+  as in
+  [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md),
+  so a declared design (strata, weights) is respected. With `0` a
   misspecified outcome model cannot distort \\\Pi\\; the standard errors
   cover both steps, and the fit reports a score test of whether the main
-  study agrees with the audit's \\\Pi\\ (`fit$transport_test`).
+  study agrees with the audit's \\\Pi\\ (`fit$transport_test`). The test
+  is evaluated at the joint fit (the null hypothesis). It needs an
+  outcome whose distribution separates the classes (a count or
+  continuous outcome): with a 0/1 outcome the main study identifies
+  \\\Pi\\ only through the class prevalences, the test is conservative
+  and has little power, and
+  [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+  warns. With fewer than about ten audited units of an error type its
+  chi-squared approximation is rough (the test then rejects somewhat too
+  often); both are noted in the printed test.
 
 - em_maxit, em_tol:
 

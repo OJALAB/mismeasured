@@ -8,7 +8,7 @@ complementary toolsets:
 
 | Toolset | When to use | Vignette |
 |----|----|----|
-| [`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md) | Continuous measurement error, Berkson error, single or multiple misclassified factors, response misclassification | [`vignette("simex", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/simex.md) |
+| [`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md) | Continuous measurement error, single or multiple misclassified factors, response misclassification | [`vignette("simex", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/simex.md) |
 | [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md) / [`mclm()`](https://ojalab.github.io/mismeasured/reference/mclm.md) | A misclassified discrete covariate with known $`\Pi`$ or $`\Pi`$ estimated from an audit, where you want analytical bias-corrected GLM/LM inference | [`vignette("mcglm", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/mcglm.md), [`vignette("cheatsheet", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/cheatsheet.md), [`vignette("validation", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/validation.md), [`vignette("sparse", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/sparse.md) |
 
 Variables subject to error are marked directly in the formula:
@@ -46,8 +46,8 @@ c(naive_lm = coef(lm(y ~ x, data = df))["x"],
 The naive OLS slope is attenuated; SIMEX recovers a value close to the
 true slope of 2. See
 [`vignette("simex", "mismeasured")`](https://ojalab.github.io/mismeasured/articles/simex.md)
-for the full algorithm, MC-SIMEX, response misclassification, Berkson
-error, and weights.
+for the full algorithm, MC-SIMEX, response misclassification, and
+weights.
 
 ## A bias-corrected GLM example in 30 seconds
 

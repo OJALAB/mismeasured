@@ -19,7 +19,9 @@ Score test of the transport of the misclassification probabilities
   s,
   has_mis,
   est,
-  B_prior = NULL
+  B_prior = NULL,
+  evaluated = c("restricted", "null"),
+  binary = FALSE
 )
 ```
 
@@ -27,7 +29,8 @@ Score test of the transport of the misclassification probabilities
 
 - A:
 
-  Sum-scale Jacobian of the restricted estimating equations.
+  Sum-scale Jacobian of the estimating equations at the fit where the
+  test is evaluated.
 
 - G_m, G_v:
 
@@ -76,8 +79,19 @@ Score test of the transport of the misclassification probabilities
   Meat of the pseudo-units of `control_mc(misclass_prior = )` on the
   scale of `A`, or `NULL`.
 
+- evaluated:
+
+  `"null"` when the arguments come from the fit under the null
+  hypothesis (the left-out rows inform \\\Pi\\), `"restricted"` when
+  they come from the restricted fit.
+
+- binary:
+
+  Whether the outcome is 0/1; the result then carries a note, and a
+  warning is issued, that the test is conservative and has little power.
+
 ## Value
 
-Object of class `"mc_transport"`: `statistic`, `df`, `p_value` and
-`by_class` (the same test for the parameters of each true class), or
-`NULL` when the Jacobian is singular.
+Object of class `"mc_transport"`: `statistic`, `df`, `p_value`,
+`by_class` (the same test for the parameters of each true class),
+`evaluated` and `notes`, or `NULL` when the Jacobian is singular.
