@@ -107,17 +107,20 @@
 #'
 #' \emph{Inference.}
 #' All estimators report an asymptotic variance through
-#' \code{\link{vcov.mcglm}}: \eqn{A^{-1} C A^{-1}} for naive / BCA / BCM
-#' (Theorems on the two-step expansion and on bias-corrected estimators
-#' under drifting misclassification), \eqn{J^{-1} S J^{-\top}} for CS
+#' \code{\link{vcov.mcglm}}: \eqn{A^{-1} C A^{-1}} for naive; for BCA and
+#' BCM the sandwich of their estimating equations stacked with the naive
+#' score, which is valid at fixed misclassification probabilities (see
+#' \code{vcov_corrected}; \code{vcov_corrected = FALSE} gives
+#' \eqn{A^{-1} C A^{-1}}, the variance of the theorems on bias-corrected
+#' estimators under drifting misclassification);
+#' \eqn{J^{-1} S J^{-\top}} for CS
 #' (Z-estimator sandwich, with \eqn{J = -(\hat I + \hat M)},
 #' \eqn{S = E[\phi_i \phi_i^\top]}), and the inverse Hessian of the
 #' integrated log-likelihood for one-step. SUB and EC use the Z-estimator
 #' sandwich \eqn{J^{-1} S J^{-\top}} (EC with the Louis-identity Jacobian),
 #' or, with a validation sample, the stacked sandwich for the regression
 #' and misclassification parameters (Yi et al., 2019, Section 4.2). IL with
-#' a validation sample uses the sandwich of its joint (pseudo-)likelihood. See \code{vcov_corrected} below for an
-#' alternative, more conservative BCA/BCM sandwich.
+#' a validation sample uses the sandwich of its joint (pseudo-)likelihood.
 #'
 #' @section Required inputs by method:
 #' Only the chosen \code{method}s' inputs are validated; you do not have
@@ -129,9 +132,55 @@
 #'   \code{"bca"}, \code{"bcm"}, \code{"cs"} \tab \code{p01}/\code{p10}/\code{pi_z}, or \code{Pi}, or \code{validation} \tab \code{Pi} and \code{pi_z}, or \code{validation} \cr
 #'   \code{"cs_akn"} \tab \code{Pi} or \code{p01}/\code{p10}, or \code{validation} \tab \code{Pi}, or \code{validation} \cr
 #'   \code{"sub"}, \code{"ec"}, \code{"il"} \tab \code{p01}/\code{p10}/\code{pi_z} or \code{Pi} (+ \code{pi_z}), or \code{validation} \tab \code{Pi} (+ \code{pi_z}), or \code{validation} \cr
-#'   \code{"onestep"} (\code{fix_omega = FALSE}) \tab \emph{none} (mixture weights estimated) \tab \emph{none} \cr
-#'   \code{"onestep"} (\code{fix_omega = TRUE})  \tab \code{p01}, \code{p10}, \code{pi_z} \tab \code{Pi}, \code{pi_z}
+#'   \code{"onestep"} (\code{fix_omega = FALSE}) \tab \emph{none} (mixture weights estimated; not for 0/1 responses) \tab \emph{none} \cr
+#'   \code{"onestep"} (\code{fix_omega = TRUE})  \tab \code{p01}, \code{p10}, \code{pi_z}, or \code{Pi} \tab \code{Pi} (+ \code{pi_z})
 #' }
+#'
+#' @section Grouped binomial responses and missing values:
+#' \code{weights} are frequencies: a row with weight \eqn{w} stands for
+#' \eqn{w} independent units with the same data. A binomial (or
+#' quasibinomial) response may also be given as in \code{glm()}: as
+#' \code{cbind(successes, failures)} in a formula (frequency weights then
+#' multiply the counts), or as the proportion of successes with
+#' \code{weights} = number of trials. It is
+#' fitted as the equivalent 0/1 data -- for each row a row with \code{y =
+#' 1} and frequency weight successes and a row with \code{y = 0} and
+#' frequency weight failures -- so every method, its standard errors and
+#' the validation-based variances are those of a call on the 0/1 rows:
+#' the trials of a row are independent units that share the proxy and the
+#' covariates (aggregated data). If a row is instead one unit observed
+#' repeatedly, so that its trials share the true category, they are
+#' correlated given the proxy and the standard errors are somewhat too
+#' small, as they are for the 0/1 rows. The stored \code{n}, \code{y}, \code{xi_hat},
+#' \code{weights} and \code{estfun()} refer to the 0/1 rows
+#' (\code{trials$row} maps them to the rows of the data), while
+#' \code{fitted()} and \code{residuals()} have one value per row of the
+#' data; an internal \code{validation} unit is attached to both rows of
+#' its data row. A row of a \code{cbind()} response without trials
+#' contributes nothing and has \code{NA} fitted values and residuals. A
+#' response strictly between 0 and 1 for which
+#' \code{weights * y} is not a whole number of successes (or without
+#' weights) is a fractional response: the estimating-equation methods are
+#' then quasi-likelihood fits with weights read as frequencies (a warning
+#' says so when weights are given), \code{"onestep"} warns that it has no
+#' likelihood, and \code{"ec"} and \code{"il"} are an error.
+#'
+#' Rows with a missing value (\code{NA}) in the response, in the
+#' \code{mc()} variable (\code{z_hat}) or in a covariate (\code{x}) are
+#' dropped, as \code{glm()} does
+#' under the default \code{na.action}, together with their \code{weights},
+#' their per-observation \code{p01}, \code{p10} and \code{pi_z} and their
+#' entry in an internal \code{validation} sample (whose \code{index} is
+#' renumbered); the fit is identical to one on the complete rows, and
+#' \code{na.action} in the result lists the dropped rows (its attribute
+#' \code{"missing"} counts them by source) and \code{print()} reports
+#' them. The matrix
+#' interface says how many rows were dropped; \code{options(na.action =
+#' "na.fail")} makes them an error. An \code{estimate_mc()} object built
+#' on an internal validation sample cannot follow dropped rows and is an
+#' error in that case. Missing \code{weights}, missing values in the
+#' variables of \code{misclass_formula} or \code{prevalence_formula}, and
+#' missing values in \code{newdata} of \code{predict()} remain errors.
 #'
 #' \emph{Auto-derivations performed by} \code{mcglm}\emph{:}
 #' \itemize{
@@ -264,7 +313,9 @@
 #' @param pi_z Latent prevalence: a scalar
 #'   \eqn{\pi = \Pr(Z = 1)} or one value \eqn{\Pr(Z_i = 1 \mid x_i)} per
 #'   observation (\code{K = 2}), or a \eqn{K}-vector
-#'   \eqn{(\pi_0, \dots, \pi_{K-1})} of class probabilities. If
+#'   \eqn{(\pi_0, \dots, \pi_{K-1})} of class probabilities, in the
+#'   order of the levels of a factor proxy or named by them (names are
+#'   matched, as for \code{Pi}). If
 #'   \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
 #'   \code{Pi} by maximum likelihood (EM; equal to
 #'   \eqn{\Pi^{-1} \hat\pi_{\text{obs}}} when that is a valid probability
@@ -272,13 +323,24 @@
 #' @param Pi The \eqn{K \times K} misclassification matrix
 #'   \eqn{\Pi_{j\ell} = \Pr(\hat Z = j - 1 \mid Z = \ell - 1)}; columns
 #'   must sum to 1. Extracted automatically from the \code{mc()} term
-#'   when using the formula interface.
+#'   when using the formula interface. Without dimnames, rows (proxy
+#'   category) and columns (true category) are taken in the order of the
+#'   factor levels of the \code{mc()} variable (or of the codes
+#'   \code{0, ..., K-1}). When \code{Pi} has row or column names and the
+#'   \code{mc()} variable is a factor or character vector, they are
+#'   matched to its levels \emph{by name} (in any order), and names that
+#'   are not the levels are an error.
 #' @param K Number of latent categories. Auto-detected from \code{Pi}
 #'   or, failing that, from the levels of \code{z_hat}.
 #' @param iterate Logical. If \code{TRUE}, iterate the BCA/BCM updates
-#'   to convergence (the iterated BCM solves the corrected score
-#'   equation; iterated BCA performs Newton steps on the additive
-#'   correction).
+#'   to convergence. The iterated BCM solves the corrected score equation,
+#'   so it equals \code{"cs"} and reports the CS sandwich. The iterated
+#'   BCA is the fixed point of \eqn{\psi = \hat\psi - \hat I(\hat\psi)^{-1}
+#'   \hat m(\psi)}; it equals \code{"cs"} for the identity link only.
+#'   Convergence is recorded in \code{$convergence}; an iteration that
+#'   does not converge (for BCM: the corrected score has no root) gives
+#'   \code{NA} estimates with a warning, or an error with
+#'   \code{control_mc(on_no_root = "error")}.
 #' @param jacobian Character. Either \code{"analytical"} (default) or
 #'   \code{"numerical"}. Controls how the drift Jacobian
 #'   \eqn{M = \partial m / \partial \psi} is evaluated for the
@@ -286,16 +348,47 @@
 #'   form is exact and faster; the numerical form (forward differences)
 #'   is provided as a fallback for cross-checking. The binary case
 #'   (\eqn{K = 2}) always uses the analytical Jacobian.
-#' @param fix_omega Logical. If \code{TRUE}, fix the mixture weights
-#'   in the one-step estimator at the values implied by the supplied
-#'   misclassification parameters; if \code{FALSE} (default), they are
-#'   estimated jointly with \eqn{\psi} via a softmax parameterization.
-#' @param vcov_corrected Logical. If \code{TRUE}, the BCA/BCM variance
-#'   accounts for the additional uncertainty due to plug-in estimation
-#'   of \eqn{\hat m(\hat\psi)} (joint score-and-drift sandwich); if
-#'   \code{FALSE} (default), the drifting-regime asymptotic variance
-#'   \eqn{A^{-1} C A^{-1}} is used. Both share the same point estimate.
-#' @param weights Optional positive frequency weights of length \eqn{n}.
+#' @param fix_omega Logical or \code{NULL}, for the one-step estimator.
+#'   If \code{TRUE}, the mixture weights
+#'   \eqn{\omega_{j\ell} = \Pi_{j\ell}\pi_\ell} are fixed at the values
+#'   implied by the misclassification probabilities; if \code{FALSE}, they
+#'   are estimated jointly with \eqn{\psi} via a softmax parameterization
+#'   and the supplied probabilities are not used (a message says so).
+#'   \code{NULL} (default) fixes the weights whenever the probabilities are
+#'   available (\code{Pi}, also inside \code{mc()}, or \code{p01},
+#'   \code{p10} and \code{pi_z}, or \code{validation}) and estimates them
+#'   otherwise; versions up to 0.7.1 defaulted to \code{FALSE} and ignored
+#'   a supplied \code{Pi}. Free weights are identified by the response
+#'   distribution only: a mixture of Poisson or of normal distributions
+#'   is not Poisson or normal, but a mixture of Bernoulli (or multinomial)
+#'   distributions is again one, so for a 0/1 or multinomial response the
+#'   weights and \eqn{\psi} are separated only through the functional form
+#'   in the covariates. \code{mcglm} then warns: in a simulation with a
+#'   0/1 response, \eqn{n = 2000} and a true coefficient of 0.8 the
+#'   free-weight estimates ranged from 0.5 to 15.
+#' @param vcov_corrected Logical, for BCA and BCM with known probabilities.
+#'   If \code{TRUE} (default), their variance is the sandwich of the
+#'   estimating equations that define them, stacked with the naive score.
+#'   It is valid at fixed misclassification probabilities: besides the
+#'   naive score it carries the sampling variability of the estimated
+#'   drift \eqn{\hat m} and information \eqn{\hat I}, and the dependence
+#'   of the correction on \eqn{\hat\psi}. If \code{FALSE}, the
+#'   drifting-regime variance of Battaglia et al. (2025) is used, the
+#'   naive sandwich \eqn{A^{-1} C A^{-1}} at the naive estimate, which
+#'   assumes misclassification probabilities that shrink with \eqn{n} and
+#'   is too small otherwise: in simulations with \eqn{p_{01} = 0.15},
+#'   \eqn{p_{10} = 0.20} and \eqn{n = 4000} its standard errors for
+#'   \eqn{\gamma} were 0.61 to 0.74 of the Monte Carlo standard deviation
+#'   (BCM coverage 77--80\%), against 0.95 to 1.03 for the default; at
+#'   rates of 2--3\% the two agree. Both share the same point estimate.
+#'   Versions up to 0.7.1 defaulted to \code{FALSE}. With
+#'   \code{validation} the stacked sandwich is always used and includes
+#'   the estimated probabilities. Note that BCA keeps a first-order bias
+#'   at fixed probabilities, which no variance repairs; use \code{"sub"},
+#'   \code{"cs"} or iterated BCM there.
+#' @param weights Optional positive frequency weights of length \eqn{n};
+#'   numbers of trials for a binomial response given as a proportion (see
+#'   the section on grouped binomial responses).
 #' @param validation Optional validation (audit) sample in which the true
 #'   category is observed next to the proxy: a
 #'   \code{\link{validation_sample}} (with optional design weights, strata
@@ -315,8 +408,10 @@
 #'       \code{Pi} (also inside \code{mc()}), \code{p01}, \code{p10},
 #'       or \code{pi_z} is then an error. With
 #'       internal validation the validated rows enter the estimating
-#'       equation through their true category (see
-#'       \code{\link{control_mc}(beta_equation = )}). The reported
+#'       equation through their true category, or through the
+#'       design-weighted equation when the audit has user-supplied strata
+#'       or weights (see \code{\link{control_mc}(beta_equation = )}). The
+#'       reported
 #'       covariance is the stacked sandwich for the regression and
 #'       misclassification parameters (or conditional on the latter with
 #'       \code{control_mc(variance = "conditional")}); the estimates are in
@@ -347,7 +442,8 @@
 #'       weights, normalised to sum to \eqn{n_V}, give a
 #'       pseudo-likelihood). The estimates are in \code{$nuisance$il}.
 #'       With \code{control_mc(il_feedback = 0)} the main study does not
-#'       inform \eqn{\Pi} (it comes from the audit alone), and
+#'       inform \eqn{\Pi} (it comes from the audit alone, with the design
+#'       weights of an internal audit), and
 #'       \code{fit$transport_test} tests whether the main study agrees
 #'       with it.}
 #'     \item{misclassification and prevalence models}{with
@@ -366,11 +462,17 @@
 #'       sandwich propagates its uncertainty. The prevalence is not used,
 #'       so neither its source nor a dependence of \eqn{Z} on \eqn{x}
 #'       matters; the design of the audit does (a \eqn{\hat Z}-stratified
-#'       audit must be declared, otherwise \eqn{\hat\Pi} is biased).}
+#'       audit must be declared, otherwise \eqn{\hat\Pi} is biased). With
+#'       an internal audit selected on the proxy, the corrected score is
+#'       biased among the rows that were not audited, so
+#'       \code{beta_equation = "auto"} uses the design-weighted equation
+#'       for every internal audit that is not a simple random sample;
+#'       \code{"sub"} and \code{"ec"} are more precise for a
+#'       \eqn{\hat Z}-stratified audit.}
 #'     \item{\code{"cs"}, \code{"bca"}, \code{"bcm"}, \code{"onestep"}}{use
 #'       the estimated probabilities as plug-ins (their point estimates do
-#'       not use the audit's true categories; \code{"onestep"} needs
-#'       \code{fix_omega = TRUE}). Their covariance adds the uncertainty of
+#'       not use the audit's true categories; \code{"onestep"} uses fixed
+#'       weights, \code{fix_omega = FALSE} is an error). Their covariance adds the uncertainty of
 #'       the estimated probabilities through the stacked estimating
 #'       functions, for any audit design: \code{"cs"} and \code{"onestep"}
 #'       as Z-estimators, \code{"bca"} and \code{"bcm"} through their
@@ -431,9 +533,26 @@
 #'     \item{method, family, K, n, p}{Metadata.}
 #'     \item{weights}{Frequency weights used (\code{NULL} if
 #'       unweighted).}
-#'     \item{loglik_onestep, npar_onestep, vcov_onestep}{One-step
-#'       log-likelihood, full optimized parameter count, and variance
-#'       (when \code{onestep} is fit).}
+#'     \item{loglik_onestep, npar_onestep, vcov_onestep, fix_omega}{One-step
+#'       log-likelihood, full optimized parameter count, variance, and
+#'       whether the mixture weights were fixed (when \code{onestep} is
+#'       fit).}
+#'     \item{onestep_par}{The optimised parameter vector of
+#'       \code{"onestep"} (\code{theta}: coefficients, free mixture weights
+#'       if any, log residual scale for the gaussian family) and
+#'       \code{homoskedastic}; used by \code{estfun()} and
+#'       \code{bread()}.}
+#'     \item{na.action}{Row numbers dropped for a missing value in the
+#'       response, the proxy or a covariate (absent when there are
+#'       none).}
+#'     \item{trials}{For a grouped binomial response: \code{n}, the number
+#'       of rows of the data, and \code{row}, the data row of each 0/1 row
+#'       of the fit.}
+#'     \item{convergence}{Named list with the convergence record of the
+#'       iteratively solved methods (\code{converged}, \code{iterations}
+#'       and, for the root-finding methods, the solver code
+#'       \code{termcd}); \code{"bca"} and \code{"bcm"} have an entry when
+#'       \code{iterate = TRUE}.}
 #'     \item{call, formula}{The matched call and the formula
 #'       (\code{NULL} if the matrix interface was used).}
 #'     \item{covariate_tests}{With an internal validation sample, the
@@ -564,8 +683,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                   Pi = NULL, K = NULL,
                   iterate = FALSE,
                   jacobian = c("analytical", "numerical"),
-                  fix_omega = FALSE,
-                  vcov_corrected = FALSE,
+                  fix_omega = NULL,
+                  vcov_corrected = TRUE,
                   weights = NULL,
                   J = NULL,
                   homoskedastic = TRUE,
@@ -575,6 +694,50 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                   mc_control = control_mc()) {
 
   cl <- match.call()
+  # --- Rows of the fit. Rows with a missing value in the response, the
+  # proxy or a covariate are dropped, as glm() does under the default
+  # na.action, and a grouped binomial response (cbind(successes, failures),
+  # or successes / trials with weights = trials) becomes its 0/1 rows with
+  # frequency weights. Everything given per row follows. Done first, so
+  # that the validation step and the replicate-based variances see the
+  # same rows. ---
+  na_omit <- NULL
+  trials  <- NULL
+  formula_given <- formula
+  rw <- .mcglm_response_rows(formula, data, family, weights, z_hat = z_hat,
+                             x = x)
+  if (!is.null(rw)) {
+    n_all <- rw$n
+    rows <- function(v) if (is.null(v) || length(v) != n_all || n_all == 1L)
+      v else v[rw$row]
+    if (inherits(formula, "formula")) {
+      data <- data[rw$row, , drop = FALSE]
+      if (!is.null(rw[["formula"]])) formula <- rw[["formula"]]
+      if (!is.null(rw$y)) data[[rw$name]] <- rw$y
+    } else {
+      formula <- if (is.null(rw$y)) formula[rw$row] else rw$y
+      z_hat <- rows(z_hat)
+      if (!is.null(x) && NROW(x) == n_all)
+        x <- as.matrix(x)[rw$row, , drop = FALSE]
+      if (length(rw$dropped))
+        message("mcglm(): ", .mcglm_missing_label(rw), " dropped (n = ",
+                n_all - length(rw$dropped), ").")
+    }
+    weights <- if (is.null(rw$wt)) rows(weights) else rw$wt
+    p01  <- rows(p01)
+    p10  <- rows(p10)
+    pi_z <- rows(pi_z)
+    if (!is.null(validation) && !inherits(validation, "mc_estimate")) {
+      val <- as_validation_sample(validation)
+      if (val$type == "internal")
+        validation <- .mc_rows_validation(val, rw$row)
+    }
+    if (length(rw$dropped))
+      na_omit <- structure(rw$dropped, class = "omit", missing = rw$missing)
+    if (!is.null(rw$y))
+      trials <- list(n = n_all - length(rw$dropped),
+                     row = match(rw$row, setdiff(seq_len(n_all), rw$dropped)))
+  }
   args0 <- mget(names(formals(sys.function())), envir = environment())
   jacobian <- match.arg(jacobian)
   if (!inherits(mc_control, "mc_control"))
@@ -583,7 +746,9 @@ mcglm <- function(formula, data = NULL, family = "poisson",
 
   # --- Dispatch: formula vs matrix interface ---
   if (inherits(formula, "formula")) {
-    formula_obj <- formula
+    # the formula as given: a cbind() response is fitted through a 0/1
+    # column of the expanded data
+    formula_obj <- formula_given
     caller_env <- parent.frame()
     # Offsets are never plumbed into the corrected estimators; reject
     # rather than silently fit without them.
@@ -617,7 +782,24 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     check_labels <- list(z = "z_hat", covariates = NULL)
   }
 
-  if (!is.null(Pi)) Pi <- .validate_mc_matrix(Pi, "Pi")
+  if (!is.null(Pi))
+    Pi <- .mcglm_align_Pi(.validate_mc_matrix(Pi, "Pi"), z_levels)
+  .mcglm_check_response(y)
+  # an estimate_mc() object of an internal audit is tied to the rows it was
+  # built on and cannot follow dropped or expanded ones
+  if (!is.null(rw) && inherits(validation, "mc_estimate") &&
+      identical(validation$validation$type, "internal"))
+    stop(if (length(na_omit))
+           paste0(.mcglm_missing_label(rw), " dropped") else
+           "The grouped binomial response is fitted as its 0/1 rows",
+         ", but the estimate_mc() object was built on the original rows of ",
+         "an internal validation sample. Give the validation sample itself ",
+         "(validation = validation_sample(...))",
+         if (length(na_omit)) ", or remove the incomplete rows first",
+         ".", call. = FALSE)
+  if (!is.null(fix_omega) &&
+      !(is.logical(fix_omega) && length(fix_omega) == 1L && !is.na(fix_omega)))
+    stop("fix_omega must be TRUE, FALSE or NULL.", call. = FALSE)
   n_obs <- if (is.matrix(y)) nrow(y) else length(y)
   .check_probability <- function(value, name) {
     if (is.null(value)) return(invisible(NULL))
@@ -634,6 +816,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       (!is.numeric(pi_z) || !length(pi_z) || any(!is.finite(pi_z)) ||
        any(pi_z < 0 | pi_z > 1)))
     stop("pi_z must contain finite probabilities in [0, 1].", call. = FALSE)
+  # a pi_z named by the levels of the mc() variable is matched by name
+  pi_z <- .mcglm_align_pi_z(pi_z, z_levels)
   per_obs_rates <- length(p01) > 1L || length(p10) > 1L
   if (per_obs_rates && !is.null(Pi))
     stop("Give per-observation p01 and p10 without Pi (including a ",
@@ -766,6 +950,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   out$formula  <- formula_obj
   out$z_levels <- z_levels
   out$x_levels <- x_levels
+  if (!is.null(na_omit)) out$na.action <- na_omit
+  if (!is.null(trials))  out$trials <- trials
   if (!is.null(out$mc_estimate) &&
       mc_control$variance %in% c("bootstrap", "posterior"))
     out <- .mcglm_replicate(out, args0)
@@ -812,6 +998,341 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   invisible(TRUE)
 }
 
+#' Rows of an mcglm() fit
+#'
+#' \code{mcglm()} drops the rows with a missing value (\code{NA} or
+#' \code{NaN}) in the response, the \code{mc()} variable or a covariate, as
+#' \code{glm()} does under the default \code{na.action = na.omit}
+#' (\code{options(na.action = "na.fail")} makes them an error instead), and
+#' turns a grouped binomial response into its 0/1 rows: \code{y = 1} with
+#' frequency weight successes and \code{y = 0} with frequency weight
+#' failures. A grouped response is \code{cbind(successes, failures)} in a
+#' formula, or a proportion with a whole number of successes in
+#' \code{weights} = trials.
+#' @param formula The model formula, or the response vector (matrix
+#'   interface).
+#' @param data The data frame of the formula interface.
+#' @param family,weights As in \code{mcglm()}.
+#' @param z_hat,x Proxy and covariate matrix of the matrix interface.
+#' @return \code{NULL} when the rows are used as they are, otherwise a list
+#'   with \code{n} (rows given), \code{row} (source row of each row of the
+#'   fit), \code{dropped} (rows with a missing value), \code{missing} (their
+#'   number by source: response, proxy, covariates), \code{name} (the
+#'   response column) and, for a grouped response, the 0/1 response
+#'   \code{y}, the frequency weights \code{wt} and, for \code{cbind()}, the
+#'   \code{formula} with the response replaced by the column \code{name}.
+#' @keywords internal
+.mcglm_response_rows <- function(formula, data, family, weights,
+                                 z_hat = NULL, x = NULL) {
+  name <- NULL
+  counts <- NULL          # cbind(successes, failures)
+  is_formula <- inherits(formula, "formula")
+  y <- if (is_formula) {
+    if (!is.data.frame(data) || length(formula) < 3L) return(NULL)
+    lhs <- formula[[2L]]
+    if (is.call(lhs) && identical(lhs[[1L]], as.name("cbind"))) {
+      counts <- .mcglm_cbind_response(lhs, data, environment(formula), family)
+      counts[, 1L] + counts[, 2L]       # NA where either count is missing
+    } else {
+      name <- .mcglm_response_name(lhs)
+      .mcglm_response_value(lhs, data, environment(formula))
+    }
+  } else {
+    formula
+  }
+  if (is.null(y) || !is.null(dim(y)) || !is.numeric(y)) return(NULL)
+  n <- length(y)
+  na_y <- is.na(y)
+  na_z <- na_x <- rep(FALSE, n)
+  if (is_formula) {
+    mis <- .mcglm_formula_missing(formula, data)
+    if (!is.null(mis)) {
+      na_z <- mis$z
+      na_x <- mis$x
+    }
+  } else {
+    if (length(z_hat) == n && !is.factor(z_hat)) na_z <- is.na(z_hat)
+    if (!is.null(x) && NROW(x) == n && (is.numeric(x) || is.logical(x)))
+      na_x <- rowSums(is.na(as.matrix(x))) > 0
+  }
+  keep <- !(na_y | na_z | na_x)
+  missing <- c(response = sum(na_y), proxy = sum(na_z),
+               covariates = sum(na_x))
+  if (!all(keep) && identical(getOption("na.action"), "na.fail"))
+    stop(if (missing[["proxy"]] == 0L && missing[["covariates"]] == 0L)
+           paste0("The response has ", sum(!keep), " missing value(s)") else
+           paste0(sum(!keep), " row(s) have missing values (",
+                  .mcglm_missing_counts(missing, is_formula), ")"),
+         " and options(na.action = \"na.fail\") is set.", call. = FALSE)
+  row <- which(keep)
+  out <- list(n = n, row = row, dropped = which(!keep), name = name,
+              missing = missing, by_formula = is_formula)
+
+  fam <- if (is.character(family) && identical(family, "multinomial")) "" else
+    tryCatch(.normalize_family(family)$family, error = function(e) "")
+  w <- if (is.numeric(weights) && length(weights) == n) weights[row] else NULL
+  if (!is.null(counts)) {
+    # cbind(successes, failures): frequency weights multiply the counts
+    if (!is.null(weights) && is.null(w))
+      stop("weights must be numeric of length ", n, ".", call. = FALSE)
+    s  <- counts[row, 1L]
+    f  <- counts[row, 2L]
+    if (!is.null(w)) {
+      if (any(!is.finite(w)) || any(w <= 0))
+        stop("weights must contain only finite positive values")
+      s <- s * w
+      f <- f * w
+    }
+    i1 <- which(s > 0)
+    i0 <- which(f > 0)
+    out$row <- row[c(i1, i0)]
+    out$y   <- rep(c(1, 0), c(length(i1), length(i0)))
+    out$wt  <- c(s[i1], f[i0])
+    out$name <- make.unique(c(names(data), ".mcglm_y"))[length(data) + 1L]
+    out$formula <- formula
+    out$formula[[2L]] <- as.name(out$name)
+    return(out)
+  }
+  yk <- y[row]
+  grouped <- fam %in% c("binomial", "quasibinomial") && !is.null(w) &&
+    length(yk) && all(is.finite(yk)) && all(yk >= 0 & yk <= 1) &&
+    any(yk != 0 & yk != 1) && all(is.finite(w)) && all(w > 0) &&
+    all(abs(w * yk - round(w * yk)) <= 1e-6 * pmax(1, w))
+  if (grouped) {
+    s  <- round(w * yk)
+    f  <- w - s
+    i1 <- which(s > 0)
+    i0 <- which(f > 1e-8)
+    out$row <- row[c(i1, i0)]
+    out$y   <- rep(c(1, 0), c(length(i1), length(i0)))
+    out$wt  <- c(s[i1], f[i0])
+  } else if (all(keep)) {
+    return(NULL)
+  }
+  out
+}
+
+#' Response of the formula interface
+#'
+#' The left-hand side is a column of \code{data} or, as in \code{glm()}, an
+#' expression evaluated in it (e.g. \code{I(successes / trials)} or
+#' \code{log(y)}). A column whose name is the deparsed expression takes
+#' precedence, so that rows prepared by \code{.mcglm_response_rows} are
+#' found again.
+#' @param lhs The left-hand side of the formula.
+#' @param data,env Where it is evaluated.
+#' @return \code{.mcglm_response_name}: the label of the response.
+#'   \code{.mcglm_response_value}: its values, or \code{NULL} when it is
+#'   neither a column nor an expression that evaluates to one value per row.
+#' @keywords internal
+.mcglm_response_value <- function(lhs, data, env) {
+  y <- data[[.mcglm_response_name(lhs)]]
+  if (!is.null(y) || !is.call(lhs)) return(y)
+  y <- tryCatch(eval(lhs, data, env), error = function(e) NULL)
+  if (is.null(y) || !is.null(dim(y)) || length(y) != NROW(data)) return(NULL)
+  if (inherits(y, "AsIs")) y <- unclass(y)
+  y
+}
+
+#' @rdname dot-mcglm_response_value
+#' @keywords internal
+.mcglm_response_name <- function(lhs)
+  paste(deparse(lhs, width.cutoff = 500L), collapse = "")
+
+#' Counts of a cbind(successes, failures) response
+#'
+#' @param lhs The left-hand side of the formula, a call to \code{cbind}.
+#' @param data,env Where it is evaluated.
+#' @param family The family of the fit; it must be binomial.
+#' @return An n x 2 matrix of whole, non-negative counts (\code{NA} kept).
+#' @keywords internal
+.mcglm_cbind_response <- function(lhs, data, env, family) {
+  fam <- if (is.character(family) && identical(family, "multinomial")) "" else
+    tryCatch(.normalize_family(family)$family, error = function(e) "")
+  if (!fam %in% c("binomial", "quasibinomial"))
+    stop("A cbind(successes, failures) response needs family = binomial.",
+         call. = FALSE)
+  Y <- tryCatch(eval(lhs, data, env), error = function(e)
+    stop("The response ", deparse(lhs)[1L], " could not be evaluated: ",
+         conditionMessage(e), call. = FALSE))
+  if (!is.numeric(Y) || !is.matrix(Y) || ncol(Y) != 2L ||
+      nrow(Y) != nrow(data))
+    stop("A cbind() response must have two numeric columns, successes and ",
+         "failures, with one row per row of the data.", call. = FALSE)
+  ok <- !is.na(Y)
+  if (any(!is.finite(Y[ok])) || any(Y[ok] < 0) ||
+      any(abs(Y[ok] - round(Y[ok])) > 1e-8))
+    stop("The successes and failures of a cbind() response must be ",
+         "non-negative whole numbers.", call. = FALSE)
+  Y[ok] <- round(Y[ok])
+  unname(Y)
+}
+
+#' Rows of a formula fit with a missing proxy or covariate
+#'
+#' @param formula,data The model formula and its data.
+#' @return \code{NULL} when the formula cannot be read here (the parser
+#'   then reports why), otherwise a list of two logical vectors: \code{z}
+#'   (the \code{mc()} variable is missing) and \code{x} (a variable of the
+#'   other terms is missing).
+#' @keywords internal
+.mcglm_formula_missing <- function(formula, data) {
+  tryCatch({
+    tt <- stats::terms(formula, specials = "mc", data = data)
+    idx <- attr(tt, "specials")$mc
+    if (length(idx) != 1L) return(NULL)
+    mc_call <- as.list(attr(tt, "variables"))[-1L][[idx]]
+    z <- data[[as.character(mc_call[[2L]])]]
+    if (is.null(z)) return(NULL)
+    term <- which(attr(tt, "factors")[idx, , drop = TRUE] != 0)
+    x_terms <- stats::drop.terms(tt, term, keep.response = FALSE)
+    mf <- stats::model.frame(x_terms, data = data, na.action = stats::na.pass)
+    list(z = is.na(z),
+         x = if (ncol(mf)) !stats::complete.cases(mf) else rep(FALSE, nrow(data)))
+  }, error = function(e) NULL)
+}
+
+#' Wording for the rows dropped for missing values
+#' @param rw Value of \code{.mcglm_response_rows}.
+#' @keywords internal
+.mcglm_missing_label <- function(rw) {
+  k <- length(rw$dropped)
+  m <- rw$missing
+  if (is.null(m) || (m[["proxy"]] == 0L && m[["covariates"]] == 0L))
+    return(paste0(k, " row(s) with a missing response were"))
+  paste0(k, " row(s) with missing values (",
+         .mcglm_missing_counts(m, isTRUE(rw$by_formula)), ") were")
+}
+
+#' @rdname dot-mcglm_missing_label
+#' @param missing Number of rows by source.
+#' @param formula_interface Whether the fit used a formula.
+#' @keywords internal
+.mcglm_missing_counts <- function(missing, formula_interface = TRUE) {
+  lab <- c(response = "response",
+           proxy = if (formula_interface) "mc() variable" else "z_hat",
+           covariates = if (formula_interface) "covariates" else "x")
+  keep <- missing > 0L
+  paste0(lab[names(missing)[keep]], ": ", missing[keep], collapse = ", ")
+}
+
+#' Note on dropped rows for print() and summary()
+#' @param na_action The \code{na.action} component of a fit.
+#' @keywords internal
+.mcglm_dropped_note <- function(na_action) {
+  m <- attr(na_action, "missing")
+  k <- length(na_action)
+  if (is.null(m) || (m[["proxy"]] == 0L && m[["covariates"]] == 0L))
+    return(paste0(k, " row(s) dropped: missing response"))
+  paste0(k, " row(s) dropped: missing values (",
+         .mcglm_missing_counts(m), ")")
+}
+
+#' Internal validation sample for the rows of the fit
+#'
+#' @param val An internal \code{"mc_validation"} object.
+#' @param row Source row of each row of the fit (rows may be left out, or
+#'   appear twice for a grouped binomial response).
+#' @return The validation sample with \code{index} pointing at the rows of
+#'   the fit; validated units on dropped rows leave the audit.
+#' @keywords internal
+.mc_rows_validation <- function(val, row) {
+  pos <- which(row %in% val$index)
+  src <- match(row[pos], val$index)
+  validation_sample(val$z[src], index = pos, weights = val$weights[src],
+                    strata = if (val$strata_type == "z_hat") "z_hat"
+                             else val$strata[src],
+                    estimator = val$estimator, N = val$N,
+                    N_strata = val$N_strata)
+}
+
+#' Check the response of mcglm()
+#'
+#' Rows with a missing response have been dropped by then; an infinite
+#' response is an error, as in \code{glm()}.
+#' @keywords internal
+.mcglm_check_response <- function(y) {
+  if (is.null(y) || !length(y))
+    stop("The response is empty (after dropping rows with a missing ",
+         "response, if any).", call. = FALSE)
+  if (is.factor(y) || is.character(y))
+    stop("The response must be numeric (0/1 for the binomial family), not ",
+         "a factor or character vector.", call. = FALSE)
+  bad <- !is.finite(suppressWarnings(as.numeric(y)))
+  if (any(bad))
+    stop("The response has ", sum(bad), " missing or non-finite value(s) ",
+         "(first at row ", which(bad)[1L], ").", call. = FALSE)
+  invisible(TRUE)
+}
+
+#' Match a labelled misclassification matrix to the levels of the proxy
+#'
+#' A \code{Pi} without dimnames is used by position (rows and columns in
+#' the order of the factor levels, or of the codes \code{0, ..., K-1}).
+#' When \code{Pi} has row or column names and the proxy is a factor or
+#' character variable, they must be the levels: \code{Pi} is reordered to
+#' the level order by name, and names that are not the levels are an error
+#' (as in \code{\link{simex}}).
+#' @param Pi Validated K x K matrix.
+#' @param z_levels Levels of the \code{mc()} variable, or \code{NULL} for an
+#'   integer-coded proxy (labels cannot be checked then, except that names
+#'   that are a permutation of \code{"0", ..., "K-1"} are matched).
+#' @param variable Name of the \code{mc()} variable, for messages.
+#' @return \code{Pi} in the order of the levels.
+#' @keywords internal
+.mcglm_align_Pi <- function(Pi, z_levels = NULL, variable = "z_hat") {
+  K <- nrow(Pi)
+  rn <- rownames(Pi)
+  cn <- colnames(Pi)
+  if (is.null(rn) && is.null(cn)) return(Pi)
+  coded <- is.null(z_levels)
+  lv <- if (coded) as.character(seq_len(K) - 1L) else as.character(z_levels)
+  if (length(lv) != K) return(Pi)      # dimension mismatch is reported later
+  is_perm <- function(nm) is.null(nm) || (!anyDuplicated(nm) && setequal(nm, lv))
+  if (!is_perm(rn) || !is_perm(cn)) {
+    # integer codes carry no labels: a named Pi cannot be checked
+    if (coded) return(Pi)
+    bad <- if (!is_perm(cn)) list("column", cn) else list("row", rn)
+    stop("mc(", variable, "): ", bad[[1L]], " names of Pi (",
+         paste(bad[[2L]], collapse = ", "), ") do not match the levels of '",
+         variable, "' (", paste(lv, collapse = ", "), "). Name the rows ",
+         "(proxy category) and columns (true category) of Pi by the levels, ",
+         "or remove the dimnames to use Pi by position.", call. = FALSE)
+  }
+  # rows and columns are each matched by their own names; an unnamed
+  # dimension follows the named one
+  ro <- if (is.null(rn)) match(lv, cn) else match(lv, rn)
+  co <- if (is.null(cn)) match(lv, rn) else match(lv, cn)
+  Pi <- Pi[ro, co, drop = FALSE]
+  dimnames(Pi) <- list(lv, lv)
+  Pi
+}
+
+#' Match a labelled prevalence vector to the levels of the proxy
+#'
+#' The counterpart of \code{.mcglm_align_Pi} for \code{pi_z} with K > 2
+#' classes: an unnamed \code{pi_z} is used by position (the order of the
+#' factor levels); a \code{pi_z} named by the levels is reordered to the
+#' level order, and other names are an error.
+#' @param pi_z Prevalence vector or \code{NULL}.
+#' @param z_levels Levels of the \code{mc()} variable, or \code{NULL} for an
+#'   integer-coded proxy.
+#' @return \code{pi_z} in the order of the levels.
+#' @keywords internal
+.mcglm_align_pi_z <- function(pi_z, z_levels = NULL) {
+  nm <- names(pi_z)
+  if (is.null(nm) || is.null(z_levels) || length(z_levels) < 3L ||
+      length(pi_z) != length(z_levels))
+    return(pi_z)
+  lv <- as.character(z_levels)
+  if (anyDuplicated(nm) || !setequal(nm, lv))
+    stop("names of pi_z (", paste(nm, collapse = ", "), ") do not match ",
+         "the levels of the mc() variable (", paste(lv, collapse = ", "),
+         "). Name pi_z by the levels, or remove the names to use it by ",
+         "position.", call. = FALSE)
+  pi_z[lv]
+}
+
 #' Parse mcglm formula extracting mc() term
 #' @keywords internal
 .mcglm_parse_formula <- function(formula, data, env, require_y = TRUE,
@@ -821,8 +1342,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
 
   lhs <- formula[[2]]
   # Extract response (optional for prediction on new data)
-  y_name <- deparse(lhs)
-  y <- data[[y_name]]
+  y_name <- .mcglm_response_name(lhs)
+  y <- .mcglm_response_value(lhs, data, env)
   if (is.null(y) && require_y)
     stop("Response variable '", y_name, "' not found in data.")
 
@@ -907,9 +1428,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
        else if (!is.null(z_levels)) length(z_levels)
        else length(unique(z_hat))
 
-  # Validate Pi when provided
+  # Validate Pi when provided; a labelled Pi is matched to the levels of
+  # the mc() variable by name
   if (!is.null(Pi)) {
-    Pi <- .validate_mc_matrix(Pi, "Pi")
+    Pi <- .mcglm_align_Pi(.validate_mc_matrix(Pi, "Pi"), z_levels,
+                          variable = mc_info$variable)
   }
 
   # Build x matrix from remaining terms; x_levels (when supplied) recode
@@ -945,8 +1468,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                        c1 = NULL, c2 = NULL,
                        iterate = FALSE,
                        jacobian = c("analytical", "numerical"),
-                       fix_omega = FALSE,
-                       vcov_corrected = FALSE,
+                       fix_omega = NULL,
+                       vcov_corrected = TRUE,
                        weights = NULL,
                        J = NULL,
                        homoskedastic = TRUE,
@@ -958,6 +1481,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                                            covariates = NULL)) {
 
   # --- input validation ---
+  .mcglm_check_response(y)
   y     <- as.numeric(y)
   .mcglm_check_z_hat(z_hat)
   z_hat <- as.integer(z_hat)
@@ -998,6 +1522,31 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   } else {
     family <- .normalize_family(family)
   }
+
+  # A binomial response that is not 0/1. Whole numbers of successes in
+  # weights = trials were turned into 0/1 rows by mcglm(); what is left is
+  # a fractional response, for which the estimating-equation methods are
+  # quasi-likelihood fits with weights read as frequencies.
+  grouped <- !is_multinomial &&
+    family$family %in% c("binomial", "quasibinomial") && any(y != 0 & y != 1)
+  if (grouped && any(y < 0 | y > 1))
+    stop("For the binomial family the response must be 0/1 or a proportion ",
+         "in [0, 1].", call. = FALSE)
+  if (grouped && !is.null(wt) && any(wt != 1))
+    warning("mcglm(): the binomial response is not 0/1 and weights * y is ",
+            "not a whole number of successes, so the weights are read as ",
+            "frequencies of a fractional response. If they are numbers of ",
+            "trials, give the unrounded proportions (successes / trials); ",
+            "otherwise the standard errors are too small.", call. = FALSE)
+  if (grouped && any(c("ec", "il") %in% method))
+    stop("'ec' and 'il' with family = binomial need a 0/1 response, or a ",
+         "proportion with a whole number of successes in weights = trials; ",
+         "a fractional response has no binomial likelihood.", call. = FALSE)
+  if (grouped && "onestep" %in% method)
+    warning("mcglm(): method 'onestep' maximises a Bernoulli mixture ",
+            "likelihood, which a fractional response does not have; its ",
+            "estimates and standard errors are unreliable here. Use 'sub', ",
+            "'cs' or 'cs_akn'.", call. = FALSE)
 
   # Determine binary vs multicategory. Prefer Pi: length(unique(z_hat))
   # undercounts K when a category is unobserved in the sample.
@@ -1066,6 +1615,36 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       stop("Per-observation p01, p10 or pi_z are not supported for method ",
            "'onestep'; use 'il', its equivalent with known probabilities.",
            call. = FALSE)
+  }
+
+  # --- one-step: fixed or free mixture weights ---
+  # Supplied (or estimated) misclassification probabilities are used unless
+  # free weights are asked for; they are never dropped silently.
+  if ("onestep" %in% method) {
+    have_omega <- !is.null(pi_z) &&
+      if (is_binary) !is.null(p01) && !is.null(p10) else !is.null(Pi)
+    if (is.null(fix_omega)) {
+      fix_omega <- have_omega
+    } else if (!fix_omega && have_omega && is.null(validation)) {
+      message("mcglm(): method 'onestep' with fix_omega = FALSE estimates ",
+              "the mixture weights from the data; the supplied ",
+              "misclassification probabilities are not used by it. Omit ",
+              "fix_omega (or set it to TRUE) to use them.")
+    }
+    fam_name <- if (is_multinomial) "multinomial" else family$family
+    if (!fix_omega && fam_name %in% c("binomial", "quasibinomial",
+                                      "multinomial"))
+      warning("mcglm(): method 'onestep' with free mixture weights ",
+              "(fix_omega = FALSE) is not identified by a categorical (",
+              fam_name, ") response: a mixture of such distributions is ",
+              "again one of them, so the weights and the coefficients are ",
+              "separated only by the functional form in the covariates. ",
+              "The estimates can be far from the truth and their standard ",
+              "errors unreliable. Supply the misclassification ",
+              "probabilities (Pi, or p01, p10 and pi_z) for fixed weights, ",
+              "or use method 'ec' or 'il'.", call. = FALSE)
+  } else if (is.null(fix_omega)) {
+    fix_omega <- FALSE
   }
 
   # --- validate misclassification parameters ---
@@ -1208,9 +1787,18 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     convergence[[name]] <<- fit[c("converged", "termcd", "iterations")]
     row_funs[[name]]    <<- fit$rows
   }
+  # bca/bcm: convergence is recorded for the iterated versions, which can
+  # fail (the fixed point of bca, the corrected-score root of bcm)
+  bc_failed   <- character()
+  record_bc   <- function(name, fit) {
+    results[[name]] <<- fit$coefficients
+    if (iterate) convergence[[name]] <<- fit[c("converged", "iterations")]
+    if (!isTRUE(fit$converged)) bc_failed <<- c(bc_failed, name)
+  }
   onestep_vcov   <- NULL
   onestep_loglik <- NULL
   onestep_npar   <- NULL
+  onestep_theta  <- NULL
   naive_glm_fit  <- NULL
 
   if (is_multinomial) {
@@ -1229,6 +1817,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       onestep_vcov    <- os$vcov
       onestep_loglik  <- os$loglik
       onestep_npar    <- os$npar
+      onestep_theta   <- os$par
     }
 
   } else if (is_binary) {
@@ -1239,11 +1828,13 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     naive_glm_fit <- naive$glm_fit
 
     if ("bca" %in% method)
-      results$bca <- .mcglm_fit_bca_bin(psi, y, xi_hat, x, family, c1, c2,
-                                         iterate = iterate, wt = wt)
+      record_bc("bca", .mcglm_fit_bca_bin(psi, y, xi_hat, x, family, c1, c2,
+                                          iterate = iterate, wt = wt,
+                                          details = TRUE))
     if ("bcm" %in% method)
-      results$bcm <- .mcglm_fit_bcm_bin(psi, y, xi_hat, x, family, c1, c2,
-                                         iterate = iterate, wt = wt)
+      record_bc("bcm", .mcglm_fit_bcm_bin(psi, y, xi_hat, x, family, c1, c2,
+                                          iterate = iterate, wt = wt,
+                                          details = TRUE))
     if ("cs"  %in% method)
       record_fit("cs", .mcglm_fit_cs_bin(psi, y, xi_hat, x, family, c1, c2,
                                          wt = wt))
@@ -1260,6 +1851,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       onestep_vcov    <- os$vcov
       onestep_loglik  <- os$loglik
       onestep_npar    <- os$npar
+      onestep_theta   <- os$par
     }
 
   } else {
@@ -1270,13 +1862,16 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     naive_glm_fit <- naive$glm_fit
 
     if ("bca" %in% method)
-      results$bca <- .mcglm_fit_bca_multi(psi, y, xi_hat, z_hat, x, K, family,
-                                           Pi_fit, pi_fit, iterate = iterate,
-                                           wt = wt)
+      record_bc("bca", .mcglm_fit_bca_multi(psi, y, xi_hat, z_hat, x, K,
+                                            family, Pi_fit, pi_fit,
+                                            iterate = iterate, wt = wt,
+                                            details = TRUE))
     if ("bcm" %in% method)
-      results$bcm <- .mcglm_fit_bcm_multi(psi, y, xi_hat, z_hat, x, K, family,
-                                           Pi_fit, pi_fit, iterate = iterate,
-                                           wt = wt, jacobian = jacobian)
+      record_bc("bcm", .mcglm_fit_bcm_multi(psi, y, xi_hat, z_hat, x, K,
+                                            family, Pi_fit, pi_fit,
+                                            iterate = iterate, wt = wt,
+                                            jacobian = jacobian,
+                                            details = TRUE))
     if ("cs"  %in% method)
       record_fit("cs", .mcglm_fit_cs_multi(psi, y, xi_hat, z_hat, x, K,
                                            family, Pi_fit, pi_fit, wt = wt,
@@ -1294,6 +1889,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       onestep_vcov    <- os$vcov
       onestep_loglik  <- os$loglik
       onestep_npar    <- os$npar
+      onestep_theta   <- os$par
     }
   }
 
@@ -1429,6 +2025,30 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       nuisance[[m]] <- NULL
     }
   }
+  # Iterated bca/bcm that did not converge are not returned as estimates:
+  # the last iterate can be arbitrarily far away (iterated bcm solves the
+  # "cs" equation, which has no root when a class mean implied by Pi lies
+  # outside the range of the outcome).
+  if (length(bc_failed)) {
+    which_bc <- paste0("'", bc_failed, "'", collapse = ", ")
+    msg <- if (iterate)
+      paste0("mcglm(): the iteration of ", which_bc,
+             " (iterate = TRUE) did not converge",
+             if ("bcm" %in% bc_failed)
+               paste0("; iterated 'bcm' solves the corrected-score ",
+                      "equation of 'cs', which then has no root (see ",
+                      "diagnose_mc())"),
+             ". ") else
+      paste0("mcglm(): the correction of ", which_bc, " is not finite ",
+             "(singular information or Jacobian at the naive estimate). ")
+    hint <- if (iterate)
+      "Use iterate = FALSE for the one-step corrections." else ""
+    if (mc_control$on_no_root == "error") stop(msg, hint, call. = FALSE)
+    warning(msg, if (length(bc_failed) > 1L) "Their" else "Its",
+            " estimates are set to NA. ", hint, call. = FALSE)
+    for (m in bc_failed) results[[m]][] <- NA_real_
+  }
+
   # Plug-in methods: point estimates use the estimated probabilities;
   # with variance = "delta" their covariance adds the estimation
   # uncertainty through the stacked estimating functions. bca and bcm keep
@@ -1441,7 +2061,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       extra_vcov$cs <- .mcglm_cs_validated_vcov(
         unname(results$cs), y, xi_hat, z_hat, x, K, family, est, wt = wt,
         control = mc_control)
-    for (m in intersect(c("bca", "bcm"), method))
+    for (m in setdiff(intersect(c("bca", "bcm"), method), bc_failed))
       extra_vcov[[m]] <- .mcglm_bc_validated_vcov(
         m, unname(results$naive), unname(results[[m]]), y, xi_hat, z_hat,
         x, K, family, est, wt = wt, iterate = iterate)
@@ -1530,7 +2150,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     for (nm in names(results)) {
       psi_nm <- unname(results[[nm]])
       V <- tryCatch(
-        if (nm %in% no_root) {
+        if (nm %in% c(no_root, bc_failed)) {
           matrix(NA_real_, p_total, p_total)
         } else if (nm %in% names(extra_vcov)) {
           extra_vcov[[nm]]
@@ -1550,7 +2170,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                                psi_naive = unname(results$naive),
                                type = nm,
                                corrected = vcov_corrected && have_probs,
-                               wt = wt)
+                               wt = wt, iterate = iterate)
           } else {
             have_multi <- !is.null(Pi) && !is.null(pi_z)
             .mcglm_vcov_bc_multi(psi_nm, y, xi_hat, z_hat, x, K, family,
@@ -1559,7 +2179,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                                  type = nm,
                                  corrected = vcov_corrected && have_multi,
                                  wt = wt,
-                                 jacobian = jacobian)
+                                 jacobian = jacobian, iterate = iterate)
           }
         } else if (nm == "cs") {
           if (is_binary)
@@ -1634,10 +2254,16 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   if (!is.null(validation)) out$validation <- validation
   if (is_multinomial)  out$J     <- J
 
+  if ("onestep" %in% method) out$fix_omega <- isTRUE(fix_omega)
   if (!is.null(onestep_vcov)) {
     out$vcov_onestep   <- onestep_vcov  # kept for backwards compatibility
     out$loglik_onestep <- onestep_loglik
     out$npar_onestep   <- onestep_npar
+    # the optimised parameter vector (coefficients, free mixture weights,
+    # log residual scale), for estfun() and bread()
+    if (!is_multinomial)
+      out$onestep_par <- list(theta = onestep_theta,
+                              homoskedastic = isTRUE(homoskedastic))
   }
 
   structure(out, class = "mcglm")
@@ -1704,6 +2330,11 @@ print.mcglm <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
   if (!is.null(x$loglik_onestep)) {
     cat("logLik (onestep): ", format(signif(x$loglik_onestep, digits)), "\n")
   }
+  if (!is.null(x$trials))
+    cat("(grouped binomial response: ", x$trials$n, " rows fitted as ",
+        x$n, " 0/1 rows with frequency weights)\n", sep = "")
+  if (length(x$na.action))
+    cat("(", .mcglm_dropped_note(x$na.action), ")\n", sep = "")
   invisible(x)
 }
 
@@ -1780,6 +2411,7 @@ summary.mcglm <- function(object, ...) {
     aic_naive    = if (!is.null(object$naive_fit))
       AIC(object, method = "naive"),
     loglik_onestep = object$loglik_onestep,
+    na.action = object$na.action,
     covariate_tests = object$covariate_tests,
     convergence = object$convergence,
     transport_test = object$transport_test,
@@ -1863,6 +2495,8 @@ print.summary.mcglm <- function(x,
     cat("logLik (onestep): ", format(signif(x$loglik_onestep, digits)), "\n",
         sep = "")
   }
+  if (length(x$na.action))
+    cat("(", .mcglm_dropped_note(x$na.action), ")\n", sep = "")
   if (!is.null(x$covariate_tests))
     .mcglm_print_covariate_tests(x$covariate_tests, x$validation_n, digits)
   if (length(x$coefficients) > 1L) {
@@ -2021,6 +2655,17 @@ confint.mcglm <- function(object, parm, level = 0.95, method = NULL,
 
 #' Fitted values for an \code{mcglm} fit
 #'
+#' Returns \eqn{\mu(\hat\psi^\top \hat\xi_i)}: the mean function at the
+#' chosen method's coefficients and the \emph{observed proxy} design
+#' \eqn{\hat\xi_i = (\hat Z_i, x_i)}. For \code{"naive"} these are the
+#' fitted values of the proxy regression. For the corrected methods
+#' \eqn{\hat\psi} estimates the model for the true category, so the values
+#' are predictions of \eqn{E[Y \mid Z = \hat Z_i, x_i]}, "as if the proxy
+#' were the truth"; they are not \eqn{E[Y_i \mid \hat Z_i, x_i]} (which
+#' averages the class means over \eqn{\Pr(Z \mid \hat Z_i)}) and they do
+#' not average to the mean of the response. Use
+#' \code{\link{predict.mcglm}} with \code{newdata} to predict at a known
+#' true category.
 #' @param object An \code{mcglm} object.
 #' @param method Estimation method.
 #' @param ... Unused.
@@ -2032,13 +2677,24 @@ fitted.mcglm <- function(object, method = NULL, ...) {
   psi <- coef(object, method = method)
   fam <- .normalize_family(object$family)
   eta <- as.numeric(object$xi_hat %*% unname(psi))
-  setNames(fam$linkinv(eta), seq_along(eta))
+  mu  <- fam$linkinv(eta)
+  # grouped binomial response: one value per row of the data
+  if (!is.null(object$trials))
+    mu <- mu[match(seq_len(object$trials$n), object$trials$row)]
+  setNames(mu, seq_along(mu))
 }
 
 
 #' Linear-predictor or response predictions
 #'
-#' Currently supports in-sample prediction only.
+#' Predictions \eqn{\psi^\top \xi} (\code{type = "link"}) or
+#' \eqn{\mu(\psi^\top \xi)} (\code{type = "response"}) at the coefficients
+#' of the chosen method, in sample or for \code{newdata}. The value of the
+#' \code{mc()} variable is used as the category at which to predict:
+#' without \code{newdata} that is the observed proxy \eqn{\hat Z_i} (see
+#' \code{\link{fitted.mcglm}} for what this means for the corrected
+#' methods); in \code{newdata} supply the true category when it is known.
+#' Not available for multinomial fits.
 #' @param object An \code{mcglm} object.
 #' @param newdata Optional new data. For formula fits, a data frame
 #'   containing the \code{mc()} variable (interpreted as the covariate at
@@ -2102,6 +2758,14 @@ predict.mcglm <- function(object, newdata = NULL,
 
 #' Residuals for an \code{mcglm} fit
 #'
+#' Residuals \eqn{Y_i - \mu(\hat\psi^\top\hat\xi_i)} from
+#' \code{\link{fitted.mcglm}}, i.e. at the observed proxy design. For
+#' \code{"naive"} they are the residuals of the proxy regression. For the
+#' corrected methods they are not residuals of a fitted model for the
+#' observed data: they contain the misclassification of \eqn{\hat Z_i},
+#' need not average to zero, and their
+#' Pearson and deviance versions are not calibrated for goodness-of-fit
+#' checks. Deviance residuals use the frequency weights as prior weights.
 #' @param object An \code{mcglm} object.
 #' @param method Estimation method.
 #' @param type One of \code{"response"}, \code{"pearson"}, \code{"deviance"}.
@@ -2116,11 +2780,19 @@ residuals.mcglm <- function(object, method = NULL,
   if (is.null(method)) method <- .mcglm_default_method(object)
   fam      <- .normalize_family(object$family)
   mu_val   <- fitted(object, method = method)
-  r        <- object$y - mu_val
+  y  <- object$y
+  wt <- object$weights
+  if (!is.null(object$trials)) {
+    # grouped binomial response: proportions and trials of the data rows
+    g  <- factor(object$trials$row, levels = seq_len(object$trials$n))
+    wt <- as.numeric(tapply(object$weights, g, sum))
+    y  <- as.numeric(tapply(object$weights * object$y, g, sum)) / wt
+  }
+  r        <- y - mu_val
   if (type == "response") return(r)
   if (type == "pearson") return(r / sqrt(fam$variance(mu_val)))
-  wt <- if (is.null(object$weights)) rep.int(1, length(r)) else object$weights
-  d  <- fam$dev.resids(object$y, mu_val, wt = wt)
+  if (is.null(wt)) wt <- rep.int(1, length(r))
+  d  <- fam$dev.resids(y, mu_val, wt = wt)
   sign(r) * sqrt(d)
 }
 
@@ -2169,6 +2841,16 @@ model.matrix.mcglm <- function(object, ...) object$xi_hat
 #' only estimator with a closed-form likelihood for proxy data) or the
 #' integrated mixture log-likelihood for \code{method = "onestep"}. Other
 #' methods do not correspond to a likelihood; an error is thrown.
+#'
+#' The two are on different scales and must not be compared with each
+#' other, nor their \code{AIC()} or \code{BIC()}: the naive value is the
+#' log-likelihood of \eqn{Y} given \eqn{(\hat Z, x)}, while the one-step
+#' value is that of the pair \eqn{(Y, \hat Z)} given \eqn{x}, which
+#' includes the terms \eqn{\log \omega_{\hat z \ell}} of the proxy
+#' distribution. With fixed mixture weights (\code{fix_omega = TRUE})
+#' these terms use the supplied probabilities and the weights are not
+#' counted in \code{df}. Compare one-step fits only with one-step fits of
+#' the same kind.
 #' @param object An \code{mcglm} object.
 #' @param method Estimation method.
 #' @param ... Unused.
@@ -2208,6 +2890,9 @@ logLik.mcglm <- function(object, method = NULL, ...) {
 
 
 #' AIC of an \code{mcglm} fit
+#'
+#' The naive and one-step values are on different scales and are not
+#' comparable with each other (see \code{\link{logLik.mcglm}}).
 #' @param object An \code{mcglm} object.
 #' @param ... Additional arguments (ignored).
 #' @param k Penalty per parameter (default 2).

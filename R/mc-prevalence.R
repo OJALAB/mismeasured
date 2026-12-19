@@ -640,18 +640,18 @@
 
 #' Likelihood-ratio test of independence between Z and covariates
 #'
-#' Compares multinomial logits of the true category on the non-constant
-#' columns of \code{x} and on an intercept only, within the validation
-#' sample. Used to warn when the constant-prevalence methods are at risk.
+#' Compares multinomial logits of the true category on the non-constant,
+#' linearly independent columns of \code{x} and on an intercept only,
+#' within the validation sample; the degrees of freedom count those columns
+#' (a column that is a linear combination of others adds none). Used to
+#' warn when the constant-prevalence methods are at risk.
 #' @param w Frequency weights of the validation rows (\code{NULL}: one each).
 #' @return \code{NULL} when \code{x} has no non-constant column, otherwise
 #'   a list with \code{statistic}, \code{df} and \code{p.value}.
 #' @keywords internal
 .mc_independence_test <- function(z, x, K, w = NULL) {
-  keep <- vapply(seq_len(ncol(x)), function(k) length(unique(x[, k])) > 1L,
-                 logical(1))
-  if (!any(keep)) return(NULL)
-  X <- x[, keep, drop = FALSE]
+  X <- .mc_test_columns(x)
+  if (is.null(X)) return(NULL)
   response <- factor(z, levels = seq_len(K) - 1L)
   if (is.null(w)) w <- rep(1, length(z))
   f1 <- nnet::multinom(response ~ X, weights = w, trace = FALSE,

@@ -21,5 +21,12 @@
 \item{...}{Unused.}
 }
 \description{
-Residuals for an \code{mcglm} fit
+Residuals \eqn{Y_i - \mu(\hat\psi^\top\hat\xi_i)} from
+\code{\link{fitted.mcglm}}, i.e. at the observed proxy design. For
+\code{"naive"} they are the residuals of the proxy regression. For the
+corrected methods they are not residuals of a fitted model for the
+observed data: they contain the misclassification of \eqn{\hat Z_i},
+need not average to zero, and their
+Pearson and deviance versions are not calibrated for goodness-of-fit
+checks. Deviance residuals use the frequency weights as prior weights.
 }

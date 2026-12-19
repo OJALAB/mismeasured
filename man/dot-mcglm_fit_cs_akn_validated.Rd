@@ -26,4 +26,12 @@ validation rows; stacked sandwich). Only \eqn{\Pi} enters the
 estimating function, so the prevalence part of the estimate does not
 affect the regression estimates or their covariance.
 }
+\details{
+The corrected score is unbiased given \eqn{(Y, Z, x)} when
+\eqn{\Pr(\hat Z \mid Z)} is \eqn{\Pi}. Among the rows left out of an
+internal audit that was selected on the proxy it is not, so
+\code{beta_equation = "auto"} uses the unweighted \code{"yi"} equation
+only for a simple random audit and the design-weighted one otherwise; an
+explicit \code{"yi"} with a proxy-stratified audit gives a warning.
+}
 \keyword{internal}

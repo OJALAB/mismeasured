@@ -59,7 +59,7 @@
   p <- length(psi); q <- length(eta)
   xi_hat <- cbind(outer(d$z_hat, seq_len(s), "==") * 1, d$x)
 
-  rows <- function(theta) {
+  rows <- function(theta, audited = TRUE) {
     b <- theta[seq_len(p)]; e <- theta[p + seq_len(q)]
     Pi <- matrix(e[seq_len(K * s)], s, K)
     Pi <- rbind(1 - colSums(Pi), Pi)
@@ -76,7 +76,9 @@
         out <- cbind(out, (z == l) * ((zh == j) - Pi[j + 1L, l + 1L]))
       out
     }
-    if (internal) {
+    if (internal && !audited) {
+      G <- cbind(U, matrix(0, n, q))
+    } else if (internal) {
       idx <- d$v$index
       zt <- d$v$z
       xi_t <- cbind(outer(zt, seq_len(s), "==") * 1, d$x[idx, , drop = FALSE])
@@ -107,8 +109,11 @@
     (colSums(rows(theta + e)) - colSums(rows(theta - e))) / (2 * h)
   }, numeric(length(theta)))
   G <- rows(theta)
-  list(score = colSums(G),
-       vcov = solve(A) %*% crossprod(G) %*% t(solve(A)))
+  # internal audit: a simple random subsample of fixed size (two-phase meat)
+  B <- if (internal)
+    .ref_two_phase_meat(G, rows(theta, audited = FALSE), d$v$index) else
+      crossprod(G)
+  list(score = colSums(G), vcov = solve(A) %*% B %*% t(solve(A)))
 }
 
 test_that("nuisance estimates are the validation-sample proportions", {
@@ -193,7 +198,8 @@ test_that("validation is rejected for methods that cannot use it", {
   expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "naive",
                      validation = d$v), "requires a corrected method")
   expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x,
-                     method = c("sub", "onestep"), validation = d$v),
+                     method = c("sub", "onestep"), fix_omega = FALSE,
+                     validation = d$v),
                "not supported for method\\(s\\) onestep")
   bad <- d
   bad$v$z <- bad$v$z * 0L

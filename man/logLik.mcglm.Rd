@@ -19,3 +19,14 @@ only estimator with a closed-form likelihood for proxy data) or the
 integrated mixture log-likelihood for \code{method = "onestep"}. Other
 methods do not correspond to a likelihood; an error is thrown.
 }
+\details{
+The two are on different scales and must not be compared with each
+other, nor their \code{AIC()} or \code{BIC()}: the naive value is the
+log-likelihood of \eqn{Y} given \eqn{(\hat Z, x)}, while the one-step
+value is that of the pair \eqn{(Y, \hat Z)} given \eqn{x}, which
+includes the terms \eqn{\log \omega_{\hat z \ell}} of the proxy
+distribution. With fixed mixture weights (\code{fix_omega = TRUE})
+these terms use the supplied probabilities and the weights are not
+counted in \code{df}. Compare one-step fits only with one-step fits of
+the same kind.
+}

@@ -10,8 +10,20 @@
 \item{x}{An \code{mcglm} object.}
 
 \item{method}{One of \code{"naive"}, \code{"bca"}, \code{"bcm"},
-\code{"cs"}, \code{"sub"}; defaults to the last of these that was
-fitted.}
+\code{"cs"}, \code{"sub"} and, for fits with known misclassification
+probabilities, \code{"cs_akn"}, \code{"ec"}, \code{"il"} and
+\code{"onestep"} (fixed mixture weights; not the gaussian family with
+\code{homoskedastic = FALSE}). Defaults to the method that
+\code{\link{coef.mcglm}} and \code{\link{vcov.mcglm}} use (the last
+one fitted), so that \code{sandwich::sandwich(fit)} and
+\code{coef(fit)} describe the same estimator. When that method has no
+estimating functions in this fit -- \code{"cs_akn"}, \code{"ec"},
+\code{"il"} or \code{"onestep"} with a \code{validation} sample,
+whose equations involve the estimated probabilities, and
+\code{"onestep"} with free mixture weights -- the last fitted method
+that has them is used instead and a message names it (an error only
+when none was fitted); the result then describes that method, not the
+one of \code{coef(fit)}.}
 
 \item{...}{Unused.}
 }
@@ -20,7 +32,9 @@ An \eqn{n \times p} numeric matrix. With frequency weights the
   rows are multiplied by the weights (the \pkg{sandwich} convention for
   \code{glm}), in which case \code{sandwich::sandwich()} treats them as
   probability weights and differs from \code{vcov()}, which treats them
-  as frequencies.
+  as frequencies. For a grouped binomial response (\code{weights} =
+  trials) \code{vcov()} also takes a row as one unit, and the two
+  agree.
 }
 \description{
 Returns the \eqn{n \times p} matrix of per-observation estimating
@@ -30,10 +44,35 @@ For \code{method = "cs"} these are the corrected-score contributions
 for \code{method = "sub"} these are the subtraction-correction contributions
 \eqn{\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}};
 for \code{"naive"}, \code{"bca"} and \code{"bcm"} they are the proxy-score
-contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} (whose sandwich is
-the asymptotic variance of all three estimators in the drifting regime).
+contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} at the naive
+estimate, whose sandwich is the asymptotic variance of all three
+estimators in the drifting regime, i.e. \code{vcov()} of a fit with
+\code{vcov_corrected = FALSE}. The default variance of \code{"bca"} and
+\code{"bcm"} at fixed misclassification probabilities
+(\code{vcov_corrected = TRUE}) is the sandwich of a stacked system and
+is not reproduced by these \eqn{p} estimating functions; use
+\code{vcov()} for it.
 }
 \details{
+With known misclassification probabilities (no \code{validation}) the
+other corrected methods have estimating functions too:
+for \code{"cs_akn"} the corrected-score contributions built from the
+unbiased surrogate of the true category; for \code{"ec"} and
+\code{"il"} the scores of the induced (mixture) likelihood,
+\eqn{\sum_\ell \omega_{i\ell} S_{i\ell}} with posterior class weights
+\eqn{\omega_{i\ell}}; and for \code{"onestep"} with fixed mixture
+weights the same likelihood scores at the one-step estimate. For the
+gaussian family the scale parameter is profiled out: the columns are
+the scores of the regression coefficients minus their projection on
+the score of \eqn{\log\sigma}, and \code{bread()} is the inverse of the
+matching Schur complement, so that the sandwich is the block of the
+regression coefficients of the full sandwich. The sandwich of these
+functions equals \code{vcov()} for \code{"cs_akn"}, \code{"ec"} and
+\code{"il"}. For \code{"onestep"} it is the robust (sandwich)
+covariance of the maximum likelihood estimate, whereas \code{vcov()}
+is the inverse Hessian; the two agree asymptotically when the model is
+correct.
+
 Together with \code{\link{bread.mcglm}} this makes \code{mcglm} fits work
 with the \pkg{sandwich} ecosystem (\code{meat()},
 \code{lmtest::coeftest(vcov. = )}, bootstrap tools, ...).
@@ -45,17 +84,24 @@ sandwich \eqn{J^{-1} S J^{-\top}/n}. Do not pass \code{method} to
 \code{sandwich::sandwich()} -- it forwards extra arguments to the meat
 but \emph{not} to the bread, silently mixing estimators -- and note
 that \code{sandwich::sandwich()} assembles \code{bread \%*\% meat \%*\%
-bread} without a transpose, which is only valid for the symmetric
-bread of \code{"naive"}/\code{"bca"}/\code{"bcm"}; the corrected-score
-bread \eqn{(\hat I + \hat M)^{-1}} is not symmetric. To assemble by
+bread} without a transpose, which is only valid for a symmetric
+bread: that of \code{"naive"}, \code{"bca"}, \code{"bcm"},
+\code{"cs_akn"}, \code{"ec"}, \code{"il"} and \code{"onestep"}; the
+corrected-score bread \eqn{(\hat I + \hat M)^{-1}} of \code{"cs"} and
+the bread of \code{"sub"} are not symmetric. To assemble by
 hand: \code{B \%*\% meat(fit, method = m) \%*\% t(B) / n} with
 \code{B = bread(fit, method = m)}, which reproduces
 \code{vcov(fit, method = m)} exactly for unweighted fits without
-\code{validation}. With probabilities estimated from \code{validation},
+\code{validation} (for \code{"bca"} and \code{"bcm"}: of a fit with
+\code{vcov_corrected = FALSE}; for \code{"onestep"}: the robust
+sandwich, not the inverse Hessian of \code{vcov()}). With probabilities
+estimated from \code{validation},
 \code{estfun()} returns the \code{"naive"}, \code{"bca"}, \code{"bcm"}
 and \code{"cs"} scores conditional on the estimates, and is an error for
-\code{"sub"}, whose estimating equation then differs on internal
-validation rows; use \code{vcov(fit, method = )} for the stacked sandwich
+\code{"sub"}, \code{"cs_akn"}, \code{"ec"}, \code{"il"} and
+\code{"onestep"}, whose estimating equations then involve the estimated
+probabilities (and differ on internal validation rows); use
+\code{vcov(fit, method = )} for the stacked sandwich
 that includes the uncertainty of the estimated probabilities.
 }
 

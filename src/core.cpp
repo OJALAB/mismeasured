@@ -43,9 +43,53 @@ inline double var_gaussian(double)   { return 1.0; }
 inline double var_poisson(double mu) { return mu; }
 inline double var_binomial(double mu) { return mu * (1.0 - mu); }
 
+// Deviance of the working model (up to the dispersion), used for the
+// convergence test and for step-halving. y may be a proportion with prior
+// weights (grouped binomial).
+inline double xlogy_ratio(double y, double mu) {
+  return (y > 0.0) ? y * std::log(y / mu) : 0.0;
+}
+
+double irls_deviance(const VectorXd& y, const VectorXd& eta,
+                     const VectorXd& wt, int dist_code) {
+  int n = y.size();
+  double dev = 0.0;
+  for (int i = 0; i < n; i++) {
+    if (wt(i) == 0.0) continue;
+    double d;
+    if (dist_code == 1) {
+      double r = y(i) - eta(i);
+      d = r * r;
+    } else if (dist_code == 2) {
+      double mu = std::exp(eta(i));
+      d = 2.0 * (xlogy_ratio(y(i), mu) - (y(i) - mu));
+    } else {
+      // log(mu) and log(1 - mu) computed stably from eta
+      double log_mu  = (eta(i) > 0) ? -std::log1p(std::exp(-eta(i)))
+                                    : eta(i) - std::log1p(std::exp(eta(i)));
+      double log_1mu = (eta(i) > 0) ? -eta(i) - std::log1p(std::exp(-eta(i)))
+                                    : -std::log1p(std::exp(eta(i)));
+      double yi = y(i);
+      double t1 = (yi > 0.0) ? yi * (std::log(yi) - log_mu) : 0.0;
+      double t0 = (yi < 1.0) ? (1.0 - yi) * (std::log(1.0 - yi) - log_1mu) : 0.0;
+      d = 2.0 * (t1 + t0);
+    }
+    dev += wt(i) * d;
+  }
+  return dev;
+}
+
+// IRLS with the starting values and stopping rule of stats::glm.fit:
+// the start is eta = g(mustart) with mustart built from the response (no
+// column of X is assumed to be an intercept; in the MC-SIMEX designs the
+// first columns are dummies), iterations stop when the relative change in
+// deviance is below `tol`, and a step is halved while it gives a
+// non-finite or larger deviance. `converged` (optional) reports whether the
+// stopping rule was met within `max_iter` iterations.
 VectorXd irls_fit(const VectorXd& y, const MatrixXd& X,
                   int dist_code, const VectorXd& wt,
-                  int max_iter = 25, double tol = 1e-8) {
+                  int max_iter = 100, double tol = 1e-10,
+                  bool* converged = nullptr) {
   int n = X.rows();
   int p = X.cols();
 
@@ -63,33 +107,43 @@ VectorXd irls_fit(const VectorXd& y, const MatrixXd& X,
     default: Rcpp::stop("Unknown dist_code: %d", dist_code);
   }
 
+  if (converged) *converged = true;
+
+  // Gaussian / identity: weighted least squares, no iteration needed.
+  if (dist_code == 1) {
+    MatrixXd Xw = X.array().colwise() * wt.array();
+    MatrixXd XtWX(p, p);
+    VectorXd XtWy(p);
+    XtWX.noalias() = Xw.transpose() * X;
+    XtWy.noalias() = Xw.transpose() * y;
+    return XtWX.ldlt().solve(XtWy);
+  }
+
+  // Start from the response, as glm.fit does (poisson: y + 0.1;
+  // binomial: (wt * y + 0.5) / (wt + 1)).
+  VectorXd eta(n);
+  for (int i = 0; i < n; i++) {
+    if (dist_code == 2) {
+      eta(i) = std::log(y(i) + 0.1);
+    } else {
+      double m = (wt(i) * y(i) + 0.5) / (wt(i) + 1.0);
+      eta(i) = std::log(m / (1.0 - m));
+    }
+  }
+
   VectorXd beta = VectorXd::Zero(p);
-
-  // Warm start: initialize intercept
-  if (dist_code == 2) {
-    double ymean = 0, wtsum = 0;
-    for (int i = 0; i < n; i++) { ymean += wt(i) * y(i); wtsum += wt(i); }
-    ymean /= wtsum;
-    if (ymean > 0) beta(0) = std::log(ymean);
-  }
-  if (dist_code == 3) {
-    double ymean = 0, wtsum = 0;
-    for (int i = 0; i < n; i++) { ymean += wt(i) * y(i); wtsum += wt(i); }
-    ymean /= wtsum;
-    ymean = std::max(0.01, std::min(0.99, ymean));
-    beta(0) = std::log(ymean / (1.0 - ymean));
-  }
-
-  VectorXd eta(n), w_irls(n), z_irls(n);
+  VectorXd w_irls(n), z_irls(n);
+  double dev_old = irls_deviance(y, eta, wt, dist_code);
+  bool have_beta = false;
+  bool conv = false;
 
   for (int iter = 0; iter < max_iter; iter++) {
-    eta = X * beta;
     for (int i = 0; i < n; i++) {
       double mu_i  = mu_fn(eta(i));
       double md    = mu_dot_fn(eta(i));
       double v     = var_fn(mu_i);
-      w_irls(i)    = wt(i) * md * md / std::max(v, 1e-10);
-      z_irls(i)    = eta(i) + (y(i) - mu_i) / std::max(std::abs(md), 1e-10);
+      w_irls(i)    = wt(i) * md * md / std::max(v, 1e-300);
+      z_irls(i)    = eta(i) + (y(i) - mu_i) / std::max(std::abs(md), 1e-300);
     }
 
     MatrixXd Xw = X.array().colwise() * w_irls.array();
@@ -99,13 +153,49 @@ VectorXd irls_fit(const VectorXd& y, const MatrixXd& X,
     XtWz.noalias() = Xw.transpose() * z_irls;
 
     VectorXd beta_new = XtWX.ldlt().solve(XtWz);
+    VectorXd eta_new = X * beta_new;
+    double dev = irls_deviance(y, eta_new, wt, dist_code);
 
-    double change = (beta_new - beta).cwiseAbs().maxCoeff();
+    // Step-halving: the first step has no previous coefficients to fall
+    // back on, so it is only halved from the second iteration on.
+    if (have_beta) {
+      int halvings = 0;
+      while ((!std::isfinite(dev) || dev > dev_old * (1.0 + 1e-8) + 1e-8) &&
+             halvings < 30) {
+        beta_new = 0.5 * (beta_new + beta);
+        eta_new = X * beta_new;
+        dev = irls_deviance(y, eta_new, wt, dist_code);
+        halvings++;
+      }
+    }
+    if (!std::isfinite(dev)) {
+      // No usable step: keep the last finite iterate and report failure.
+      break;
+    }
+
     beta = beta_new;
-    if (change < tol) break;
+    eta = eta_new;
+    have_beta = true;
+
+    if (std::abs(dev - dev_old) / (std::abs(dev) + 0.1) < tol) {
+      conv = true;
+      break;
+    }
+    dev_old = dev;
   }
 
+  if (converged) *converged = conv;
   return beta;
+}
+
+
+// One R warning for all simulated refits that did not converge.
+void warn_not_converged(int n_failed, int n_total) {
+  if (n_failed > 0) {
+    Rcpp::warning(
+      "The GLM fit did not converge in %d of %d simulated refits; "
+      "the SIMEX estimates may be unreliable.", n_failed, n_total);
+  }
 }
 
 
@@ -277,6 +367,7 @@ Rcpp::NumericMatrix mcsimex_sim_cpp(
 
   Rcpp::NumericMatrix result(n_lambda * B, p);
   std::mt19937 rng(seed);
+  int n_failed = 0;
 
   for (int l = 0; l < n_lambda; l++) {
     const MatrixXd& Pi_lam = Pi_powers[l];
@@ -284,7 +375,9 @@ Rcpp::NumericMatrix mcsimex_sim_cpp(
     for (int b = 0; b < B; b++) {
       VectorXi z_sim = resample_z(z_hat, Pi_lam, rng);
       MatrixXd xi = build_design(z_sim, x, K);
-      VectorXd beta = irls_fit(y, xi, dist_code, wt);
+      bool ok = true;
+      VectorXd beta = irls_fit(y, xi, dist_code, wt, 100, 1e-10, &ok);
+      if (!ok) n_failed++;
 
       int row = l * B + b;
       for (int j = 0; j < p; j++) {
@@ -295,6 +388,7 @@ Rcpp::NumericMatrix mcsimex_sim_cpp(
     Rcpp::checkUserInterrupt();
   }
 
+  warn_not_converged(n_failed, n_lambda * B);
   return result;
 }
 
@@ -390,6 +484,7 @@ Rcpp::NumericMatrix mcsimex_multi_sim_cpp(
 
   Rcpp::NumericMatrix result(n_lambda * B, p);
   std::mt19937 rng(seed);
+  int n_failed = 0;
 
   for (int l = 0; l < n_lambda; l++) {
     for (int b = 0; b < B; b++) {
@@ -423,7 +518,9 @@ Rcpp::NumericMatrix mcsimex_multi_sim_cpp(
       // Copy other covariates
       xi.rightCols(r) = x;
 
-      VectorXd beta = irls_fit(y_sim, xi, dist_code, wt);
+      bool ok = true;
+      VectorXd beta = irls_fit(y_sim, xi, dist_code, wt, 100, 1e-10, &ok);
+      if (!ok) n_failed++;
 
       int row = l * B + b;
       for (int jj = 0; jj < p; jj++) {
@@ -434,6 +531,7 @@ Rcpp::NumericMatrix mcsimex_multi_sim_cpp(
     Rcpp::checkUserInterrupt();
   }
 
+  warn_not_converged(n_failed, n_lambda * B);
   return result;
 }
 
@@ -492,18 +590,20 @@ MatrixXd glm_vcov(const VectorXd& beta, const MatrixXd& X,
   MatrixXd XtWX_inv = XtWX.ldlt().solve(MatrixXd::Identity(p, p));
 
   // Dispersion: 1 for Poisson/Binomial, Pearson estimate for Gaussian.
-  // Divisor n - p matches stats::glm's residual df with prior weights.
-  double phi = (dist_code == 1) ? pearson_sum / (n - p) : 1.0;
+  // The weights are frequency weights, so the residual degrees of freedom
+  // are sum(wt) - p (n - p without weights), as for the expanded data;
+  // stats::glm divides by the number of rows minus p instead.
+  double df = wt_sum - p;
+  if (df <= 0) df = n - p;
+  double phi = (dist_code == 1) ? pearson_sum / df : 1.0;
 
   return XtWX_inv * phi;
 }
 
 
-// error_type_r: per-variable error type (0 = classical, 1 = Berkson)
-// me_mean_r:    per-variable measurement error mean (0 for standard SIMEX)
-//
-// Classical: X_sim = X + sqrt(lambda) * (mean + N(0,1) * sd)
-// Berkson:   X_sim = X - sqrt(lambda) * (mean + N(0,1) * sd)
+// Classical additive error only: X_sim = X + sqrt(lambda) * N(0, 1) * sd.
+// A non-zero error mean is removed from the variable in R before this is
+// called; Berkson error is not supported (remeasurement does not correct it).
 
 // [[Rcpp::export]]
 Rcpp::List simex_sim_cpp(
@@ -515,9 +615,7 @@ Rcpp::List simex_sim_cpp(
     Rcpp::NumericVector lambda_r,
     int B,
     Rcpp::NumericVector wt_r,
-    unsigned int seed,
-    Rcpp::IntegerVector error_type_r,
-    Rcpp::NumericVector me_mean_r) {
+    unsigned int seed) {
 
   int n = y_r.size();
   int p = X_r.ncol();
@@ -531,14 +629,10 @@ Rcpp::List simex_sim_cpp(
   // Map measurement error matrix
   Eigen::Map<MatrixXd> me(me_r.begin(), n, n_simex);
 
-  // Copy simex column indices and per-variable parameters
+  // Copy simex column indices
   std::vector<int> scols(n_simex);
-  std::vector<int> etypes(n_simex, 0);   // default: classical
-  std::vector<double> emeans(n_simex, 0.0); // default: zero mean
   for (int j = 0; j < n_simex; j++) {
     scols[j] = simex_cols_r[j];
-    if (error_type_r.size() > j) etypes[j] = error_type_r[j];
-    if (me_mean_r.size() > j) emeans[j] = me_mean_r[j];
   }
 
   Rcpp::NumericMatrix result(n_lambda * B, p);
@@ -546,6 +640,7 @@ Rcpp::List simex_sim_cpp(
   Rcpp::NumericMatrix vcov_acc(n_lambda, p * p);
 
   std::mt19937 rng(seed);
+  int n_failed = 0;
   std::normal_distribution<double> rnorm(0.0, 1.0);
 
   for (int l = 0; l < n_lambda; l++) {
@@ -558,15 +653,14 @@ Rcpp::List simex_sim_cpp(
 
       for (int j = 0; j < n_simex; j++) {
         int col = scols[j];
-        double sign = (etypes[j] == 1) ? -1.0 : 1.0; // Berkson: subtract
-        double mu_j = emeans[j];
         for (int i = 0; i < n; i++) {
-          double noise = mu_j + rnorm(rng) * me(i, j);
-          X_sim(i, col) += sign * sqrt_lam * noise;
+          X_sim(i, col) += sqrt_lam * rnorm(rng) * me(i, j);
         }
       }
 
-      VectorXd beta = irls_fit(y, X_sim, dist_code, wt);
+      bool ok = true;
+      VectorXd beta = irls_fit(y, X_sim, dist_code, wt, 100, 1e-10, &ok);
+      if (!ok) n_failed++;
 
       int row = l * B + b;
       for (int jj = 0; jj < p; jj++) {
@@ -586,6 +680,7 @@ Rcpp::List simex_sim_cpp(
     Rcpp::checkUserInterrupt();
   }
 
+  warn_not_converged(n_failed, n_lambda * B);
   return Rcpp::List::create(
     Rcpp::Named("theta") = result,
     Rcpp::Named("vcov_model") = vcov_acc

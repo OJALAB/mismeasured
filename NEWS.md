@@ -1,4 +1,4 @@
-# mismeasured (development version)
+# mismeasured 0.8.0
 
 ## Breaking changes
 
@@ -35,6 +35,70 @@
   `pi[l]`) instead of multinomial logits (`alpha[l,...]`), and so does
   `fit$nuisance$il`. Estimates and standard errors of the regression are
   unchanged.
+
+* **`vcov_corrected = TRUE` is now the default of `mcglm()` and `mclm()`.**
+  The standard errors of `"bca"` and `"bcm"` are the sandwich of their
+  estimating equations stacked with the naive score, which is valid at
+  fixed misclassification probabilities. With `p01 = 0.15` and
+  `p10 = 0.20` the previous default gave standard errors 59-77% of the
+  sampling standard deviation of the coefficient of the misclassified
+  covariate (coverage 76-88%); the new one gives 97-103% for gaussian,
+  binomial and Poisson outcomes, K = 2 and 3, with and without
+  `iterate = TRUE`. `vcov_corrected = FALSE` keeps the drifting-regime
+  variance of Battaglia et al., which is adequate at error rates of a few
+  percent and is now evaluated at the naive estimate (it equals
+  `vcov(fit, "naive")`).
+* **`"onestep"` uses the misclassification probabilities it is given.**
+  `fix_omega` defaults to `NULL`: fixed mixture weights when `Pi` (or
+  `p01`/`p10`, or a validation sample) is available, free weights
+  otherwise. A `Pi` in `mc(z, Pi)` used to be ignored without a message.
+  `fix_omega = FALSE` with supplied probabilities says so, and free weights
+  with a binomial or multinomial response warn: such a response does not
+  identify the mixture (median estimate 3.1, range 0.5-14.8, for a true
+  0.8 in a simulation).
+* **A `Pi` with dimnames is matched to the levels of a factor proxy by
+  name in `mcglm()`**, as in `simex()`; names that are not the levels are
+  an error. It used to be read by position, so a `Pi` labelled in another
+  order than the factor levels gave wrong estimates silently. A `pi_z`
+  named by the levels (K > 2) is matched the same way.
+* **Improved MC-SIMEX (`simex(method = "improved")`) is a corrected-moment
+  estimator**, with a sandwich covariance that accounts for the estimated
+  prevalence. Without other covariates and with `lambda = 0` it equals the
+  correction factor of Sevilimedu and Yu times the naive estimate. With
+  other covariates the estimates change: the method stays exact for the
+  identity link when the misclassified covariate is correlated with them
+  (the factor gave 0.82, 1.07, 0.70 for a true 1, 1, 0.5), at the price of
+  a less precise coefficient for an independent covariate. Standard errors
+  ignored the estimation of the prevalence (64-79% of the sampling standard
+  deviation in one setting; 100% now).
+* **`lambda` of the improved method is the added misclassification**: the
+  exponent of Sevilimedu and Yu is `1 + lambda`. The default is now
+  `lambda = 0` with `B = 1` (the observed data, no simulation) instead of
+  `lambda = 1`, whose variance was 2.6 to 5.2 times larger in simulations;
+  `lambda = "optimal"` returns 0 instead of the lower edge of its grid.
+* **`me(type = "berkson")` stops.** Remeasurement SIMEX does not correct
+  Berkson error: the previous result was the classical correction (2.75
+  for a true slope of 2 where the naive fit gave 2.01).
+* **`control_mc(beta_equation = "auto")` chooses the unweighted equation
+  only for audit designs known to keep the method's score unbiased**: a
+  simple random audit for every method, and an internal audit stratified
+  by the proxy for `"sub"` and `"ec"`. `"cs_akn"` with a proxy-stratified
+  internal audit was inconsistent (1.17 for a true 1 at n = 200 000) and
+  now uses the design-weighted equation; internal audits with user-supplied
+  strata or weights use it for `"sub"`, `"ec"` and `"cs_akn"`, which
+  removes a bias of +0.20 in `"sub"` when the strata depend on the outcome
+  and costs precision when they do not. `beta_equation = "yi"` restores
+  the previous fit; with `"cs_akn"` and a proxy-stratified audit it warns.
+* **`merge_levels()` keeps the sampling fractions of a proxy-stratified
+  audit.** It recomputed the design weights at the merged strata, which
+  biased the merged `Pi` (by up to +0.15) and prevalence (by up to 0.09)
+  when the strata were sampled at different rates. The merged audit keeps
+  its unmerged strata; for an internal audit pass the unmerged main-study
+  proxies in the new argument `z_hat` (`main_weights` for frequency
+  weights).
+* `simex()` stops for a formula without an intercept that contains `mc()`
+  terms (the reference dummy was dropped silently) and for `mc()` on a
+  response that is not two-level with `binomial()`.
 
 ## New features
 
@@ -476,8 +540,137 @@
   rows with their frequency weights.
 * `AIC()` and `BIC()` gain `method`. A `method` argument was ignored
   before, and the one-step likelihood was used whenever it had been fitted.
-* `estfun()` and `bread()` default to the last fitted method they support
-  instead of failing when the last fitted method is, e.g., `"il"`.
+* **Poisson MC-SIMEX at larger counts.** The C++ IRLS started from
+  `log(mean(y))` in the first column of the design, which is a dummy and
+  not the intercept in `mc()` designs, and never checked convergence: with
+  mean counts around 50 `simex()` returned coefficients such as 66.9 and
+  -62.0 for a true 4 and 0.5, without a warning. It now starts as
+  `glm.fit()` does, checks the deviance with step-halving and warns when a
+  simulated refit does not converge.
+* `simex()` with `mc()` terms no longer resets the caller's random-number
+  stream (`set.seed(seed)` made the data sets of a simulation loop
+  identical after the first call); `seed` still makes a call reproducible.
+* `me(mean = )` is subtracted before the noise is added, which corrects
+  the intercept (1.13 instead of 1.00 in an example).
+* Standard MC-SIMEX standard errors with a `cbind()` response were too
+  small by the square root of the number of trials.
+* `simex()` with `mc(z, estimate)` and the improved method takes the latent
+  prevalence from the main-study proxies, not from the audit, so a
+  different prevalence in the audit no longer biases it.
+* Negative jackknife variances in `simex()` are reported as `NA` with a
+  warning instead of a standard error of 0; `refit()` keeps the
+  Rubin-combined covariance after `mc(z, estimate)` draws;
+  `check.mc.matrix()` and `misclass()` handle matrices with complex
+  eigenvalues.
+* `vcov_corrected = TRUE` omitted the dependence of the estimated
+  information on the naive estimate (non-identity links) and used the
+  one-step formula with `iterate = TRUE`. Iterated `"bcm"` reports the
+  `"cs"` sandwich. Iterated `"bca"` and `"bcm"` record their convergence
+  and return `NA` with a warning instead of a diverged iterate (values
+  near 1e16 in small samples without a root).
+* `mcglm()` with a grouped binomial response fits the equivalent 0/1 rows
+  with frequency weights, for every method: `cbind(successes, failures)`
+  (also with arithmetic inside, e.g. `cbind(s, total - s)`), or a
+  proportion of successes with `weights` = trials. Estimates and standard
+  errors equal those of the ungrouped data. A proportion with weights gave
+  standard errors too small by about the square root of the number of
+  trials and stopped for `"ec"` and `"il"`; `cbind()` was not accepted.
+  `fitted()` and `residuals()` stay per data row.
+* The left-hand side of an `mcglm()` formula may be an expression, as in
+  `glm()` (`log(y) ~ ...`, `I(s / total) ~ ...`); only column names were
+  accepted.
+* Rows with a missing value in the response, the `mc()` variable or a
+  covariate are dropped in `mcglm()` as in `glm()`, with their weights,
+  per-observation probabilities and internal validation units
+  (`fit$na.action`; `print()` reports the counts by source, the matrix
+  interface in a message; `options(na.action = "na.fail")` is honoured). A
+  missing response used to give a wrong `n` and `NA` standard errors
+  without an error; a missing proxy or covariate stopped.
+* `estfun()` and `bread()` default to the method of `coef()`, and are now
+  available for `"cs_akn"`, `"ec"`, `"il"` and fixed-weight `"onestep"`
+  with known misclassification probabilities: `sandwich::sandwich(fit)`
+  reproduces `vcov(fit)` for the first three and gives the robust
+  covariance for `"onestep"` (whose `vcov()` is the inverse Hessian). Where
+  the default method still has none (fits with a validation sample,
+  free-weight `"onestep"`) they use the last fitted method that has them
+  and name it in a message, so the result is not silently another
+  method's.
+* One-step `"bcm"` with a numerically singular Jacobian warns and returns
+  `NA` instead of estimates of the order of 1e14.
+* `control_mc(il_feedback = 0)` respects the design of an internal audit:
+  `Pi` is the design-weighted estimate of `estimate_mc()`. With an audit
+  stratified by the proxy it was the unweighted audit proportion (diagonal
+  0.69/0.94 for a true 0.90/0.80) and the transport test rejected a `Pi`
+  that transports by design.
+* The transport score test of `il_feedback = 0` is evaluated at the fit
+  under the null hypothesis. At the restricted fit it rejected too often
+  with a small audit (13% at the 5% level for K = 3, n = 1500 and 400
+  audited units; about 8% now, with a note when an error type has fewer
+  than ten audited units). The null fit is now also found when the audit
+  missed an error type (6.7% instead of 9.5% in such a design). With a 0/1
+  outcome the test has little power and `mcglm()` warns.
+* `control_mc(variance = "posterior")` follows the design of an external
+  audit with unequal weights or strata, and no longer stops when `"il"` is
+  the only corrected method.
+* `estimate_mc(estimator = "eb")`: the covariance includes the estimated
+  target and concentration. The standard errors collapsed as the estimate
+  approached its target (12-18% of the sampling standard deviation in a
+  K = 3 example with 300 audited units, 99-112% now), and the regression
+  methods inherited it; `on_ill = "regularize"` is covered too.
+* Internal audits drawn as simple random or proxy-stratified subsamples
+  use the two-phase stratified variance in `estimate_mc()`, `confint()`
+  and the regression stack of `"sub"`, `"cs"`, `"cs_akn"`, `"bca"`/`"bcm"`,
+  `"ec"` and `"il"`, including `estimator = "ht"`; the unit-level variance
+  overstated the standard error of the prevalence by up to a factor of 2.
+* `validation_sample()` gains `sampling = c("fixed", "poisson")`. An
+  external audit drawn unit by unit with unequal probabilities has a
+  random size, and the Horvitz-Thompson prevalence then needs the
+  Poisson-sampling variance: the standard error was 78% of the sampling
+  standard deviation when the default fixed size was assumed, 99.5% when
+  `"poisson"` is declared (delta method, bootstrap and posterior).
+* `method = "il"` with `estimator = "eb"` propagates the estimated target
+  and concentration into its standard errors (for `Pi`, 13-20% of the
+  sampling standard deviation before, 104-112% now).
+* `estimator = "eb"` with a given `target_matrix` reported standard errors
+  of zero when the concentration was estimated at its upper bound; it now
+  reports those of the unshrunk estimate, which is conservative when the
+  target holds.
+* `control_mc(variance = "posterior")` with `estimator = "ht"` draws the
+  prevalence as weighted totals over the frame size; the draws were Hajek
+  ratios, off-centre and too dispersed.
+* The range test of `diagnose_mc()` uses the joint covariance of the class
+  means and the misclassification estimate for internal audits and
+  `prevalence = "em"`; its standard errors were overstated by 13-56%.
+* `confint()` for `estimate_mc()` objects gives Clopper-Pearson intervals
+  for cells of `Pi` estimated as zero (the Wald interval was [0, 0]) and
+  Beta-posterior intervals for `estimator = "dirichlet"`; the test of
+  independence counts linearly independent covariate columns in its
+  degrees of freedom.
+* Documentation: `"sub"`, `"cs"` and `"cs_akn"` solve the same class-mean
+  equations only when the prevalence is `Pi^{-1}` times the proxy shares;
+  `"bcm"` is close to `"cs"` at fixed misclassification only for K = 2 or
+  the identity link; `fitted()`, `residuals()`, `predict()` and `logLik()`
+  say what they return for corrected methods.
+* `simex()` with frequency weights: whole-number weights give exactly the
+  estimates and standard errors of the expanded data for `me()` terms and
+  standard MC-SIMEX (the standard errors were 1.1 to 1.9 times too large);
+  fractional weights use the degrees of freedom and simulation scale of
+  the expanded data. `nobs()` is the sum of the weights.
+* `simex()` with `mc(z, estimate)` gains `mc_variance = "delta"`, the
+  default (`"auto"`) for the improved method with `lambda = 0`: the
+  estimation of `Pi` enters by the delta method, with the covariance with
+  the main study for internal audits. The draws were 50 to 300 times too
+  dispersed when the prevalence of the audit differed from the main
+  study's. `"draws"` remains for standard MC-SIMEX and `lambda > 0`.
+* `lambda = "optimal"` works for `mc()` terms with more than two
+  categories.
+* `build.mc.matrix()` returned, by default, a matrix whose columns did not
+  sum to one (by up to 0.06) and that failed `check.mc.matrix()`.
+* A per-row `me()` error standard deviation no longer fails when rows with
+  missing values are dropped.
+* Internal helpers whose help-page file names differed only by case are no
+  longer documented separately (the pages overwrote each other on
+  case-insensitive file systems).
 
 # mismeasured 0.7.1
 

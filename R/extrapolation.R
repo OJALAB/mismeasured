@@ -51,24 +51,59 @@ predict_at_minus1 <- function(fit, method) {
 }
 
 
+#' Scale of the simulation variance under frequency weights
+#'
+#' The simulated refits draw one error (or one resampled category) per
+#' row. A row with frequency weight \eqn{w} stands for \eqn{w} units, each
+#' of which would get its own draw, so the between-replicate covariance of
+#' the weighted refits, of order \eqn{\sum w_i^2 v_i}, is larger than that
+#' of the expanded data, \eqn{\sum w_i v_i}. Whole-number weights are
+#' expanded before fitting (\code{.simex_expand}) and need no correction;
+#' for weights that are left to the weighted algorithm the covariance is
+#' multiplied by \eqn{\sum w / \sum w^2}, which is the ratio of the two when
+#' the weights are unrelated to the per-row simulation variances
+#' \eqn{v_i}.
+#' @param freq frequency weights or \code{NULL}.
+#' @keywords internal
+.simex_sim_scale <- function(freq) {
+  if (is.null(freq)) return(1)
+  freq <- as.numeric(freq)
+  sum(freq) / sum(freq^2)
+}
+
 #' Jackknife variance estimation for MC-SIMEX
 #'
 #' Computes Var_jk = Var_model - Var_sim at each lambda, then extrapolates
 #' each variance element to lambda = -1.
+#'
+#' The model variance is a sandwich whose middle matrix sums the squared
+#' scores of the independent units. \code{wt} are the prior weights of the
+#' naive fit, \code{wt = freq * trials}: \code{freq} are the user's
+#' frequency weights (a row stands for \code{freq} independent units) and
+#' \code{trials} the binomial denominators of a \code{cbind()} response,
+#' for which \code{y} is the success proportion. The score of one unit is
+#' then \code{trials * (y - mu) * x}, so its square carries
+#' \code{trials^2}; weighting the squared proportion residual by \code{wt}
+#' alone understated the variance by the factor \code{trials}.
 #' @keywords internal
 jackknife_variance_mcsimex <- function(theta_list, psi_naive, naive_fit,
-                                       lambda, jk_method, fam, xi_hat, y, wt) {
+                                       lambda, jk_method, fam, xi_hat, y, wt,
+                                       freq = NULL) {
+  sim_scale <- .simex_sim_scale(freq)
   p <- length(psi_naive)
   n_lambda <- length(lambda)
   N <- sum(wt)
   n <- length(y)
+  if (is.null(freq)) freq <- rep(1, n)
+  # weight of the squared residual: freq * trials^2 = wt * trials
+  wt2 <- wt * (wt / freq)
 
   # Naive (lambda = 0): sandwich variance
   eta0 <- as.numeric(xi_hat %*% psi_naive)
   w0 <- fam$mu.eta(eta0)
   eps0 <- y - fam$linkinv(eta0)
   A0 <- crossprod(xi_hat * (wt * w0), xi_hat) / N
-  C0 <- crossprod(xi_hat * (wt * eps0), xi_hat * eps0) / N
+  C0 <- crossprod(xi_hat * (wt2 * eps0), xi_hat * eps0) / N
   A0_inv <- tryCatch(solve(A0), error = function(e) MASS::ginv(A0))
   Var_naive <- A0_inv %*% C0 %*% A0_inv / N
 
@@ -79,8 +114,8 @@ jackknife_variance_mcsimex <- function(theta_list, psi_naive, naive_fit,
     B_l <- nrow(theta_mat)
 
     # Empirical covariance of B estimates (sample, matching
-    # jackknife_variance_simex)
-    Var_sim <- cov(theta_mat)
+    # jackknife_variance_simex), on the scale of one draw per unit
+    Var_sim <- cov(theta_mat) * sim_scale
 
     # Approximate model variance at mean estimate via sandwich
     psi_mean <- colMeans(theta_mat)
@@ -88,7 +123,7 @@ jackknife_variance_mcsimex <- function(theta_list, psi_naive, naive_fit,
     w_m <- fam$mu.eta(eta_m)
     eps_m <- y - fam$linkinv(eta_m)
     A_m <- crossprod(xi_hat * (wt * w_m), xi_hat) / N
-    C_m <- crossprod(xi_hat * (wt * eps_m), xi_hat * eps_m) / N
+    C_m <- crossprod(xi_hat * (wt2 * eps_m), xi_hat * eps_m) / N
     A_m_inv <- tryCatch(solve(A_m), error = function(e) MASS::ginv(A_m))
     Var_model <- A_m_inv %*% C_m %*% A_m_inv / N
 
@@ -136,22 +171,31 @@ jackknife_variance_mcsimex <- function(theta_list, psi_naive, naive_fit,
 #' lambda is the average of vcov(glm_b) across the B simulation replicates.
 #' The per-lambda model vcov averages are computed in C++ and passed in via
 #' \code{vcov_model_list}.
+#'
+#' With frequency weights the gaussian dispersion divides by the sum of the
+#' weights minus the number of coefficients, as for the expanded data;
+#' \code{Var_naive} carries the naive covariance on that scale
+#' (\code{glm()} divides by the number of rows minus the number of
+#' coefficients).
 #' @keywords internal
 jackknife_variance_simex <- function(theta_list, naive_fit, lambda,
-                                     jk_method, vcov_model_list = NULL) {
+                                     jk_method, vcov_model_list = NULL,
+                                     Var_naive = NULL, sim_scale = 1) {
   p <- length(coef(naive_fit))
   n_lambda <- length(lambda)
 
-  # Naive model variance (lambda = 0)
-  Var_naive <- vcov(naive_fit)
+  # Naive model variance (lambda = 0); the caller supplies it when the
+  # glm() covariance needs the frequency-weight degrees of freedom
+  if (is.null(Var_naive)) Var_naive <- vcov(naive_fit)
 
   Var_jk_list <- vector("list", n_lambda)
 
   for (l in seq_len(n_lambda)) {
     theta_mat <- theta_list[[l]]
 
-    # Empirical covariance of B estimates
-    Var_sim <- cov(theta_mat)
+    # Empirical covariance of B estimates, on the scale of one simulated
+    # error per unit (see .simex_sim_scale)
+    Var_sim <- cov(theta_mat) * sim_scale
 
     # Average model-based variance across B refits (from C++)
     Var_model <- vcov_model_list[[l]]

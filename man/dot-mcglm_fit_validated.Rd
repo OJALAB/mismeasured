@@ -20,7 +20,8 @@
   true_fun = NULL,
   psi_fixed = NULL,
   warn = TRUE,
-  beta_equation = NULL
+  beta_equation = NULL,
+  yi_selection = "proxy"
 )
 }
 \arguments{
@@ -56,6 +57,10 @@ estimators whose point estimate comes from elsewhere).}
 \code{"none"} keeps the corrected score on every row (no true-category
 rows), for methods whose estimate does not use the audit's true
 categories.}
+
+\item{yi_selection}{Designs under which the method's unweighted
+\code{"yi"} equation is unbiased, for \code{beta_equation = "auto"}
+(see \code{.mcglm_beta_equation}).}
 }
 \value{
 List with \code{coefficients}, convergence fields, \code{vcov}

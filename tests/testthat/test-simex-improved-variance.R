@@ -26,9 +26,11 @@ test_that("improved MC-SIMEX SEs do not shrink as B grows", {
   Pi <- matrix(c(0.9, 0.1, 0.12, 0.88), 2, 2)
   df <- .make_mc_df()
 
-  se_small <- sqrt(diag(simex(y ~ mc(z, Pi), data = df, B = 10,
+  # lambda = 1: with the default lambda = 0 nothing is simulated and B
+  # has no effect at all
+  se_small <- sqrt(diag(simex(y ~ mc(z, Pi), data = df, B = 10, lambda = 1,
                               seed = 42)$vcov))
-  se_large <- sqrt(diag(simex(y ~ mc(z, Pi), data = df, B = 200,
+  se_large <- sqrt(diag(simex(y ~ mc(z, Pi), data = df, B = 200, lambda = 1,
                               seed = 42)$vcov))
 
   # The pre-fix estimator returned MC error of the mean, so the ratio
@@ -61,20 +63,17 @@ test_that(".resample_z_lambda draws from the columns of Pi^lambda", {
   }
 })
 
-test_that(".variance_k_improved clips non-PSD results to PSD", {
-  set.seed(11)
-  # Between-replicate spread far larger than the sampling variance forces
-  # V_sampling - S_mc * (1 - 1/B) negative before the PSD guard.
-  theta_list <- list(matrix(rnorm(200, sd = 5), ncol = 2))
-  V <- mismeasured:::.variance_k_improved(
-    theta_list = theta_list,
-    vcov_list = list(diag(2) * 1e-6),
-    transform_list = list(diag(2)),
-    lambda = 1,
-    B = 100,
-    p = 2
-  )
-  ev <- eigen(V, symmetric = TRUE, only.values = TRUE)$values
-  expect_true(all(ev >= 0))
-  expect_true(all(is.finite(V)))
+test_that("the improved covariance is a sum of outer products (PSD by construction)", {
+  # The covariance is the sandwich of per-observation influence functions,
+  # so it is positive semi-definite for any lambda grid and B, without the
+  # eigenvalue clipping the earlier subtraction formula needed.
+  Pi <- matrix(c(0.9, 0.1, 0.12, 0.88), 2, 2)
+  df <- .make_mc_df(n = 60, seed = 3)
+  for (B in c(1L, 7L)) {
+    fit <- simex(y ~ mc(z, Pi), data = df, lambda = c(0.5, 2), B = B,
+                 seed = 1)
+    ev <- eigen(fit$vcov, symmetric = TRUE, only.values = TRUE)$values
+    expect_true(all(ev >= -1e-12))
+    expect_true(all(is.finite(fit$vcov)))
+  }
 })

@@ -100,10 +100,25 @@ With \code{prevalence = "validation"} the prevalence is
 by the frame size \eqn{N} (HT). For an audit stratified by the proxy
 (\code{strata = "z_hat"}) with weights \eqn{N_j / n_j}, the implied
 \eqn{W} is the within-stratum proportion of each true category.
-Covariances come from the stacked estimating functions; a validation
-sample with strata uses a stratum-centred, with-replacement meat for an
-external sample, and the unit-level meat (exact for Poisson sampling,
-conservative for fixed stratum sizes) for an internal one.
+Covariances come from the stacked estimating functions. An external
+sample with strata uses a stratum-centred, with-replacement meat. An
+internal sample is the second phase of a two-phase design: with weights
+that follow from the design (\eqn{N_h / n_h} within \code{strata}, or a
+simple random subsample) its second-phase variance is that of drawing a
+fixed number of units without replacement in each stratum, with the
+finite-population factor \eqn{1 - n_h / N_h}; with user-supplied
+\code{weights} the units are taken to be validated independently with
+probabilities \eqn{1 / d_i} (Poisson sampling), for which the unit-level
+meat is exact; it is conservative if such weights describe fixed stratum
+sizes. The covariance propagated into \code{\link{mcglm}} for an
+internal audit uses the same two-phase meat. Horvitz--Thompson
+standard errors of an external sample with unequal \code{weights}
+assume a fixed sample size (with-replacement approximation) by default;
+if the sample size was random (every frame unit drawn independently)
+they are too small unless the design is declared with
+\code{validation_sample(sampling = "poisson")}, which adds the
+variation of the realised size (the frame units that were not drawn).
+The default Hajek estimator needs no such declaration.
 }
 \examples{
 set.seed(1)

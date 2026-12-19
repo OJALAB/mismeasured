@@ -13,7 +13,8 @@ validation_sample(
   estimator = c("hajek", "ht"),
   N = NULL,
   N_strata = NULL,
-  data = NULL
+  data = NULL,
+  sampling = c("fixed", "poisson")
 )
 }
 \arguments{
@@ -65,6 +66,17 @@ validation sample (one row per unit), needed when
 \code{misclass_formula} or \code{prevalence_formula} (see
 \code{\link{mcglm}} and \code{\link{estimate_mc}}) is estimated from
 the audit. Internal audits take the covariates from the main study.}
+
+\item{sampling}{How an external audit with design \code{weights} was
+drawn; it matters only for the standard errors of
+\code{estimator = "ht"}. \code{"fixed"} (default): a sample of fixed
+size (the with-replacement approximation). \code{"poisson"}: every
+unit of the frame was included independently with probability
+\eqn{1 / d_i}, so the sample size is random and the Horvitz--Thompson
+total varies with it; the variance then counts the \eqn{N - n} frame
+units that were not drawn. Ratio (Hajek) estimates, and so
+\eqn{\hat\Pi}, have the same standard errors under both. Internal
+audits with \code{weights} are always treated as drawn unit by unit.}
 }
 \value{
 An object of class \code{"mc_validation"}.

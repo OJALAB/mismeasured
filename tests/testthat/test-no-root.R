@@ -233,5 +233,9 @@ test_that("the range test adds the audit's uncertainty with a prevalence model",
   rt0 <- .mc_range_test(g$d$y, zh, 3L, unname(f$mc_estimate$Pi),
                         unname(f$mc_estimate$pi), binomial())
   expect_equal(rt$mean, rt0$mean)
-  expect_true(all(rt$se > 1.1 * rt0$se))
+  # joint with the main study: the prevalence model is fitted to the same
+  # proxies, so the standard error is not the known-Pi one plus a term
+  # (it can be smaller, as for a ratio estimator)
+  expect_true(all(abs(rt$se / rt0$se - 1) > 0.02))
+  expect_true(all(rt$se > 0.5 * rt0$se & rt$se < 2 * rt0$se))
 })

@@ -31,7 +31,8 @@ List with \code{type}, \code{z}, \code{proxy} (0-based codes),
   \code{index}, \code{n}, \code{d} (design weights), \code{w_v}
   (frequency weights of validation rows), \code{strata} (factor or
   \code{NULL}), \code{N}, \code{N_h} (frame size per validation unit's
-  stratum), \code{estimator}, \code{user_weights} and \code{levels}.
+  stratum), \code{estimator}, \code{user_weights}, \code{sampling}
+  and \code{levels}.
 }
 \description{
 Maps the audit's labels to the model's category codes, checks them

@@ -18,10 +18,12 @@
   type = c("bca", "bcm"),
   corrected = FALSE,
   wt = NULL,
-  jacobian = c("analytical", "numerical")
+  jacobian = c("analytical", "numerical"),
+  iterate = FALSE
 )
 }
 \description{
-Sandwich variance for BCA/BCM estimators (multicategory)
+See \code{.mcglm_vcov_bc_bin}; \code{Pi} and \code{pi_z} may be given
+per row.
 }
 \keyword{internal}

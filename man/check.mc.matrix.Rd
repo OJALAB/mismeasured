@@ -4,20 +4,25 @@
 \alias{check.mc.matrix}
 \title{Check if a misclassification matrix is valid for fractional powers}
 \usage{
-check.mc.matrix(mc.matrix, tol = .Machine$double.eps)
+check.mc.matrix(mc.matrix, tol = sqrt(.Machine$double.eps))
 }
 \arguments{
 \item{mc.matrix}{a list of misclassification matrices.}
 
-\item{tol}{tolerance for checking non-negativity (default:
-\code{.Machine$double.eps}).}
+\item{tol}{tolerance for checking non-negativity of the off-diagonal
+entries of the matrix logarithm (default:
+\code{sqrt(.Machine$double.eps)}, the size of the entries that
+\code{\link{build.mc.matrix}} leaves, so that a matrix it builds
+passes).}
 }
 \value{
 A logical vector indicating validity for each matrix.
 }
 \description{
 Tests whether the misclassification matrix can be raised to powers less
-than 1 without producing negative probabilities.
+than 1 without producing negative probabilities. Matrices with complex
+eigenvalue pairs (possible for three or more categories) are handled;
+a matrix without a real logarithm is reported as not valid.
 }
 \examples{
 P1 <- matrix(c(0.9, 0.1, 0.2, 0.8), nrow = 2)

@@ -2,11 +2,29 @@
 % Please edit documentation in R/mcsimex-internal.R
 \name{.find_optimal_lambda}
 \alias{.find_optimal_lambda}
-\title{Find optimal lambda that minimizes |c_lambda|}
+\title{Find the lambda with the smallest correction}
 \usage{
-.find_optimal_lambda(Pi, pi_x, grid = seq(0.1, 3, by = 0.01))
+.find_optimal_lambda(Pi, pi_vec, grid = seq(0, 3, by = 0.01))
+}
+\arguments{
+\item{Pi}{misclassification matrix.}
+
+\item{pi_vec}{latent prevalence (a scalar \eqn{P(X = 1)} is accepted for
+two categories).}
+
+\item{grid}{candidate exponents.}
 }
 \description{
-Find optimal lambda that minimizes |c_lambda|
+\code{lambda} counts the misclassification \emph{added} to the observed
+proxy, so the grid starts at 0 (the observed proxy itself; \eqn{\lambda =
+1} in the notation of Sevilimedu and Yu, 2026). The criterion is the size
+of the correction that maps the naive dummy coefficients to the true
+ones: \eqn{|c(\lambda)|} for two categories and, for \eqn{K > 2}, the
+largest singular value of the correction matrix \eqn{C(\lambda)} of
+\code{.compute_k_correction} (which is \eqn{|c(\lambda)|} when
+\eqn{K = 2}). Added misclassification is a garbling of the proxy, which
+cannot raise its covariance with the true category relative to its
+variance, so the criterion is smallest at 0 for every valid matrix; the
+search is kept so that the criterion is evaluated rather than assumed.
 }
 \keyword{internal}

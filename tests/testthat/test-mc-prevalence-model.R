@@ -78,7 +78,7 @@ test_that("sub with a prevalence model matches an independent stacked reference"
     X <- cbind(1, d$df$x1)
     Xv <- if (type == "internal") X[vb$index, ] else cbind(1, d$val$data$x1)
     zhv <- vb$proxy
-    rows <- function(full) {
+    rows <- function(full, audited = TRUE) {
       b <- full[1:3]
       Pi <- rbind(1 - full[4:5], full[4:5])
       a <- full[6:7]
@@ -90,7 +90,9 @@ test_that("sub with a prevalence model matches an independent stacked reference"
       U <- cbind(d$df$z, X) * (d$df$y - rowSums(Wi * mu))
       nuis <- cbind((vb$z == 0) * (zhv - Pi[2, 1]), (vb$z == 1) * (zhv - Pi[2, 2]),
                     (vb$z - plogis(drop(Xv %*% a))) * Xv)
-      if (type == "internal") {
+      if (type == "internal" && !audited) {
+        cbind(U, matrix(0, n, 4))
+      } else if (type == "internal") {
         idx <- vb$index
         xi <- cbind(vb$z, X[idx, ])
         U[idx, ] <- xi * (d$df$y[idx] - exp(drop(xi %*% b)))
@@ -108,7 +110,10 @@ test_that("sub with a prevalence model matches an independent stacked reference"
       h <- 1e-6; e <- replace(numeric(7), k, h)
       (colSums(rows(full + e)) - colSums(rows(full - e))) / (2 * h)
     }, numeric(7))
-    V <- solve(A) %*% crossprod(G) %*% t(solve(A))
+    B <- if (type == "internal")
+      .ref_two_phase_meat(G, rows(full, audited = FALSE), vb$index) else
+        crossprod(G)
+    V <- solve(A) %*% B %*% t(solve(A))
     expect_equal(unname(vcov(fit, method = "sub")), V[1:3, 1:3],
                  tolerance = 1e-5, label = type)
   }

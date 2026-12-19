@@ -276,16 +276,26 @@ test_that("AIC and BIC honour method", {
                                 AIC(fit, method = "onestep"))))
 })
 
-test_that("estfun and bread default to the last method they support", {
+test_that("estfun and bread default to the method of coef()", {
   skip_if_not_installed("sandwich")
   d <- gen_w(seed = 7)
+  # the default method (il) has estimating functions when the
+  # probabilities are known
   fit <- mcglm(d$y, z_hat = d$zh, x = d$x, method = c("naive", "cs", "il"),
                p01 = 0.1, p10 = 0.15, pi_z = 0.4)
-  expect_equal(sandwich::estfun(fit), sandwich::estfun(fit, method = "cs"))
-  expect_equal(sandwich::bread(fit), sandwich::bread(fit, method = "cs"))
+  expect_no_message(ef <- sandwich::estfun(fit))
+  expect_equal(ef, sandwich::estfun(fit, method = "il"))
+  expect_no_message(B <- sandwich::bread(fit))
+  expect_equal(B, sandwich::bread(fit, method = "il"))
+  expect_false(isTRUE(all.equal(B, sandwich::bread(fit, method = "cs"))))
+  fit_cs <- mcglm(d$y, z_hat = d$zh, x = d$x, method = c("naive", "il", "cs"),
+                  p01 = 0.1, p10 = 0.15, pi_z = 0.4)
+  expect_equal(sandwich::estfun(fit_cs),
+               sandwich::estfun(fit_cs, method = "cs"))
+  expect_equal(sandwich::bread(fit_cs), sandwich::bread(fit_cs, method = "cs"))
   fit_il <- mcglm(d$y, z_hat = d$zh, x = d$x, method = "il",
                   p01 = 0.1, p10 = 0.15, pi_z = 0.4)
-  expect_error(sandwich::estfun(fit_il), "none was fitted")
+  expect_equal(sandwich::sandwich(fit_il), vcov(fit_il), ignore_attr = TRUE)
 })
 
 test_that("Z_hat-stratified audits with main-study frequency weights equal the expanded data", {
@@ -357,11 +367,15 @@ test_that("binomial fits do not depend on the scale of frequency weights", {
                  tolerance = 1e-6, info = mm)
   }
 
+  # (fractional weights: whole-number weights are expanded into rows by
+  # simex(), and a fit of 2000 times as many rows has other simulated errors)
   x1 <- d$x[, 2]
   fs <- function(s) simex(y ~ me(x1, 0.5), family = binomial(),
                           data = data.frame(y = d$y, x1 = x1),
                           weights = s * d$w, B = 10)
-  expect_equal(coef(fs(2000)), coef(fs(1)), tolerance = 1e-8)
+  # glm() warns about non-integer binomial counts for fractional weights
+  expect_equal(suppressWarnings(coef(fs(2000.5))),
+               suppressWarnings(coef(fs(1.5))), tolerance = 1e-8)
 })
 
 test_that("multinomial onestep starts do not depend on the weight scale", {

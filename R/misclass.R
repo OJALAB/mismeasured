@@ -60,19 +60,17 @@ misclass <- function(data.org, mc.matrix, k = 1) {
   mc.matrix <- stats::setNames(lapply(mc_names, function(j) {
     .validate_mc_matrix(mc.matrix[[j]], paste0("mc.matrix[['", j, "']]"))
   }), mc_names)
-  ev <- lapply(mc.matrix, eigen)
 
   for (j in names(mc.matrix)) {
-    evalue <- ev[[j]]$values
-    evectors <- ev[[j]]$vectors
-    if (k == 0) {
-      # d^0 elementwise would turn the diagonal eigenvalue matrix into a
-      # matrix of ones; Pi^0 is the identity (no misclassification).
-      mc <- diag(nrow(mc.matrix[[j]]))
-    } else {
-      d <- diag(evalue)
-      mc <- zapsmall(evectors %*% d^k %*% solve(evectors))
-    }
+    # Pi^k on the principal branch; complex eigenvalue pairs (possible for
+    # K >= 3) are handled, and Pi^0 is the identity.
+    mc <- .mat_power_r(mc.matrix[[j]], k)
+    if (any(mc < -sqrt(.Machine$double.eps)))
+      stop("mc.matrix[['", j, "']]^", k, " has negative entries; the matrix ",
+           "has no valid power of this order (see check.mc.matrix() and ",
+           "build.mc.matrix()).", call. = FALSE)
+    mc <- pmax(mc, 0)
+    dim(mc) <- dim(mc.matrix[[j]])
     dimnames(mc) <- dimnames(mc.matrix[[j]])
     for (i in factors[[j]]) {
       data.mc[[j]][data.org[[j]] == i] <- sample(
@@ -102,7 +100,9 @@ misclass <- function(data.org, mc.matrix, k = 1) {
 #' @param tol convergence tolerance for the series method.
 #' @param max.iter maximum iterations for the series method.
 #'
-#' @return A valid misclassification matrix.
+#' @return A valid misclassification matrix: column-stochastic, with a
+#'   generator whose off-diagonal entries are at least \code{tuning}, so
+#'   that \code{\link{check.mc.matrix}} accepts it.
 #'
 #' @references
 #' Israel, R.B., Rosenthal, J.S., Wei, J.Z. (2001). Finding generators for
@@ -150,8 +150,15 @@ build.mc.matrix <- function(mc.matrix, method = "series",
   }
 
   if (method == "log") {
+    # principal logarithm; complex conjugate eigenvalue pairs give a real
+    # logarithm, negative or zero eigenvalues do not
     ev <- eigen(mc.matrix)
-    generator <- ev$vectors %*% diag(log(ev$values)) %*% solve(ev$vectors)
+    generator <- ev$vectors %*% diag(log(as.complex(ev$values)),
+                                     nrow(mc.matrix)) %*% solve(ev$vectors)
+    if (max(abs(Im(generator))) > 1e-8 * max(1, max(abs(Re(generator)))))
+      stop("mc.matrix has no real logarithm (negative or zero eigenvalues); ",
+           "try method = 'jlt'.", call. = FALSE)
+    generator <- Re(generator)
   }
 
   # Correct negative off-diagonal entries in the generator
@@ -168,28 +175,41 @@ build.mc.matrix <- function(mc.matrix, method = "series",
       }
     }
   } else {
+    # Israel, Rosenthal and Wei (2001): negative off-diagonal entries are
+    # raised to `tuning` and the mass added is taken from the diagonal and
+    # the non-negative off-diagonal entries in proportion to their size, so
+    # that every column of the generator still sums to zero (the matrix
+    # stays column-stochastic).
     for (i in seq_len(nrow(mc.matrix))) {
-      corrector <- rep(0, nrow(generator))
-      g_val <- abs(generator[i, i]) + sum(pmax(generator[-i, i], 0))
-      b_val <- sum(pmax(-generator[-i, i] + tuning, 0))
-      idx <- generator[, i] < 0
-      corrector[idx] <- tuning
-      corrector[i] <- generator[i, i]
-      idx2 <- g_val > 0
-      idx[i] <- FALSE
-      if (g_val > 0) {
-        mask <- !idx & (seq_len(nrow(generator)) != i)
-        corrector[mask] <- (generator[mask, i] -
-                              (b_val * abs(generator[mask, i]) / g_val))
-      }
+      neg <- generator[, i] < 0
+      neg[i] <- FALSE
+      if (!any(neg)) next
+      b_val <- sum(tuning - generator[neg, i])
+      g_val <- sum(abs(generator[!neg, i]))
+      corrector <- generator[, i]
+      corrector[neg] <- tuning
+      if (g_val > 0)
+        corrector[!neg] <- generator[!neg, i] -
+          b_val * abs(generator[!neg, i]) / g_val
       generator[, i] <- corrector
     }
   }
 
-  # Reconstruct the matrix via expm(generator)
+  # Reconstruct the matrix via expm(generator). The generator has
+  # non-negative off-diagonal entries and zero column sums, so the result is
+  # column-stochastic up to rounding; it is not rounded further, because
+  # rounding would move the tiny generator entries below zero again.
   ev <- eigen(generator)
-  mc.matrix <- zapsmall(ev$vectors %*% diag(exp(ev$values)) %*%
-                          solve(ev$vectors))
+  out <- ev$vectors %*% diag(exp(ev$values), nrow(generator)) %*%
+    solve(ev$vectors)
+  if (is.complex(out)) {
+    if (max(abs(Im(out))) > 1e-8 * max(1, max(abs(Re(out)))))
+      stop("The generator has no real matrix exponential; try method = 'jlt'.",
+           call. = FALSE)
+    out <- Re(out)
+  }
+  out <- pmax(out, 0)
+  mc.matrix <- sweep(out, 2, colSums(out), "/")
   dimnames(mc.matrix) <- nam
   mc.matrix
 }
@@ -198,11 +218,16 @@ build.mc.matrix <- function(mc.matrix, method = "series",
 #' Check if a misclassification matrix is valid for fractional powers
 #'
 #' Tests whether the misclassification matrix can be raised to powers less
-#' than 1 without producing negative probabilities.
+#' than 1 without producing negative probabilities. Matrices with complex
+#' eigenvalue pairs (possible for three or more categories) are handled;
+#' a matrix without a real logarithm is reported as not valid.
 #'
 #' @param mc.matrix a list of misclassification matrices.
-#' @param tol tolerance for checking non-negativity (default:
-#'   \code{.Machine$double.eps}).
+#' @param tol tolerance for checking non-negativity of the off-diagonal
+#'   entries of the matrix logarithm (default:
+#'   \code{sqrt(.Machine$double.eps)}, the size of the entries that
+#'   \code{\link{build.mc.matrix}} leaves, so that a matrix it builds
+#'   passes).
 #'
 #' @return A logical vector indicating validity for each matrix.
 #'
@@ -212,16 +237,33 @@ build.mc.matrix <- function(mc.matrix, method = "series",
 #' check.mc.matrix(list(P1, P2))  # TRUE FALSE
 #'
 #' @export
-check.mc.matrix <- function(mc.matrix, tol = .Machine$double.eps) {
+check.mc.matrix <- function(mc.matrix, tol = sqrt(.Machine$double.eps)) {
   result <- logical(length(mc.matrix))
   for (i in seq_along(mc.matrix)) {
     m <- mc.matrix[[i]]
     if (all(dim(m) == c(2, 2))) {
       result[i] <- (m[1, 1] + m[2, 2] > 1)
     } else {
+      # Principal matrix logarithm. A real matrix can have complex
+      # conjugate eigenvalue pairs (K >= 3); its logarithm is then still
+      # real, so work in complex arithmetic and keep the real part. A
+      # non-negligible imaginary part (negative or zero eigenvalues) means
+      # there is no real generator.
       ev <- eigen(m)
-      mc_log <- zapsmall(ev$vectors %*% diag(log(ev$values)) %*%
-                           solve(ev$vectors))
+      vals <- as.complex(ev$values)
+      if (any(Mod(vals) < .Machine$double.eps)) {
+        result[i] <- FALSE
+        next
+      }
+      mc_log <- tryCatch(
+        ev$vectors %*% diag(log(vals), nrow(m)) %*% solve(ev$vectors),
+        error = function(e) NULL)
+      if (is.null(mc_log) ||
+          max(abs(Im(mc_log))) > 1e-8 * max(1, max(abs(Re(mc_log))))) {
+        result[i] <- FALSE
+        next
+      }
+      mc_log <- Re(mc_log)
       diag(mc_log) <- 1
       result[i] <- all(mc_log > -tol)
     }

@@ -26,9 +26,10 @@ covariate-dependent probabilities).}
 
 \item{family}{Family of the outcome model.}
 
-\item{est}{Optional \code{"mc_estimate"}; its covariance is added to the
-standard errors (through the average \eqn{\Pi} and \eqn{\pi} with a
-prevalence or misclassification model).}
+\item{est}{Optional \code{"mc_estimate"}; the standard errors then
+include its estimation (through the average \eqn{\Pi} and \eqn{\pi}
+with a prevalence or misclassification model) and its covariance with
+the proxy-class means, see \code{.mc_range_joint_vcov}.}
 
 \item{levels}{Category labels.}
 }
@@ -49,8 +50,10 @@ range of the mean of the family: \eqn{[0, 1]} for binomial outcomes,
 the range by more than two standard errors means that \eqn{\Pi} does not
 fit this study (it does not transport, or the errors are differential);
 one outside by less is a mean on the boundary within sampling noise.
-\code{sub}, \code{cs} and \code{cs_akn} solve the same system in a
-class-saturated model, so they have no root when a class mean is
-outside the range.
+In a class-saturated model \code{sub}, \code{cs} and \code{cs_akn}
+solve class-mean equations of this kind, and exactly this system when
+the prevalence is \eqn{\Pi^{-1}} times the proxy shares (otherwise
+their class means differ slightly from \eqn{\tilde\mu}); they have no
+root when a class mean is outside the range.
 }
 \keyword{internal}
