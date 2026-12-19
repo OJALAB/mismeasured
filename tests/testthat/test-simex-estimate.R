@@ -23,9 +23,13 @@ test_that("mc(z, estimate) uses the estimated matrix", {
   expect_identical(vcov(fit), vcov(known))
   expect_identical(fit$mc.variance, "conditional")
   expect_s3_class(fit$mc.estimate$z, "mc_estimate")
-  # the improved method takes the estimate's prevalence
+  # the improved method takes the prevalence from the main study's proxies
+  # and the estimated matrix, not the audit's own prevalence
   imp <- simex(y ~ mc(z, est) + x1, data = d$df, mc_variance = "conditional")
-  expect_equal(imp$pi.vec, unname(est$pi))
+  p_hat <- as.numeric(prop.table(table(d$df$z)))
+  expect_equal(unname(imp$pi.vec), as.numeric(solve(est$Pi, p_hat)),
+               tolerance = 1e-6)
+  expect_gt(max(abs(unname(imp$pi.vec) - unname(est$pi))), 0.01)
 })
 
 test_that("draws propagate the uncertainty of the estimate", {

@@ -16,12 +16,17 @@
 #' @param sd measurement error standard deviation. Can be a scalar
 #'   (homoscedastic), a numeric vector of length n, or a bare column name
 #'   in the data (heteroscedastic).
-#' @param type type of measurement error: \code{"classical"} (default) for
-#'   the standard additive error model \eqn{W = X + U}, or \code{"berkson"}
-#'   for the Berkson error model \eqn{X = W + U} where the true value is
-#'   a noisy version of the observed.
+#' @param type type of measurement error. Only \code{"classical"}
+#'   (default), the additive error model \eqn{W = X + U}, is supported.
+#'   \code{"berkson"} (\eqn{X = W + U}) is accepted for backward
+#'   compatibility but \code{\link{simex}} stops with an error: adding
+#'   noise to the observed variable simulates classical error, so SIMEX
+#'   does not correct Berkson error (in a linear model the naive fit is
+#'   already consistent for the slopes).
 #' @param mean mean of the measurement error distribution (default 0).
-#'   Use for systematic (non-zero mean) measurement error.
+#'   Use for systematic (non-zero mean) measurement error,
+#'   \eqn{W = X + U} with \eqn{E(U) = } \code{mean}: the mean is subtracted
+#'   from the variable before the model is fitted.
 #'
 #' @return An object of class \code{"me_term"} (used internally by
 #'   \code{\link{simex}}; not intended to be called directly).
@@ -30,7 +35,6 @@
 #' \dontrun{
 #' simex(y ~ me(x, 0.5) + w, data = df)
 #' simex(y ~ me(x, sd_x) + w, data = df)            # heteroscedastic
-#' simex(y ~ me(x, 0.5, type = "berkson") + w, data = df)  # Berkson error
 #' simex(y ~ me(x, 0.5, mean = 0.1) + w, data = df)       # non-zero mean
 #' }
 #'

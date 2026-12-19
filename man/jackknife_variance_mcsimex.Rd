@@ -13,11 +13,23 @@ jackknife_variance_mcsimex(
   fam,
   xi_hat,
   y,
-  wt
+  wt,
+  freq = NULL
 )
 }
 \description{
 Computes Var_jk = Var_model - Var_sim at each lambda, then extrapolates
 each variance element to lambda = -1.
+}
+\details{
+The model variance is a sandwich whose middle matrix sums the squared
+scores of the independent units. \code{wt} are the prior weights of the
+naive fit, \code{wt = freq * trials}: \code{freq} are the user's
+frequency weights (a row stands for \code{freq} independent units) and
+\code{trials} the binomial denominators of a \code{cbind()} response,
+for which \code{y} is the success proportion. The score of one unit is
+then \code{trials * (y - mu) * x}, so its square carries
+\code{trials^2}; weighting the squared proportion residual by \code{wt}
+alone understated the variance by the factor \code{trials}.
 }
 \keyword{internal}

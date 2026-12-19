@@ -95,9 +95,22 @@ test_that("the marginal-likelihood concentration is of the right size", {
 
 test_that("shrunk sub sandwich matches a penalised stacked reference", {
   d <- .sh_sparse(K = 3L, n = 900L, nv = 120L, type = "external", seed = 1320L)
-  ctrl <- control_mc(estimator = "eb", concentration = 25, on_ill = "none")
+  # a given target and concentration: the penalty is not random. (With the
+  # default target estimated from the audit the covariance also carries
+  # the target's sampling error, see test-fix-mcest-shrink-vcov.R.)
+  ctrl0 <- control_mc(estimator = "eb", concentration = 25, on_ill = "none")
+  fit0 <- mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "sub",
+                validation = d$val, mc_control = ctrl0)
+  ctrl <- control_mc(estimator = "eb", concentration = 25, on_ill = "none",
+                     target = "matrix",
+                     target_matrix = fit0$mc_estimate$shrinkage$T)
   fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "sub",
                validation = d$val, mc_control = ctrl)
+  expect_equal(coef(fit, method = "sub"), coef(fit0, method = "sub"),
+               tolerance = 1e-8)
+  expect_false(isTRUE(all.equal(vcov(fit, method = "sub"),
+                                vcov(fit0, method = "sub"),
+                                tolerance = 1e-3)))
   est <- fit$mc_estimate
   T <- est$shrinkage$T
   K <- 3L; n <- length(d$y)

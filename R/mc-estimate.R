@@ -34,8 +34,17 @@
 #'   c\,T_{\cdot\ell}) / (n_\ell + c)}) or \code{"dirichlet"} (add
 #'   \code{alpha} to every cell; shrinks towards the singular uniform
 #'   matrix). Shrinkage helps with many categories and few audited units
-#'   per true class; it changes the estimate by \eqn{O(1/n_\ell)}, so the
-#'   delta-method inference is unchanged to first order.
+#'   per true class. The covariance of \code{"eb"} is the delta method
+#'   applied to the whole estimate, including its target and (with
+#'   \code{concentration = "ml"}) its concentration, both estimated from
+#'   the audit; treating them as fixed would give standard errors that go
+#'   to zero as the estimate approaches the target. Shrinkage trades
+#'   variance for bias towards the target, which the standard errors do not
+#'   measure: intervals are centred on the shrunk estimate and cover the
+#'   truth only when the target is close to it. When the target holds
+#'   exactly the concentration is estimated at its upper bound about half
+#'   the time (the estimate is then the target) and the delta method is an
+#'   approximation.
 #' @param target Shrinkage target for \code{"eb"}: \code{"pooled"} (one
 #'   accuracy for all classes, errors spread evenly), \code{"main"} (the
 #'   same with the accuracy averaged over the main study's class shares,
@@ -143,10 +152,21 @@
 #'   parameters; \code{0} estimates \eqn{\Pi} (or the misclassification
 #'   model) from the audit alone and the outcome model and the prevalence
 #'   from the main study given it, the two-step (three-step) estimator of
-#'   latent-class analysis. With \code{0} a misspecified outcome model
+#'   latent-class analysis. The rows of an internal audit carry their
+#'   design weights in the equations of \eqn{\Pi}, as in
+#'   \code{\link{estimate_mc}}, so a declared design (strata, weights) is
+#'   respected. With \code{0} a misspecified outcome model
 #'   cannot distort \eqn{\Pi}; the standard errors cover both steps, and
 #'   the fit reports a score test of whether the main study agrees with
-#'   the audit's \eqn{\Pi} (\code{fit$transport_test}).
+#'   the audit's \eqn{\Pi} (\code{fit$transport_test}). The test is
+#'   evaluated at the joint fit (the null hypothesis). It needs an outcome
+#'   whose distribution separates the classes (a count or continuous
+#'   outcome): with a 0/1 outcome the main study identifies \eqn{\Pi}
+#'   only through the class prevalences, the test is conservative and has
+#'   little power, and \code{mcglm()} warns. With fewer than about ten
+#'   audited units of an error type its chi-squared approximation is
+#'   rough (the test then rejects somewhat too often); both are noted in
+#'   the printed test.
 #' @param bound_solver Solver of the bounded least-squares problem of
 #'   \code{on_no_root = "bound"}, used to find the classes at a bound:
 #'   \code{"auto"} (default) uses \code{quadprog::solve.QP()} when the
@@ -163,15 +183,31 @@
 #'   refits with the draws treated as known and combines the conditional
 #'   covariance and the between-draw spread as
 #'   \eqn{\bar V + (1 + 1/B)\,\widehat{\mathrm{Var}}(\hat\psi^{(b)})}.
+#'   For an audit with unequal design weights or strata the draws are a
+#'   weighted Bayesian bootstrap with the same prior (each unit's Exp(1)
+#'   draw times its design weight, scaled to mean 1 within strata), so
+#'   their spread follows the design. \code{"il"}, \code{"bca"} and
+#'   \code{"bcm"} keep their delta-method covariance.
 #' @param beta_equation Regression estimating equation for an internal
 #'   validation sample. \code{"yi"}: validated rows contribute the score at
 #'   their true category instead of the corrected score (Yi et al., 2019,
-#'   eq. 23); valid when selection into the validation sample depends only
-#'   on \eqn{(\hat Z, x)}. \code{"weighted"}: every row keeps the corrected
-#'   score and validated rows add \eqn{d_i(S_i - U_i)}; valid for any known
-#'   inclusion probabilities. \code{"auto"} (default) uses \code{"weighted"}
-#'   when the validation sample has user-supplied design weights and
-#'   \code{"yi"} otherwise.
+#'   eq. 23); valid when the corrected score keeps mean zero among the rows
+#'   that were not validated, i.e. when selection into the validation
+#'   sample depends only on \eqn{(\hat Z, x)} for \code{"sub"}, only on the
+#'   observed \eqn{(Y, \hat Z, x)} for \code{"ec"}, and not on the proxy
+#'   \eqn{\hat Z} for \code{"cs_akn"}. \code{"weighted"}: every row keeps
+#'   the corrected score and validated rows add \eqn{d_i(S_i - U_i)}; valid
+#'   for any known inclusion probabilities, less precise. \code{"auto"}
+#'   (default) uses \code{"yi"} only for designs known to meet the
+#'   method's condition: a simple random sample (every method) and
+#'   \code{strata = "z_hat"} without user-supplied weights (\code{"sub"}
+#'   and \code{"ec"}). It uses \code{"weighted"} otherwise: with
+#'   user-supplied strata or design weights, which may depend on the
+#'   response, and for \code{"cs_akn"} with a proxy-stratified sample.
+#'   When user-supplied strata or weights depend only on the proxy and the
+#'   model's covariates, \code{"yi"} can be requested for \code{"sub"} and
+#'   \code{"ec"}. The equation used is in
+#'   \code{fit$nuisance$<method>$beta_equation}.
 #' @param kappa_max,sigma_min,min_class_n Diagnostic thresholds: the
 #'   largest acceptable condition number and smallest acceptable singular
 #'   value of \eqn{\hat\Pi}, and the smallest acceptable number of
@@ -288,10 +324,22 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
 #' by the frame size \eqn{N} (HT). For an audit stratified by the proxy
 #' (\code{strata = "z_hat"}) with weights \eqn{N_j / n_j}, the implied
 #' \eqn{W} is the within-stratum proportion of each true category.
-#' Covariances come from the stacked estimating functions; a validation
-#' sample with strata uses a stratum-centred, with-replacement meat for an
-#' external sample, and the unit-level meat (exact for Poisson sampling,
-#' conservative for fixed stratum sizes) for an internal one.
+#' Covariances come from the stacked estimating functions. An external
+#' sample with strata uses a stratum-centred, with-replacement meat. An
+#' internal sample is the second phase of a two-phase design: with weights
+#' that follow from the design (\eqn{N_h / n_h} within \code{strata}, or a
+#' simple random subsample) its second-phase variance is that of drawing a
+#' fixed number of units without replacement in each stratum, with the
+#' finite-population factor \eqn{1 - n_h / N_h}; with user-supplied
+#' \code{weights} the units are taken to be validated independently with
+#' probabilities \eqn{1 / d_i} (Poisson sampling), for which the unit-level
+#' meat is exact; it is conservative if such weights describe fixed stratum
+#' sizes. The covariance propagated into \code{\link{mcglm}} for an
+#' internal audit uses the unit-level meat throughout. Horvitz--Thompson
+#' standard errors of an external sample with unequal \code{weights}
+#' assume a fixed sample size (with-replacement approximation); if the
+#' sample size is random (Poisson sampling) they are too small, and the
+#' default Hajek estimator should be used.
 #'
 #' @param validation A \code{\link{validation_sample}} or the list form
 #'   \code{list(z, z_hat)} / \code{list(z, index)}.
@@ -651,6 +699,9 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     out
   }
   A <- .mc_num_jacobian(total, eta)
+  # rows for sandwiches; total() keeps the score rows
+  rows_out <- .mc_shrink_wrap_rows(rows, eta, C, shrink, control, vb, d_pi,
+                                   z_hat, wt_m, A, n_pi)
 
   pi_hat <- map(eta)$pi
   if (prevalence == "inverse" &&
@@ -660,8 +711,8 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
          paste(round(pi_hat, 4), collapse = ", "),
          ") outside (0, 1). Use prevalence = 'em'.", call. = FALSE)
 
-  r <- rows(eta)
-  B <- .mc_meat(r$m, r$v, vb, wt_m, n_m)
+  r <- rows_out(eta)
+  B <- .mc_meat(r$m, r$v, vb, wt_m, n_m, phase2 = TRUE)
   V <- .mc_sandwich_or_na(A, B, "estimate_mc()")
 
   nms <- c(as.vector(outer(seq_len(s), 0:s,
@@ -670,7 +721,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
                    seq_len(s)))
   names(eta) <- nms
   dimnames(V) <- list(nms, nms)
-  list(eta = eta, map = map, rows = rows, score = total, A = A, vcov = V,
+  list(eta = eta, map = map, rows = rows_out, score = total, A = A, vcov = V,
        shrinkage = shrink,
        blocks = list(Pi = seq_len(n_pi), prevalence = n_pi + seq_len(s)),
        prevalence = list(method = prevalence, em = em_info,
@@ -986,8 +1037,12 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
               call. = FALSE)
   }
   A <- .mc_num_jacobian(total, eta)
-  r <- rows(eta)
-  B <- .mc_meat(r$m, r$v, vb, wt_m, n_m)
+  # rows for sandwiches; total() keeps the score rows
+  rows_out <- if (has_mis) rows else
+    .mc_shrink_wrap_rows(rows, eta, C, shrink, control, vb, d_pi, z_hat,
+                         wt_m, A, n_pi)
+  r <- rows_out(eta)
+  B <- .mc_meat(r$m, r$v, vb, wt_m, n_m, phase2 = TRUE)
   meat_prior <- NULL
   if (!is.null(mprior)) {
     meat_prior <- matrix(0, length(eta), length(eta))
@@ -1025,7 +1080,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   nms <- c(nms_pi, nms_alpha[i_free])
   names(eta) <- nms
   dimnames(V) <- list(nms, nms)
-  list(eta = eta, map = map, rows = rows, score = total, A = A, vcov = V,
+  list(eta = eta, map = map, rows = rows_out, score = total, A = A, vcov = V,
        shrinkage = shrink, meat_prior = meat_prior,
        mis_prior = if (!is.null(mprior)) c(mprior, list(u = u_mis)),
        blocks = list(Pi = seq_len(n_pi), prevalence = n_pi + seq_len(n_alpha)),
@@ -1034,6 +1089,46 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
                          boundary = FALSE, zero = zero_cells,
                          prior = if (!is.null(pi_bar))
                            list(c = c_prior, pi_bar = pi_bar)))
+}
+
+#' Estimating-function rows with an estimated shrinkage target
+#'
+#' For \code{estimator = "eb"} replaces the \eqn{\Pi} block of the rows at
+#' the estimate by those of \code{.mc_shrink_rows}, so that every sandwich
+#' built from \code{rows()} and the Jacobian \code{A} (the estimate's own
+#' covariance and the stacked covariances of \code{\link{mcglm}}) includes
+#' the estimation of the target and of the concentration. The score
+#' (\code{total}) and its Jacobian are unchanged. Other estimators keep
+#' their rows.
+#' @param rows \code{function(eta)} returning \code{m} and \code{v}.
+#' @param eta Estimate.
+#' @param A Jacobian of the stacked score at \code{eta}.
+#' @param n_pi Number of free \eqn{\Pi} parameters (the first block).
+#' @inheritParams .mc_shrink_rows
+#' @return \code{function(eta)}.
+#' @keywords internal
+.mc_shrink_wrap_rows <- function(rows, eta, C, shrink, control, vb, d_pi,
+                                 z_hat, wt_m, A, n_pi) {
+  if (is.null(shrink) || !identical(shrink$estimator, "eb")) return(rows)
+  # a given target and a given concentration: nothing is estimated and the
+  # penalised estimating equations are the whole story
+  if (identical(shrink$target, "matrix") &&
+      identical(shrink$c_boundary, "fixed")) return(rows)
+  i_pi <- seq_len(n_pi)
+  adj <- .mc_shrink_rows(C, shrink, control, vb, d_pi, z_hat, wt_m,
+                         A[i_pi, i_pi, drop = FALSE])
+  r0 <- rows(eta)
+  dv <- adj$v - r0$v[, i_pi, drop = FALSE]
+  q <- ncol(r0$v)
+  function(eta) {
+    r <- rows(eta)
+    r$v[, i_pi] <- r$v[, i_pi, drop = FALSE] + dv
+    if (!is.null(adj$m)) {
+      if (is.null(r$m)) r$m <- matrix(0, nrow(adj$m), q)
+      r$m[, i_pi] <- r$m[, i_pi, drop = FALSE] + adj$m
+    }
+    r
+  }
 }
 
 #' Sandwich covariance, or NA with a warning when the bread is singular
@@ -1070,18 +1165,39 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
 #' @param vb Bound validation sample.
 #' @param wt_m Main-study frequency weights.
 #' @param n_m Number of main-study rows.
+#' @param phase2 For an internal sample: whether \code{G_v} is everything
+#'   in a unit's row that depends on its being validated (\code{G_m} is
+#'   then what the unit contributes whether validated or not). If so, and
+#'   the design weights follow from the design (\eqn{N_h / n_h} within
+#'   strata, \eqn{N / n} for a simple random subsample), the second-phase
+#'   variance is that of sampling a fixed number of units without
+#'   replacement in each stratum; see Details.
 #' @details Internal validation rows are added to their main-study unit
 #'   (one unit, one row) and the meat is the frequency-weighted sum of
-#'   outer products. For an external sample the validation part is added
+#'   outer products. This is the two-phase variance when units are
+#'   validated independently (Poisson sampling with the inclusion
+#'   probabilities \eqn{1 / d_i}): the first-phase variance plus
+#'   \eqn{\sum_V (1 - 1/d_i) v_i v_i^\top}. When a fixed number
+#'   \eqn{n_h} of the \eqn{N_h} units of a stratum is validated, the
+#'   second-phase variance is \eqn{\sum_h (1 - n_h/N_h)\sum_{V_h}
+#'   (v_i - \bar v_h)(v_i - \bar v_h)^\top} instead, so with
+#'   \code{phase2 = TRUE} the meat is reduced by \eqn{\sum_h (1 - n_h/N_h)
+#'   n_h \bar v_h \bar v_h^\top}. The two agree when the validation rows
+#'   have mean zero in every stratum (ratio estimators under simple random
+#'   subsampling); the unit-level meat overstates the variance when the
+#'   stratum means differ, as they do for an audit stratified on the
+#'   proxy. For an external sample the validation part is added
 #'   separately: stratum-centred with factor \eqn{n_h/(n_h - 1)} when
 #'   strata are given, the plain sum of outer products otherwise.
 #' @keywords internal
-.mc_meat <- function(G_m, G_v, vb, wt_m, n_m) {
+.mc_meat <- function(G_m, G_v, vb, wt_m, n_m, phase2 = FALSE) {
   k <- ncol(G_v)
   if (vb$type == "internal") {
     G <- if (is.null(G_m)) matrix(0, n_m, k) else G_m
     G[vb$index, ] <- G[vb$index, , drop = FALSE] + G_v
-    return(crossprod(G * wt_m, G))
+    B <- crossprod(G * wt_m, G)
+    if (phase2) B <- .mc_meat_phase2(B, G_v, vb)
+    return(B)
   }
   B <- if (is.null(G_m)) matrix(0, k, k) else crossprod(G_m * wt_m, G_m)
   if (is.null(vb$strata)) return(B + crossprod(G_v * vb$w_v, G_v))
@@ -1096,6 +1212,41 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     }
   }
   B
+}
+
+#' Second-phase correction of the meat of an internal validation sample
+#'
+#' Subtracts \eqn{\sum_h (1 - n_h/N_h) n_h \bar v_h \bar v_h^\top} from the
+#' unit-level meat when the design weights are \eqn{N_h / n_h} (strata, or
+#' one stratum for a simple random subsample); see \code{.mc_meat}. User
+#' design weights describe unit-level inclusion probabilities, for which the
+#' unit-level (Poisson-sampling) meat is kept. The uncorrected meat is
+#' returned if the corrected one is not positive semi-definite.
+#' @param B Unit-level meat.
+#' @param G_v Rows of the validation units.
+#' @param vb Bound validation sample.
+#' @keywords internal
+.mc_meat_phase2 <- function(B, G_v, vb) {
+  if (isTRUE(vb$user_weights) || !length(vb$d) || any(!is.finite(vb$d)))
+    return(B)
+  strata <- if (is.null(vb$strata)) factor(rep("all", vb$n)) else
+    droplevels(vb$strata)
+  w <- vb$w_v
+  D <- matrix(0, ncol(G_v), ncol(G_v))
+  for (h in levels(strata)) {
+    i <- strata == h
+    nh <- sum(w[i])
+    # sampling fraction n_h / N_h = 1 / d (d is constant within a stratum)
+    f <- min(1, 1 / mean(vb$d[i]))
+    if (f >= 1) next
+    vbar <- colSums(G_v[i, , drop = FALSE] * w[i]) / nh
+    D <- D + (1 - f) * nh * tcrossprod(vbar)
+  }
+  if (!any(D != 0)) return(B)
+  Bc <- B - D
+  ev <- eigen((Bc + t(Bc)) / 2, symmetric = TRUE, only.values = TRUE)$values
+  if (any(!is.finite(ev)) || min(ev) < -1e-8 * max(abs(ev), 1e-300)) return(B)
+  Bc
 }
 
 #' @export

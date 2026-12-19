@@ -23,41 +23,99 @@
   )
 }
 
+#' Fixed-point iteration of the additive bias correction
+#'
+#' Iterates \eqn{\psi \leftarrow \hat\psi - \hat I(\hat\psi)^{-1}
+#' \hat m(\psi)} from the one-step BCA estimate.
+#' @param step \code{function(psi)}: the next iterate.
+#' @param psi One-step estimate (first iterate).
+#' @return List with \code{coefficients}, \code{converged} (successive
+#'   iterates within \code{tol} and finite) and \code{iterations}.
+#' @keywords internal
+.mcglm_iterate_bca <- function(step, psi, max_iter, tol) {
+  psi <- as.numeric(psi)
+  converged <- FALSE
+  iter <- 0L
+  while (iter < max_iter && all(is.finite(psi))) {
+    iter <- iter + 1L
+    psi_new <- as.numeric(step(psi))
+    done <- all(is.finite(psi_new)) && max(abs(psi_new - psi)) < tol
+    psi <- psi_new
+    if (done) {
+      converged <- TRUE
+      break
+    }
+  }
+  list(coefficients = psi, converged = converged, iterations = iter)
+}
+
+#' Value of a BCA/BCM fit: the coefficients, or the list with convergence
+#' @keywords internal
+.mcglm_bc_value <- function(fit, details) {
+  if (details) fit else as.numeric(fit$coefficients)
+}
+
 #' Additive bias correction (BCA) for binary misclassification
+#'
+#' @param details If \code{TRUE}, return a list with \code{coefficients},
+#'   \code{converged} and \code{iterations} instead of the coefficients.
 #' @keywords internal
 .mcglm_fit_bca_bin <- function(psi_naive, y, xi_hat, x, family, c1, c2,
-                               iterate = FALSE, max_iter = 50, tol = 1e-8,
-                               wt = NULL) {
+                               iterate = FALSE, max_iter = 500, tol = 1e-8,
+                               wt = NULL, details = FALSE) {
   fam <- .normalize_family(family)
   I_hat_inv <- solve(.mcglm_compute_Ihat(psi_naive, xi_hat, fam$mu.eta,
                                           wt = wt))
+  step <- function(psi)
+    psi_naive - I_hat_inv %*%
+      .mcglm_compute_mhat_bin(psi, x, fam$linkinv, c1, c2, wt = wt)
+  psi <- as.numeric(step(psi_naive))
+  fit <- if (!iterate)
+    list(coefficients = psi, converged = all(is.finite(psi)),
+         iterations = 1L) else
+    .mcglm_iterate_bca(step, psi, max_iter, tol)
+  .mcglm_bc_value(fit, details)
+}
 
-  m_hat <- .mcglm_compute_mhat_bin(psi_naive, x, fam$linkinv, c1, c2,
-                                    wt = wt)
-  psi   <- psi_naive - I_hat_inv %*% m_hat
-  if (!iterate) return(as.numeric(psi))
-
-  for (iter in seq_len(max_iter)) {
-    m_hat   <- .mcglm_compute_mhat_bin(psi, x, fam$linkinv, c1, c2,
-                                        wt = wt)
-    psi_new <- psi_naive - I_hat_inv %*% m_hat
-    if (max(abs(psi_new - psi)) < tol) break
-    psi <- as.numeric(psi_new)
+#' Newton iteration of the multiplicative bias correction
+#'
+#' One Newton step on the drift-corrected score from the naive estimate is
+#' BCM; iterated to convergence it solves the corrected-score equation.
+#' @param newton \code{function(psi)}: the Newton step at \code{psi}.
+#' @return List with \code{coefficients}, \code{converged} and
+#'   \code{iterations}.
+#' @keywords internal
+.mcglm_iterate_bcm <- function(newton, psi, iterate, max_iter, tol) {
+  psi <- as.numeric(psi)
+  converged <- FALSE
+  iter <- 0L
+  while (iter < (if (iterate) max_iter else 1L)) {
+    iter <- iter + 1L
+    step <- tryCatch(as.numeric(newton(psi)), error = function(e) NA_real_)
+    psi <- psi + step
+    if (!all(is.finite(psi))) break
+    if (!iterate || max(abs(step)) < tol) {
+      converged <- TRUE
+      break
+    }
   }
-  as.numeric(psi)
+  list(coefficients = psi, converged = converged, iterations = iter)
 }
 
 #' Multiplicative bias correction (BCM) for binary misclassification
+#'
+#' With \code{iterate = TRUE}, a Newton iteration that does not converge
+#' falls back on the globalised solver of \code{"cs"} (the same equation).
+#' @inheritParams .mcglm_fit_bca_bin
 #' @keywords internal
 .mcglm_fit_bcm_bin <- function(psi_naive, y, xi_hat, x, family, c1, c2,
-                               iterate = FALSE, max_iter = 50, tol = 1e-8,
-                               wt = NULL) {
+                               iterate = FALSE, max_iter = 100, tol = 1e-8,
+                               wt = NULL, details = FALSE) {
   fam <- .normalize_family(family)
   n <- length(y)
   N <- if (is.null(wt)) n else sum(wt)
 
-  psi <- psi_naive
-  for (iter in seq_len(if (iterate) max_iter else 1L)) {
+  newton <- function(psi) {
     eta_tilde <- as.numeric(xi_hat %*% psi)
     resid <- y - fam$linkinv(eta_tilde)
     if (is.null(wt)) {
@@ -71,13 +129,17 @@
     I_hat <- .mcglm_compute_Ihat(psi, xi_hat, fam$mu.eta, wt = wt)
     M_hat <- .mcglm_compute_Mhat_bin(psi, x, fam$linkinv, fam$mu.eta, c1, c2,
                                       wt = wt)
-    step  <- solve(I_hat + M_hat, Phi)
-
-    psi_new <- psi + step
-    if (iterate && max(abs(psi_new - psi)) < tol) { psi <- psi_new; break }
-    psi <- psi_new
+    solve(I_hat + M_hat, Phi)
   }
-  psi
+  fit <- .mcglm_iterate_bcm(newton, psi_naive, iterate, max_iter, tol)
+  if (iterate && !fit$converged) {
+    cs <- tryCatch(.mcglm_fit_cs_bin(psi_naive, y, xi_hat, x, family, c1, c2,
+                                     wt = wt), error = function(e) NULL)
+    if (!is.null(cs) && isTRUE(cs$converged))
+      fit <- list(coefficients = cs$coefficients, converged = TRUE,
+                  iterations = fit$iterations + cs$iterations)
+  }
+  .mcglm_bc_value(fit, details)
 }
 
 #' Drift-corrected score estimator for binary misclassification
@@ -146,34 +208,33 @@
 }
 
 #' BCA for multicategory misclassification
+#' @inheritParams .mcglm_fit_bca_bin
 #' @keywords internal
 .mcglm_fit_bca_multi <- function(psi_naive, y, xi_hat, z_hat, x, K, family,
-                                 Pi, pi_z, iterate = FALSE, max_iter = 50,
-                                 tol = 1e-8, wt = NULL) {
+                                 Pi, pi_z, iterate = FALSE, max_iter = 500,
+                                 tol = 1e-8, wt = NULL, details = FALSE) {
   fam <- .normalize_family(family)
   I_hat_inv <- solve(.mcglm_compute_Ihat_multi(psi_naive, xi_hat, z_hat, K,
                                                 fam$mu.eta, wt = wt))
-
-  m_hat <- .mcglm_compute_mhat_multi(psi_naive, x, K, fam$linkinv, Pi, pi_z,
-                                      wt = wt)
-  psi   <- psi_naive - I_hat_inv %*% m_hat
-  if (!iterate) return(as.numeric(psi))
-
-  for (iter in seq_len(max_iter)) {
-    m_hat   <- .mcglm_compute_mhat_multi(psi, x, K, fam$linkinv, Pi, pi_z, wt = wt)
-    psi_new <- psi_naive - I_hat_inv %*% m_hat
-    if (max(abs(psi_new - psi)) < tol) break
-    psi <- as.numeric(psi_new)
-  }
-  as.numeric(psi)
+  step <- function(psi)
+    psi_naive - I_hat_inv %*%
+      .mcglm_compute_mhat_multi(psi, x, K, fam$linkinv, Pi, pi_z, wt = wt)
+  psi <- as.numeric(step(psi_naive))
+  fit <- if (!iterate)
+    list(coefficients = psi, converged = all(is.finite(psi)),
+         iterations = 1L) else
+    .mcglm_iterate_bca(step, psi, max_iter, tol)
+  .mcglm_bc_value(fit, details)
 }
 
 #' BCM for multicategory misclassification
+#' @inheritParams .mcglm_fit_bcm_bin
 #' @keywords internal
 .mcglm_fit_bcm_multi <- function(psi_naive, y, xi_hat, z_hat, x, K, family,
-                                 Pi, pi_z, iterate = FALSE, max_iter = 50,
+                                 Pi, pi_z, iterate = FALSE, max_iter = 100,
                                  tol = 1e-8, wt = NULL,
-                                 jacobian = c("analytical", "numerical")) {
+                                 jacobian = c("analytical", "numerical"),
+                                 details = FALSE) {
   jacobian <- match.arg(jacobian)
   fam <- .normalize_family(family)
   n   <- length(y)
@@ -181,8 +242,7 @@
   s   <- K - 1
   r   <- ncol(x)
 
-  psi <- psi_naive
-  for (iter in seq_len(if (iterate) max_iter else 1L)) {
+  newton <- function(psi) {
     gamma <- c(0, psi[seq_len(s)])
     alpha <- psi[(s + 1):(s + r)]
     eta_base  <- as.numeric(x %*% alpha)
@@ -201,13 +261,19 @@
     M_hat <- .mcglm_compute_Mhat_multi(psi, x, K, fam$linkinv, Pi, pi_z, wt = wt,
                                         jacobian = jacobian,
                                         mu_dot_fun = fam$mu.eta)
-    step  <- solve(I_hat + M_hat, Phi)
-
-    psi_new <- psi + step
-    if (iterate && max(abs(psi_new - psi)) < tol) { psi <- psi_new; break }
-    psi <- psi_new
+    solve(I_hat + M_hat, Phi)
   }
-  psi
+  fit <- .mcglm_iterate_bcm(newton, psi_naive, iterate, max_iter, tol)
+  if (iterate && !fit$converged) {
+    cs <- tryCatch(.mcglm_fit_cs_multi(psi_naive, y, xi_hat, z_hat, x, K,
+                                       family, Pi, pi_z, wt = wt,
+                                       jacobian = jacobian),
+                   error = function(e) NULL)
+    if (!is.null(cs) && isTRUE(cs$converged))
+      fit <- list(coefficients = cs$coefficients, converged = TRUE,
+                  iterations = fit$iterations + cs$iterations)
+  }
+  .mcglm_bc_value(fit, details)
 }
 
 #' Corrected-score estimator for multicategory misclassification

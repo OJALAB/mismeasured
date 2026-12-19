@@ -15,8 +15,8 @@ mclm(
   K = NULL,
   iterate = FALSE,
   jacobian = c("analytical", "numerical"),
-  fix_omega = FALSE,
-  vcov_corrected = FALSE,
+  fix_omega = NULL,
+  vcov_corrected = TRUE,
   weights = NULL,
   J = NULL,
   homoskedastic = TRUE,
@@ -102,7 +102,9 @@ Auto-extracted from \code{Pi} when supplied.}
 \item{pi_z}{Latent prevalence: a scalar
 \eqn{\pi = \Pr(Z = 1)} or one value \eqn{\Pr(Z_i = 1 \mid x_i)} per
 observation (\code{K = 2}), or a \eqn{K}-vector
-\eqn{(\pi_0, \dots, \pi_{K-1})} of class probabilities. If
+\eqn{(\pi_0, \dots, \pi_{K-1})} of class probabilities, in the
+order of the levels of a factor proxy or named by them (names are
+matched, as for \code{Pi}). If
 \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
 \code{Pi} by maximum likelihood (EM; equal to
 \eqn{\Pi^{-1} \hat\pi_{\text{obs}}} when that is a valid probability
@@ -111,15 +113,26 @@ vector, the boundary estimate with a warning otherwise).}
 \item{Pi}{The \eqn{K \times K} misclassification matrix
 \eqn{\Pi_{j\ell} = \Pr(\hat Z = j - 1 \mid Z = \ell - 1)}; columns
 must sum to 1. Extracted automatically from the \code{mc()} term
-when using the formula interface.}
+when using the formula interface. Without dimnames, rows (proxy
+category) and columns (true category) are taken in the order of the
+factor levels of the \code{mc()} variable (or of the codes
+\code{0, ..., K-1}). When \code{Pi} has row or column names and the
+\code{mc()} variable is a factor or character vector, they are
+matched to its levels \emph{by name} (in any order), and names that
+are not the levels are an error.}
 
 \item{K}{Number of latent categories. Auto-detected from \code{Pi}
 or, failing that, from the levels of \code{z_hat}.}
 
 \item{iterate}{Logical. If \code{TRUE}, iterate the BCA/BCM updates
-to convergence (the iterated BCM solves the corrected score
-equation; iterated BCA performs Newton steps on the additive
-correction).}
+to convergence. The iterated BCM solves the corrected score equation,
+so it equals \code{"cs"} and reports the CS sandwich. The iterated
+BCA is the fixed point of \eqn{\psi = \hat\psi - \hat I(\hat\psi)^{-1}
+\hat m(\psi)}; it equals \code{"cs"} for the identity link only.
+Convergence is recorded in \code{$convergence}; an iteration that
+does not converge (for BCM: the corrected score has no root) gives
+\code{NA} estimates with a warning, or an error with
+\code{control_mc(on_no_root = "error")}.}
 
 \item{jacobian}{Character. Either \code{"analytical"} (default) or
 \code{"numerical"}. Controls how the drift Jacobian
@@ -129,18 +142,49 @@ form is exact and faster; the numerical form (forward differences)
 is provided as a fallback for cross-checking. The binary case
 (\eqn{K = 2}) always uses the analytical Jacobian.}
 
-\item{fix_omega}{Logical. If \code{TRUE}, fix the mixture weights
-in the one-step estimator at the values implied by the supplied
-misclassification parameters; if \code{FALSE} (default), they are
-estimated jointly with \eqn{\psi} via a softmax parameterization.}
+\item{fix_omega}{Logical or \code{NULL}, for the one-step estimator.
+If \code{TRUE}, the mixture weights
+\eqn{\omega_{j\ell} = \Pi_{j\ell}\pi_\ell} are fixed at the values
+implied by the misclassification probabilities; if \code{FALSE}, they
+are estimated jointly with \eqn{\psi} via a softmax parameterization
+and the supplied probabilities are not used (a message says so).
+\code{NULL} (default) fixes the weights whenever the probabilities are
+available (\code{Pi}, also inside \code{mc()}, or \code{p01},
+\code{p10} and \code{pi_z}, or \code{validation}) and estimates them
+otherwise; versions up to 0.7.1 defaulted to \code{FALSE} and ignored
+a supplied \code{Pi}. Free weights are identified by the response
+distribution only: a mixture of Poisson or of normal distributions
+is not Poisson or normal, but a mixture of Bernoulli (or multinomial)
+distributions is again one, so for a 0/1 or multinomial response the
+weights and \eqn{\psi} are separated only through the functional form
+in the covariates. \code{mcglm} then warns: in a simulation with a
+0/1 response, \eqn{n = 2000} and a true coefficient of 0.8 the
+free-weight estimates ranged from 0.5 to 15.}
 
-\item{vcov_corrected}{Logical. If \code{TRUE}, the BCA/BCM variance
-accounts for the additional uncertainty due to plug-in estimation
-of \eqn{\hat m(\hat\psi)} (joint score-and-drift sandwich); if
-\code{FALSE} (default), the drifting-regime asymptotic variance
-\eqn{A^{-1} C A^{-1}} is used. Both share the same point estimate.}
+\item{vcov_corrected}{Logical, for BCA and BCM with known probabilities.
+If \code{TRUE} (default), their variance is the sandwich of the
+estimating equations that define them, stacked with the naive score.
+It is valid at fixed misclassification probabilities: besides the
+naive score it carries the sampling variability of the estimated
+drift \eqn{\hat m} and information \eqn{\hat I}, and the dependence
+of the correction on \eqn{\hat\psi}. If \code{FALSE}, the
+drifting-regime variance of Battaglia et al. (2025) is used, the
+naive sandwich \eqn{A^{-1} C A^{-1}} at the naive estimate, which
+assumes misclassification probabilities that shrink with \eqn{n} and
+is too small otherwise: in simulations with \eqn{p_{01} = 0.15},
+\eqn{p_{10} = 0.20} and \eqn{n = 4000} its standard errors for
+\eqn{\gamma} were 0.61 to 0.74 of the Monte Carlo standard deviation
+(BCM coverage 77--80\%), against 0.95 to 1.03 for the default; at
+rates of 2--3\% the two agree. Both share the same point estimate.
+Versions up to 0.7.1 defaulted to \code{FALSE}. With
+\code{validation} the stacked sandwich is always used and includes
+the estimated probabilities. Note that BCA keeps a first-order bias
+at fixed probabilities, which no variance repairs; use \code{"sub"},
+\code{"cs"} or iterated BCM there.}
 
-\item{weights}{Optional positive frequency weights of length \eqn{n}.}
+\item{weights}{Optional positive frequency weights of length \eqn{n};
+numbers of trials for a binomial response given as a proportion (see
+the section on grouped binomial responses).}
 
 \item{J}{Number of response categories (multinomial family only;
 auto-detected).}
@@ -180,8 +224,10 @@ depends on the method:
     \code{Pi} (also inside \code{mc()}), \code{p01}, \code{p10},
     or \code{pi_z} is then an error. With
     internal validation the validated rows enter the estimating
-    equation through their true category (see
-    \code{\link{control_mc}(beta_equation = )}). The reported
+    equation through their true category, or through the
+    design-weighted equation when the audit has user-supplied strata
+    or weights (see \code{\link{control_mc}(beta_equation = )}). The
+    reported
     covariance is the stacked sandwich for the regression and
     misclassification parameters (or conditional on the latter with
     \code{control_mc(variance = "conditional")}); the estimates are in
@@ -212,7 +258,8 @@ depends on the method:
     weights, normalised to sum to \eqn{n_V}, give a
     pseudo-likelihood). The estimates are in \code{$nuisance$il}.
     With \code{control_mc(il_feedback = 0)} the main study does not
-    inform \eqn{\Pi} (it comes from the audit alone), and
+    inform \eqn{\Pi} (it comes from the audit alone, with the design
+    weights of an internal audit), and
     \code{fit$transport_test} tests whether the main study agrees
     with it.}
   \item{misclassification and prevalence models}{with
@@ -231,11 +278,17 @@ depends on the method:
     sandwich propagates its uncertainty. The prevalence is not used,
     so neither its source nor a dependence of \eqn{Z} on \eqn{x}
     matters; the design of the audit does (a \eqn{\hat Z}-stratified
-    audit must be declared, otherwise \eqn{\hat\Pi} is biased).}
+    audit must be declared, otherwise \eqn{\hat\Pi} is biased). With
+    an internal audit selected on the proxy, the corrected score is
+    biased among the rows that were not audited, so
+    \code{beta_equation = "auto"} uses the design-weighted equation
+    for every internal audit that is not a simple random sample;
+    \code{"sub"} and \code{"ec"} are more precise for a
+    \eqn{\hat Z}-stratified audit.}
   \item{\code{"cs"}, \code{"bca"}, \code{"bcm"}, \code{"onestep"}}{use
     the estimated probabilities as plug-ins (their point estimates do
-    not use the audit's true categories; \code{"onestep"} needs
-    \code{fix_omega = TRUE}). Their covariance adds the uncertainty of
+    not use the audit's true categories; \code{"onestep"} uses fixed
+    weights, \code{fix_omega = FALSE} is an error). Their covariance adds the uncertainty of
     the estimated probabilities through the stacked estimating
     functions, for any audit design: \code{"cs"} and \code{"onestep"}
     as Z-estimators, \code{"bca"} and \code{"bcm"} through their
@@ -286,9 +339,20 @@ An object of class \code{"mcglm"} with components:
     \item{method, family, K, n, p}{Metadata.}
     \item{weights}{Frequency weights used (\code{NULL} if
       unweighted).}
-    \item{loglik_onestep, npar_onestep, vcov_onestep}{One-step
-      log-likelihood, full optimized parameter count, and variance
-      (when \code{onestep} is fit).}
+    \item{loglik_onestep, npar_onestep, vcov_onestep, fix_omega}{One-step
+      log-likelihood, full optimized parameter count, variance, and
+      whether the mixture weights were fixed (when \code{onestep} is
+      fit).}
+    \item{na.action}{Row numbers dropped for a missing response (absent
+      when there are none).}
+    \item{trials}{For a grouped binomial response: \code{n}, the number
+      of rows of the data, and \code{row}, the data row of each 0/1 row
+      of the fit.}
+    \item{convergence}{Named list with the convergence record of the
+      iteratively solved methods (\code{converged}, \code{iterations}
+      and, for the root-finding methods, the solver code
+      \code{termcd}); \code{"bca"} and \code{"bcm"} have an entry when
+      \code{iterate = TRUE}.}
     \item{call, formula}{The matched call and the formula
       (\code{NULL} if the matrix interface was used).}
     \item{covariate_tests}{With an internal validation sample, the

@@ -39,8 +39,17 @@ column towards a target, \eqn{\hat\Pi_{\cdot\ell} = (C_{\cdot\ell} +
 c\,T_{\cdot\ell}) / (n_\ell + c)}) or \code{"dirichlet"} (add
 \code{alpha} to every cell; shrinks towards the singular uniform
 matrix). Shrinkage helps with many categories and few audited units
-per true class; it changes the estimate by \eqn{O(1/n_\ell)}, so the
-delta-method inference is unchanged to first order.}
+per true class. The covariance of \code{"eb"} is the delta method
+applied to the whole estimate, including its target and (with
+\code{concentration = "ml"}) its concentration, both estimated from
+the audit; treating them as fixed would give standard errors that go
+to zero as the estimate approaches the target. Shrinkage trades
+variance for bias towards the target, which the standard errors do not
+measure: intervals are centred on the shrunk estimate and cover the
+truth only when the target is close to it. When the target holds
+exactly the concentration is estimated at its upper bound about half
+the time (the estimate is then the target) and the delta method is an
+approximation.}
 
 \item{prevalence}{Source of the latent prevalence \eqn{\pi}:
 \code{"validation"} (proportions of the true category in the
@@ -70,17 +79,33 @@ refits everything \code{B} times; \code{"posterior"} (external audits,
 constant prevalence) draws \eqn{\Pi} from its Dirichlet posterior,
 refits with the draws treated as known and combines the conditional
 covariance and the between-draw spread as
-\eqn{\bar V + (1 + 1/B)\,\widehat{\mathrm{Var}}(\hat\psi^{(b)})}.}
+\eqn{\bar V + (1 + 1/B)\,\widehat{\mathrm{Var}}(\hat\psi^{(b)})}.
+For an audit with unequal design weights or strata the draws are a
+weighted Bayesian bootstrap with the same prior (each unit's Exp(1)
+draw times its design weight, scaled to mean 1 within strata), so
+their spread follows the design. \code{"il"}, \code{"bca"} and
+\code{"bcm"} keep their delta-method covariance.}
 
 \item{beta_equation}{Regression estimating equation for an internal
 validation sample. \code{"yi"}: validated rows contribute the score at
 their true category instead of the corrected score (Yi et al., 2019,
-eq. 23); valid when selection into the validation sample depends only
-on \eqn{(\hat Z, x)}. \code{"weighted"}: every row keeps the corrected
-score and validated rows add \eqn{d_i(S_i - U_i)}; valid for any known
-inclusion probabilities. \code{"auto"} (default) uses \code{"weighted"}
-when the validation sample has user-supplied design weights and
-\code{"yi"} otherwise.}
+eq. 23); valid when the corrected score keeps mean zero among the rows
+that were not validated, i.e. when selection into the validation
+sample depends only on \eqn{(\hat Z, x)} for \code{"sub"}, only on the
+observed \eqn{(Y, \hat Z, x)} for \code{"ec"}, and not on the proxy
+\eqn{\hat Z} for \code{"cs_akn"}. \code{"weighted"}: every row keeps
+the corrected score and validated rows add \eqn{d_i(S_i - U_i)}; valid
+for any known inclusion probabilities, less precise. \code{"auto"}
+(default) uses \code{"yi"} only for designs known to meet the
+method's condition: a simple random sample (every method) and
+\code{strata = "z_hat"} without user-supplied weights (\code{"sub"}
+and \code{"ec"}). It uses \code{"weighted"} otherwise: with
+user-supplied strata or design weights, which may depend on the
+response, and for \code{"cs_akn"} with a proxy-stratified sample.
+When user-supplied strata or weights depend only on the proxy and the
+model's covariates, \code{"yi"} can be requested for \code{"sub"} and
+\code{"ec"}. The equation used is in
+\code{fit$nuisance$<method>$beta_equation}.}
 
 \item{kappa_max, sigma_min, min_class_n}{Diagnostic thresholds: the
 largest acceptable condition number and smallest acceptable singular
@@ -167,10 +192,21 @@ the joint likelihood of the main study and the audit over all
 parameters; \code{0} estimates \eqn{\Pi} (or the misclassification
 model) from the audit alone and the outcome model and the prevalence
 from the main study given it, the two-step (three-step) estimator of
-latent-class analysis. With \code{0} a misspecified outcome model
+latent-class analysis. The rows of an internal audit carry their
+design weights in the equations of \eqn{\Pi}, as in
+\code{\link{estimate_mc}}, so a declared design (strata, weights) is
+respected. With \code{0} a misspecified outcome model
 cannot distort \eqn{\Pi}; the standard errors cover both steps, and
 the fit reports a score test of whether the main study agrees with
-the audit's \eqn{\Pi} (\code{fit$transport_test}).}
+the audit's \eqn{\Pi} (\code{fit$transport_test}). The test is
+evaluated at the joint fit (the null hypothesis). It needs an outcome
+whose distribution separates the classes (a count or continuous
+outcome): with a 0/1 outcome the main study identifies \eqn{\Pi}
+only through the class prevalences, the test is conservative and has
+little power, and \code{mcglm()} warns. With fewer than about ten
+audited units of an error type its chi-squared approximation is
+rough (the test then rejects somewhat too often); both are noted in
+the printed test.}
 
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
 prevalence.}

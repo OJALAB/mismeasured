@@ -26,9 +26,10 @@ covariate-dependent probabilities).}
 
 \item{family}{Family of the outcome model.}
 
-\item{est}{Optional \code{"mc_estimate"}; its covariance is added to the
-standard errors (through the average \eqn{\Pi} and \eqn{\pi} with a
-prevalence or misclassification model).}
+\item{est}{Optional \code{"mc_estimate"}; the standard errors then
+include its estimation (through the average \eqn{\Pi} and \eqn{\pi}
+with a prevalence or misclassification model) and its covariance with
+the proxy-class means, see \code{.mc_range_joint_vcov}.}
 
 \item{levels}{Category labels.}
 }

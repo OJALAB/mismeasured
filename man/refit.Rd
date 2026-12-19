@@ -20,3 +20,10 @@ An updated \code{simex} object with new extrapolation results.
 Re-extrapolates the stored simulation results using a different fitting
 method, without re-running the simulation step.
 }
+\details{
+With \code{jackknife = FALSE} the covariance is dropped (the stored one
+belongs to the previous extrapolation). For a fit that propagated an
+estimated misclassification matrix (\code{mc_variance = "draws"}), the
+stored draws are re-extrapolated too and combined by Rubin's rule, so the
+covariance keeps the uncertainty of the estimate.
+}

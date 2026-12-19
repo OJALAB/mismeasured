@@ -193,7 +193,8 @@ test_that("validation is rejected for methods that cannot use it", {
   expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "naive",
                      validation = d$v), "requires a corrected method")
   expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x,
-                     method = c("sub", "onestep"), validation = d$v),
+                     method = c("sub", "onestep"), fix_omega = FALSE,
+                     validation = d$v),
                "not supported for method\\(s\\) onestep")
   bad <- d
   bad$v$z <- bad$v$z * 0L

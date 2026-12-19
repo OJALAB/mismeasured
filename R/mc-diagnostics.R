@@ -16,7 +16,10 @@
 #' means implied by the misclassification model (element \code{range}):
 #' the linear system \eqn{E\{Y 1(\hat Z = j)\} = \sum_\ell
 #' \Pi_{j\ell}\pi_\ell\mu_\ell} solved for the class means \eqn{\mu}
-#' without link or covariates, with delta-method standard errors. A class
+#' without link or covariates, with delta-method standard errors that
+#' include the estimation of \eqn{\Pi} and \eqn{\pi} and their covariance
+#' with the proxy-class means (an internal audit, or a prevalence estimated
+#' from the main study's proxies). A class
 #' mean outside the range of the outcome (\eqn{[0, 1]} for binomial
 #' outcomes, \eqn{[0, \infty)} for counts) by more than two standard
 #' errors means that \eqn{\Pi} does not fit the study (it does not
@@ -177,9 +180,10 @@ print.mc_diagnostics <- function(x, ...) {
 #' @param Pi,pi Misclassification matrix and prevalence (averages for
 #'   covariate-dependent probabilities).
 #' @param family Family of the outcome model.
-#' @param est Optional \code{"mc_estimate"}; its covariance is added to the
-#'   standard errors (through the average \eqn{\Pi} and \eqn{\pi} with a
-#'   prevalence or misclassification model).
+#' @param est Optional \code{"mc_estimate"}; the standard errors then
+#'   include its estimation (through the average \eqn{\Pi} and \eqn{\pi}
+#'   with a prevalence or misclassification model) and its covariance with
+#'   the proxy-class means, see \code{.mc_range_joint_vcov}.
 #' @param levels Category labels.
 #' @return Data frame with \code{class}, \code{mean}, \code{se} and
 #'   \code{status} (\code{"inside"}, \code{"boundary"}, \code{"outside"},
@@ -204,7 +208,8 @@ print.mc_diagnostics <- function(x, ...) {
   V <- matrix(NA_real_, K, K)
   if (!is.null(M_inv)) {
     Uc <- sweep(U, 2L, b)
-    V <- M_inv %*% (crossprod(Uc * w, Uc) / N^2) %*% t(M_inv)
+    G_mu <- (Uc %*% t(M_inv)) / N      # influence rows of b on the means
+    V <- crossprod(G_mu * w, G_mu)
     if (!is.null(est) && all(is.finite(est$vcov))) {
       # with a prevalence or misclassification model, through the average
       # Pi and pi that the test uses
@@ -216,7 +221,8 @@ print.mc_diagnostics <- function(x, ...) {
         par <- avg(e)
         solve_mu(par$Pi, par$pi)
       }, unname(est$eta))
-      V <- V + J %*% est$vcov %*% t(J)
+      V_joint <- .mc_range_joint_vcov(G_mu, J, est, w)
+      V <- if (is.null(V_joint)) V + J %*% est$vcov %*% t(J) else V_joint
     }
   }
   se <- sqrt(pmax(diag(V), 0))
@@ -229,6 +235,47 @@ print.mc_diagnostics <- function(x, ...) {
                        else levels, mean = mu, se = se, status = status,
                        stringsAsFactors = FALSE),
             range = range)
+}
+
+#' Joint covariance of the implied class means and the estimate
+#'
+#' The proxy-class means \eqn{b} and the estimated probabilities are not
+#' independent when the same units enter both: an internal audit's units are
+#' main-study units, and \code{prevalence = "em"} or \code{"inverse"} (or
+#' \code{target = "main"}) uses the main-study proxies. The influence rows
+#' of the means, \eqn{M^{-1}(U_i - b)/N} for main unit \eqn{i}, are
+#' therefore added to \eqn{-J A^{-1} g_u}, the influence of the estimate's
+#' estimating-function rows \eqn{g_u} of the main and validation units, and
+#' the covariance is their meat (validation rows merged into their main
+#' unit for an internal audit). For an external audit whose estimate does
+#' not use the main study this equals the sum of the two covariances.
+#' @param G_mu n x K influence rows of the proxy-class means.
+#' @param J Jacobian of the implied means with respect to \code{est$eta}.
+#' @param est The \code{"mc_estimate"} object.
+#' @param w Main-study frequency weights.
+#' @return The K x K covariance, or \code{NULL} when the estimate's rows do
+#'   not belong to these main-study units (the caller then adds the
+#'   covariances).
+#' @keywords internal
+.mc_range_joint_vcov <- function(G_mu, J, est, w) {
+  n <- nrow(G_mu)
+  vb <- est$validation
+  r <- tryCatch(est$rows(est$eta), error = function(e) NULL)
+  A_inv <- tryCatch(solve(est$A), error = function(e) NULL)
+  if (is.null(r) || is.null(A_inv) || is.null(vb) ||
+      nrow(r$v) != vb$n) return(NULL)
+  if (!is.null(r$m) && nrow(r$m) != n) return(NULL)
+  if (vb$type == "internal" && (is.null(vb$index) || max(vb$index) > n ||
+                                length(vb$w_v) != vb$n ||
+                                any(vb$w_v != w[vb$index]))) return(NULL)
+  L <- -J %*% A_inv                      # K x q
+  G_m <- G_mu
+  if (!is.null(r$m)) G_m <- G_m + r$m %*% t(L)
+  G_v <- r$v %*% t(L)
+  V <- .mc_meat(G_m, G_v, vb, w, n, phase2 = TRUE)
+  if (!is.null(est$meat_prior)) V <- V + L %*% est$meat_prior %*% t(L)
+  if (!all(is.finite(V))) return(NULL)
+  V
 }
 
 #' Explain a range test in a warning or error

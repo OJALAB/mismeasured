@@ -2,13 +2,15 @@
 % Please edit documentation in R/mcglm-sandwich.R
 \name{.mcglm_sandwich_method}
 \alias{.mcglm_sandwich_method}
-\title{Method for estfun() and bread(): the one given, or the last fitted one
-they support}
+\title{Method for estfun() and bread(): the one given, or the default method
+of coef() and vcov()}
 \usage{
 .mcglm_sandwich_method(x, method = NULL)
 }
 \description{
-Method for estfun() and bread(): the one given, or the last fitted one
-they support
+The default must be the estimator that \code{coef()} returns: falling
+back on another fitted method would pair one estimator's coefficients
+with another's sandwich in \code{sandwich::sandwich(fit)} or
+\code{lmtest::coeftest(fit, vcov. = sandwich::sandwich)}.
 }
 \keyword{internal}

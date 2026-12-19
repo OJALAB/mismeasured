@@ -15,6 +15,14 @@
 #   Jeffreys 0.5 otherwise) and the prevalence likewise (or by EM / inversion
 #   from the main study), refit with the draws treated as known, and combine
 #   V = mean_b V_b + (1 + 1/B) Var_b(psi_b)   (Rubin's rule).
+#   A Dirichlet draw is a set of independent Gamma draws divided by their
+#   sum, and Gamma(count) is a sum of Exp(1) draws, one per audited unit.
+#   For an audit with unequal design weights or strata each unit's Exp(1)
+#   draw is multiplied by its design weight (a weighted Bayesian bootstrap
+#   plus the prior's Gamma draws), scaled to mean 1 within each stratum
+#   because the stratum sizes are known. The spread of the draws then
+#   follows the design, as the sandwich and the bootstrap do; for a simple
+#   random audit it is the Dirichlet posterior.
 # ---------------------------------------------------------------------------
 
 #' Evaluate an expression with a temporary seed
@@ -122,6 +130,17 @@
          "(validation_sample() or a list), not an estimate_mc() object or ",
          "mc(z, estimate).", call. = FALSE)
   val <- as_validation_sample(args$validation)
+  # il estimates Pi jointly (a posterior draw has no meaning for it); the
+  # conditional covariances of bca/bcm are drifting-regime formulas that
+  # understate the fixed-misclassification variance, so Rubin's rule would
+  # too. They keep their delta-method covariance, and nothing is drawn when
+  # no other corrected method is fitted.
+  delta_only <- c("il", "bca", "bcm")
+  if (type == "posterior" && !length(setdiff(methods, delta_only))) {
+    out$replicates <- list(type = type, B = 0L, failed = 0L,
+                           coefficients = list(), delta_kept = methods)
+    return(out)
+  }
   formula_fit <- !is.null(out$formula)
   n <- out$n
   base <- args
@@ -174,12 +193,8 @@
     stop("variance = '", type, "': fewer than two replicates could be ",
          "fitted.", call. = FALSE)
   draws <- draws[ok]
-  # il estimates Pi jointly (a posterior draw has no meaning for it); the
-  # conditional covariances of bca/bcm are drifting-regime formulas that
-  # understate the fixed-misclassification variance, so Rubin's rule would
-  # too. They keep their delta-method covariance.
-  if (type == "posterior")
-    keep_methods <- setdiff(methods, c("il", "bca", "bcm"))
+  if (type == "posterior")   # see delta_only above
+    keep_methods <- setdiff(methods, delta_only)
   reps <- list()
   # a method without a root in the fit keeps NA; replicates in which it
   # has no root (NA coefficients) are left out of its covariance
@@ -207,6 +222,13 @@
 }
 
 #' One draw of (Pi, pi) from the posterior of an external audit
+#'
+#' Simple random audit: each column of \eqn{\Pi} from its Dirichlet
+#' posterior. Audit with unequal design weights or strata: the same draw
+#' written as normalised Gamma draws, with each unit's Exp(1) draw
+#' multiplied by its (normalised) design weight and scaled to mean 1
+#' within each stratum, plus the prior's Gamma draws (a weighted Bayesian
+#' bootstrap), so that the spread of the draws follows the design.
 #' @keywords internal
 .mc_posterior_draw <- function(est, out) {
   vb <- est$validation
@@ -216,13 +238,26 @@
   Hv <- outer(vb$proxy, 0:s, "==") * 1
   dw <- vb$d * vb$w_v
   d_pi <- vb$d * sum(vb$w_v) / sum(dw)
-  C <- crossprod(Hv * (d_pi * vb$w_v), Zv)
   prior <- if (is.null(est$shrinkage)) matrix(0.5, K, K) else
     est$shrinkage$c * est$shrinkage$T
-  Pi <- vapply(seq_len(K), function(l) .mc_rdirichlet(C[, l] + prior[, l]),
-               numeric(K))
   method <- est$prevalence$method
-  if (method == "validation") {
+  designed <- !is.null(vb$strata) || diff(range(vb$d)) > 1e-8 * max(vb$d)
+  if (designed) {
+    g <- stats::rexp(vb$n)
+    if (!is.null(vb$strata)) g <- g / stats::ave(g, vb$strata)
+    u <- d_pi * vb$w_v * g
+    Cb <- crossprod(Hv * u, Zv) +
+      matrix(stats::rgamma(K * K, shape = as.numeric(prior)), K, K)
+    Pi <- sweep(Cb, 2, colSums(Cb), "/")
+  } else {
+    C <- crossprod(Hv * (d_pi * vb$w_v), Zv)
+    Pi <- vapply(seq_len(K), function(l) .mc_rdirichlet(C[, l] + prior[, l]),
+                 numeric(K))
+  }
+  if (method == "validation" && designed) {
+    pi <- colSums(Zv * u) + stats::rgamma(K, shape = 0.5)
+    pi <- pi / sum(pi)
+  } else if (method == "validation") {
     counts <- colSums(Zv * (vb$d * vb$w_v)) * vb$n / sum(dw)
     pi <- .mc_rdirichlet(counts + 0.5)
   } else {

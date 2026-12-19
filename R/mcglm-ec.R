@@ -319,6 +319,18 @@
 #' logit M-steps for \eqn{\Pi, \pi}) followed by Newton steps; inference by
 #' the sandwich over units in the logit parametrisation of
 #' \eqn{(\Pi, \pi)} (the model coefficients with a model).
+#'
+#' With \code{control_mc(il_feedback = 0)} the equations of the
+#' misclassification parameters keep only the audit: the external units,
+#' or the complete-data score of the rows of an internal audit times
+#' their design weights (normalised to sum to the audit size, as in
+#' \code{estimate_mc()}), since the unweighted rows of an audit selected
+#' on the proxy do not estimate \eqn{\Pi}. The transport test uses the
+#' scores left out: those of the rows outside an equal-probability
+#' internal audit (or of all rows for an external one), and the
+#' observed-data scores of every row when the inclusion probabilities
+#' differ, because the rows left out are then not a random part of the
+#' main study.
 #' @keywords internal
 .mcglm_fit_il_validated <- function(psi_naive, y, xi_hat, z_hat, x, K,
                                     family, est, wt = NULL,
@@ -355,10 +367,25 @@
   }
 
   # il_feedback = 0: the misclassification parameters come from the audit
-  # alone (its rows keep their Pi score; the other main-study rows do not)
+  # alone (its rows keep their Pi score; the other main-study rows do not).
+  # The complete-data Pi score of an audited row has mean zero only over
+  # the whole main study, so the rows of an internal audit carry their
+  # design weights in it (a_w, normalised as in estimate_mc()): an audit
+  # selected on the proxy then still estimates Pi, and without a prior the
+  # estimate equals estimate_mc()'s. (With il_feedback = 1 the joint
+  # likelihood needs no weights.)
   fb0 <- identical(as.numeric(control$il_feedback), 0)
   keep_pi <- rep(!fb0, n)
-  if (fb0 && internal) keep_pi[vb$index] <- TRUE
+  a_w <- as.numeric(keep_pi)
+  # unequal inclusion probabilities: the rows left out of the audit are
+  # then not a random part of the main study, and the transport test uses
+  # the observed-data Pi scores of every row instead of theirs
+  pi_all <- FALSE
+  if (fb0 && internal) {
+    keep_pi[vb$index] <- TRUE
+    a_w[vb$index] <- vb$d * sum(vb$w_v) / sum(vb$d * vb$w_v)
+    pi_all <- diff(range(vb$d)) > 1e-8 * max(vb$d)
+  }
 
   Hm <- outer(z_hat, 0:s, "==") * 1
   omega_fix <- NULL
@@ -381,7 +408,7 @@
   # as an audited unit of its class in these equations
   mprior <- if (has_mis) est$misclass$model$prior
   u_il <- if (!is.null(mprior)) {
-    if (internal) .mc_mis_prior_unit(vb$z, w[vb$index], vb$w_v, K) else
+    if (internal) .mc_mis_prior_unit(vb$z, (w * a_w)[vb$index], vb$w_v, K) else
       .mc_mis_prior_unit(vb$z, dt, rep(1, vb$n), K)
   }
   n_b <- s * q_w                     # prevalence logits or model coefficients
@@ -443,6 +470,7 @@
     L <- proxy_lik(u)
     logprior <- log(L) + log(u$P)
     pp <- .mcglm_ec_parts(u$theta, model, logprior, w = w, jac = jac)
+    om_obs <- pp$omega                 # posterior classes given (y, z_hat)
     if (internal) {
       model_v <- .mcglm_ec_subset(model, vb$index)
       pv <- .mcglm_ec_parts(u$theta, model_v, omega = omega_fix[vb$index, ],
@@ -474,11 +502,21 @@
     if (fb0) {   # the Pi scores left out, for the transport test
       cols <- q + seq_len(n_a)
       G_pi <- G[, cols, drop = FALSE]
-      G_pi[keep_pi, ] <- 0
-      G[!keep_pi, cols] <- 0
+      if (pi_all) {
+        i <- vb$index   # audited rows as if their class were not known
+        G_pi[i, ] <- if (has_mis)
+          .mc_mis_scores(u$beta, V_main[i, , drop = FALSE], z_hat[i],
+                         om_obs[i, , drop = FALSE], con, K)
+        else do.call(cbind, lapply(seq_len(K), function(l)
+          om_obs[i, l] * (Hm[i, -1L, drop = FALSE] -
+                            rep(u$Pi[-1L, l], each = length(i)))))
+      } else {
+        G_pi[keep_pi, ] <- 0
+      }
+      G[, cols] <- G[, cols] * a_w
     }
-    list(G = G, G_pi = G_pi, loglik = pp$loglik, omega = om, J = pp$J,
-         u = u)
+    list(G = G, G_pi = G_pi, loglik = pp$loglik, omega = om,
+         omega_obs = om_obs, J = pp$J, u = u)
   }
   ext_rows <- function(th) {
     if (internal) return(NULL)
@@ -514,8 +552,11 @@
   # where S~ keeps only the equations in use (the Pi block of rows that do
   # not inform Pi is dropped with il_feedback = 0); the complete-data second
   # derivatives are block-diagonal over (psi, tau), Pi and the prevalence.
-  # a_rows: 0/1 per main row, whether its Pi scores enter the equations;
-  # ext: include the external audit and the prior.
+  # a_rows: weight of each main row's Pi scores in the equations (0 when
+  # they are left out); ext: include the external audit and the prior;
+  # obs: use the posterior class weights given (y, z_hat) on every row, as
+  # if no row had been audited (the transport test of a design-weighted
+  # internal audit).
   wm_prev <- if (has_model) w_main else matrix(1, n, 1L)
   logit_hess <- function(P, wts, D) {
     # -sum_i wts_i (diag(p_i) - p_i p_i') (x) d_i d_i' for the non-reference
@@ -550,16 +591,16 @@
     }
     H
   }
-  louis_jac <- function(th, a_rows = keep_pi, ext = TRUE) {
+  louis_jac <- function(th, a_rows = a_w, ext = TRUE, obs = FALSE) {
     u <- unpack(th)
     mp <- main_parts(th)
-    om <- mp$omega
+    om <- if (obs) mp$omega_obs else mp$omega
     cl <- .mcglm_ec_classes(u$theta, model)
     phi <- cl$s2
     resid <- model$y - cl$mu
     Q <- q + n_a + n_b
     a_cols <- q + seq_len(n_a)
-    drop_a <- a_rows == 0
+    a_rows <- as.numeric(a_rows)
     J <- matrix(0, Q, Q)
     G_full <- matrix(0, n, Q)
     G_use <- matrix(0, n, Q)
@@ -583,7 +624,7 @@
       E[, l] <- 1
       S[, b_cols] <- prev_scores((E - u$P)[, -1L, drop = FALSE], w_main)
       Su <- S
-      Su[drop_a, a_cols] <- 0
+      Su[, a_cols] <- Su[, a_cols] * a_rows
       S_full[[l]] <- S
       S_use[[l]] <- Su
       G_full <- G_full + om[, l] * S
@@ -671,7 +712,7 @@
     unlist(lapply(seq_len(K) - 1L, function(l) {
       code <- ((z_hat - l) %% K)[keep_pi]
       V <- V_main[keep_pi, , drop = FALSE]
-      wts <- (w * om[, l + 1L])[keep_pi]
+      wts <- (w * a_w * om[, l + 1L])[keep_pi]
       if (!internal) {
         j <- vb$z == l
         code <- c(code, (vb$proxy[j] - l) %% K)
@@ -690,7 +731,7 @@
       if (has_mis) {
         a_new <- mis_mstep(om)
       } else {
-        cnt <- crossprod((Hm * w)[keep_pi, , drop = FALSE],
+        cnt <- crossprod((Hm * (w * a_w))[keep_pi, , drop = FALSE],
                          om[keep_pi, , drop = FALSE]) + cc * Tm  # K x K: [j, l]
         if (!internal) cnt <- cnt + crossprod(Hv * dt, Zv)
         a_new <- Pi_logits(sweep(cnt, 2, colSums(cnt), "/"))
@@ -763,27 +804,82 @@
     V <- .mc_sandwich_or_na(A, B, "IL")
   }
 
+  # Jacobian of the sum of the left-out Pi scores (main_parts()$G_pi)
+  left_out_jac <- function(th)
+    louis_jac(th, a_rows = if (pi_all) rep(1, n) else 1 - keep_pi,
+              ext = FALSE, obs = pi_all)[q + seq_len(n_a), , drop = FALSE]
   # testing hook: compare the analytic and numerical Jacobians
   hook <- getOption("mismeasured.check_il_jacobian")
   if (is.function(hook))
     hook(list(analytic = louis_jac(th),
                 numeric = .mc_num_jacobian(total_score, th),
                 pi_rows = if (fb0) list(
-                  analytic = louis_jac(th, a_rows = 1 - keep_pi,
-                                       ext = FALSE)[q + seq_len(n_a), ,
-                                                    drop = FALSE],
+                  analytic = left_out_jac(th),
                   numeric = .mc_num_jacobian(function(t)
                     colSums(w * main_parts(t)$G_pi), th))))
   transport <- NULL
   if (fb0) {
-    G_th <- tryCatch(louis_jac(th, a_rows = 1 - keep_pi, ext = FALSE)[
-      q + seq_len(n_a), , drop = FALSE], error = function(e) NULL)
+    G_th <- tryCatch(left_out_jac(th), error = function(e) NULL)
     if (is.null(G_th) || !all(is.finite(G_th)))
       G_th <- .mc_num_jacobian(function(t) colSums(w * main_parts(t)$G_pi),
                                th)
-    transport <- .mcglm_il_transport_test(A, G_m, G_v, vb_meat, w, n,
-                                          main_parts(th)$G_pi, G_th, n_a, K,
-                                          s, has_mis, est, B_prior)
+    # Evaluate the score test at the fit under the null hypothesis (the
+    # main study shares the audit's Pi: every row informs Pi, with no
+    # design weights, as with il_feedback = 1), so that its variance does
+    # not use the audit's own noisy Pi; at the restricted fit only if that
+    # fit fails (see mc-transport.R). The closures above read keep_pi, a_w,
+    # fb0 and u_il, which are switched to the joint fit and back.
+    a_cols <- q + seq_len(n_a)
+    binary_y <- model$family$family == "binomial"
+    restricted <- list(keep_pi = keep_pi, a_w = a_w, u_il = u_il)
+    keep_pi <- rep(TRUE, n)
+    a_w <- rep(1, n)
+    fb0 <- FALSE
+    if (!is.null(mprior) && internal)
+      u_il <- .mc_mis_prior_unit(vb$z, w[vb$index], vb$w_v, K)
+    null_fit <- tryCatch({
+      sol0 <- newton(th)
+      if (sol0$termcd > 2) sol0 <- newton(em_run(th, 1e-9)$th)
+      if (sol0$termcd > 2) stop("no convergence")
+      th0 <- sol0$x
+      G0 <- main_parts(th0)$G
+      A0 <- total_jac(th0)
+      if (!all(is.finite(A0))) stop("not finite")
+      B0 <- NULL
+      if (!is.null(mprior)) {
+        B0 <- matrix(0, Q, Q)
+        B0[a_cols, a_cols] <- .mc_mis_prior_info(unpack(th0)$beta, mprior,
+                                                 con, K, u_il^2)
+      }
+      list(th = th0, A = A0, G_m = G0,
+           G_v = if (internal) matrix(0, vb$n, ncol(G0)) else ext_rows(th0),
+           B_prior = B0)
+    }, error = function(e) NULL)
+    keep_pi <- restricted$keep_pi
+    a_w <- restricted$a_w
+    u_il <- restricted$u_il
+    fb0 <- TRUE
+    # the Pi scores tested, at the null fit: those of the rows left out of
+    # the audit or, with unequal inclusion probabilities (pi_all), the
+    # observed-data scores of every row
+    if (!is.null(null_fit)) null_fit <- tryCatch({
+      null_fit$S <- main_parts(null_fit$th)$G_pi
+      null_fit$G_th <- left_out_jac(null_fit$th)
+      if (!all(is.finite(null_fit$G_th)) || !all(is.finite(null_fit$S)))
+        stop("not finite")
+      null_fit
+    }, error = function(e) NULL)
+    if (!is.null(null_fit))
+      transport <- .mcglm_il_transport_test(
+        null_fit$A, null_fit$G_m, null_fit$G_v, vb_meat, w, n, null_fit$S,
+        null_fit$G_th, n_a, K, s, has_mis, est, null_fit$B_prior,
+        evaluated = "null",
+        binary = binary_y)
+    if (is.null(transport))
+      transport <- .mcglm_il_transport_test(A, G_m, G_v, vb_meat, w, n,
+                                            main_parts(th)$G_pi, G_th, n_a,
+                                            K, s, has_mis, est, B_prior,
+                                            binary = binary_y)
   }
   u <- unpack(th)
   # Delta method from the logits to the reported nuisance parameters (free

@@ -121,7 +121,7 @@ test_that("simex supports me() + mc() mixed in one formula", {
 # Berkson + non-zero mean
 # ==========================================================================
 
-test_that("Berkson type with non-zero mean runs", {
+test_that("Berkson type with non-zero mean is rejected", {
   set.seed(106)
   n <- 500
   x_true <- rnorm(n)
@@ -129,8 +129,8 @@ test_that("Berkson type with non-zero mean runs", {
   y <- 1 + 2 * x_true + rnorm(n, sd = 0.5)
   df <- data.frame(y = y, x = x_obs)
 
-  fit <- simex(y ~ me(x, 0.4, type = "berkson", mean = 0.2),
-               data = df, B = 30, seed = 1)
-  expect_s3_class(fit, "simex")
-  expect_true(all(is.finite(coef(fit))))
+  # SIMEX does not correct Berkson error; see test-fix-simex-me.R
+  expect_error(simex(y ~ me(x, 0.4, type = "berkson", mean = 0.2),
+                     data = df, B = 30, seed = 1),
+               "berkson.*not supported")
 })

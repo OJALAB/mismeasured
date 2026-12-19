@@ -19,14 +19,33 @@
 #'   \code{gaussian()} models with a single misclassified covariate (where
 #'   the correction is exact) and \code{"standard"} otherwise.
 #'   Ignored for \code{me()} terms. See Details.
-#' @param lambda numeric vector of SIMEX exponents, or \code{"optimal"}
-#'   (improved MC-SIMEX only). Default: auto-set based on error type.
-#' @param B integer number of simulation replicates. Default: auto-set.
+#' @param lambda numeric vector of SIMEX exponents: the amount of error
+#'   \emph{added} to the observed data, so \code{0} is the observed data
+#'   itself. Default: \code{c(0.5, 1, 1.5, 2)} for SIMEX and standard
+#'   MC-SIMEX, and \code{0} for improved MC-SIMEX. For improved MC-SIMEX,
+#'   \code{"optimal"} picks the exponent with the smallest correction factor
+#'   (always \code{0}; see Details), and the exponent of Sevilimedu and Yu
+#'   (2026) is \code{1 + lambda}.
+#' @param B integer number of simulation replicates. Default: 200, and 1
+#'   for improved MC-SIMEX.
 #' @param extrapolation extrapolation method: \code{"quadratic"} (default),
 #'   \code{"linear"}, or \code{"loglinear"}. Ignored for improved MC-SIMEX.
 #' @param jackknife logical: compute variance estimates? Default \code{TRUE}.
-#' @param weights optional prior weights.
-#' @param seed random seed (default: 42).
+#'   A jackknife variance that comes out negative is reported with a
+#'   warning and its standard error is \code{NA}.
+#' @param weights optional frequency weights (one positive value per row).
+#'   They enter every fit as \code{\link[stats]{glm}} prior weights, so the
+#'   point estimates are those of the expanded data (up to the simulation:
+#'   a weighted row gets one simulated error, its copies would get one
+#'   each). The MC-SIMEX variances count a row with weight \code{w} as
+#'   \code{w} independent units. The SIMEX variance for \code{me()} terms
+#'   uses the model-based \code{glm} covariance, whose gaussian dispersion
+#'   divides by the number of rows minus the number of coefficients, so
+#'   there the standard errors are not those of the expanded data. With a
+#'   \code{cbind(successes, failures)} response the trial counts are
+#'   handled separately from \code{weights}.
+#' @param seed seed of the simulation step (default: 42), so that a call
+#'   is reproducible. The caller's random-number stream is not changed.
 #' @param mc_variance For \code{mc(z, estimate)} terms whose matrix is an
 #'   \code{\link{estimate_mc}} result: \code{"draws"} (default) propagates
 #'   the estimation uncertainty of \eqn{\Pi} by drawing the
@@ -49,18 +68,65 @@
 #'   \item \strong{Continuous measurement error} (\code{me()} terms): Uses the
 #'     SIMEX algorithm of Cook and Stefanski (1994). Extra noise is added to
 #'     the error-prone variable, the model is refitted B times per lambda level,
-#'     and coefficients are extrapolated to lambda = -1.
+#'     and coefficients are extrapolated to lambda = -1. Only classical
+#'     error is handled: \code{me(type = "berkson")} stops with an error,
+#'     because adding noise to the observed variable does not reproduce
+#'     Berkson error. A non-zero error mean, \code{me(x, sd, mean = m)}, is
+#'     subtracted from the variable before fitting, so the naive
+#'     coefficients, the fitted values and \code{predict()} all refer to the
+#'     centred variable.
 #'   \item \strong{Discrete misclassification} (\code{mc()} terms): Uses the
 #'     MC-SIMEX algorithm. With \code{method = "improved"} (the default for
 #'     \code{gaussian()}), the fixed-matrix correction of Sevilimedu and Yu
 #'     (2026) and its K-level dummy-vector extension are applied for one
-#'     misclassified covariate, requiring only B = 1 replicate. The
-#'     correction is exact for identity-link linear models; for other links
-#'     it is a first-order approximation that can be visibly biased when the
-#'     misclassified variable's effect is large \eqn{--} for logistic or
-#'     Poisson models with strong effects, consider \code{\link{mcglm}} with
+#'     misclassified covariate. It needs no extrapolation and, at the
+#'     default \code{lambda = 0}, no simulation.
+#'
+#'     \emph{Exactness.} The corrected coefficients solve the moment
+#'     equations of the linear model with the cross-moments of the
+#'     unobserved category replaced by their values implied by \eqn{\Pi}
+#'     and the observed data. For an identity-link linear model this is
+#'     exact under nondifferential misclassification, whether or not the
+#'     misclassified covariate is correlated with the other covariates.
+#'     Without other covariates it equals the factor \eqn{c(\lambda)} of
+#'     Sevilimedu and Yu (2026), who assume independence of the other
+#'     covariates; under that assumption the two agree asymptotically, and
+#'     \code{c.lambda} and \code{correction.matrix} report their factor
+#'     (the transformation actually applied is in \code{transform}). With
+#'     correlated covariates the factor alone is biased (versions up to
+#'     0.7.1 applied it). Not assuming independence has a price: the
+#'     coefficients of the other covariates are corrected with estimated
+#'     cross-moments, so when the misclassified covariate has a large
+#'     effect their variance is larger than under the factor alone (the
+#'     standard errors account for it; the coefficient of the misclassified
+#'     covariate is not affected). For other links the correction is a first-order
+#'     approximation that can be visibly biased when the misclassified
+#'     variable's effect is large \eqn{--} for logistic or Poisson models
+#'     with strong effects, consider \code{\link{mcglm}} with
 #'     \code{method = "sub"}, \code{"il"} or \code{"cs_akn"} as a consistent
 #'     alternative.
+#'
+#'     \emph{Choice of lambda.} \code{lambda} counts the misclassification
+#'     added to the observed proxy: the pseudo-proxy is misclassified
+#'     through \eqn{\Pi^{1 + \lambda}}, which is the exponent called
+#'     \eqn{\lambda} by Sevilimedu and Yu (2026). Their recommended
+#'     \eqn{\lambda = 1} (the observed proxy, no simulation) is
+#'     \code{lambda = 0} here and is the default; their \eqn{\lambda = 2} is
+#'     \code{lambda = 1}, the default up to version 0.7.1, whose variance
+#'     is several times larger. Exponents below 1 in their notation
+#'     describe a proxy with less misclassification than the observed one,
+#'     which cannot be simulated from the observed data. Over the available
+#'     range the correction factor never decreases in \code{lambda} (added
+#'     misclassification is a garbling of the proxy), so
+#'     \code{lambda = "optimal"}, which minimises it, returns \code{0}.
+#'
+#'     \emph{Variance.} The covariance of the improved method is the
+#'     sandwich of the influence functions of the corrected coefficients.
+#'     It includes the sampling error of the estimated latent prevalence
+#'     and cross-moments and, for \code{lambda > 0}, the resampling noise
+#'     left by the average over \code{B} and \code{lambda}; it treats
+#'     \eqn{\Pi} as known.
+#'
 #'     With \code{method = "standard"}, the original Kuechenhoff et al.
 #'     (2006) extrapolation-based approach is used. A matrix given as a number
 #'     is treated as known. When the matrix was estimated from an audit, pass
@@ -69,22 +135,29 @@
 #'     main study's proxies must come from the same rows; a matrix without
 #'     valid fractional powers (\code{\link{check.mc.matrix}}) is replaced
 #'     by the nearest valid one (\code{\link{build.mc.matrix}}) with a
-#'     warning; the improved method uses the estimate's prevalence; and
-#'     \code{mc_variance = "draws"} adds the estimation uncertainty of the
-#'     matrix to the variance.
+#'     warning; the improved method takes the latent prevalence from the
+#'     main study's proxies and the estimated matrix (not from the audit,
+#'     whose prevalence may differ); and \code{mc_variance = "draws"} adds
+#'     the estimation uncertainty of the matrix to the variance.
+#'
+#'     Formulas with \code{mc()} covariates need an intercept, and
+#'     \code{mc()} on the response needs a two-level response with
+#'     \code{family = binomial()}.
 #' }
 #'
 #' @references
 #' Cook, J.R. and Stefanski, L.A. (1994). Simulation-extrapolation estimation
-#' in parametric measurement error models. \emph{JASA}, 89, 1314--1328.
+#' in parametric measurement error models. \emph{Journal of the American
+#' Statistical Association}, 89(428), 1314--1328.
+#' \doi{10.1080/01621459.1994.10476871}
 #'
 #' Kuechenhoff, H., Mwalili, S.M. and Lesaffre, E. (2006). A general method for
 #' dealing with misclassification in regression: The misclassification SIMEX.
-#' \emph{Biometrics}, 62(1), 85--96.
+#' \emph{Biometrics}, 62(1), 85--96. \doi{10.1111/j.1541-0420.2005.00396.x}
 #'
 #' Sevilimedu, V. and Yu, L. (2026). An improved misclassification simulation
 #' extrapolation (MC-SIMEX) algorithm. \emph{Statistics in Medicine}, 45,
-#' e70418.
+#' e70418. \doi{10.1002/sim.70418}
 #'
 #' @examples
 #' # --- Continuous measurement error ---
@@ -240,6 +313,23 @@ simex <- function(formula, family = gaussian(), data,
     }
     method <- match.arg(method, c("standard", "improved"))
 
+    # The designs are built as [dummies of K - 1 categories | x]; without
+    # an intercept the reference category would silently be forced to a
+    # zero mean (glm() would instead add its dummy).
+    if (n_mc >= 1L &&
+        attr(terms(parsed$clean_formula, data = data), "intercept") == 0L)
+      stop("simex() needs an intercept in formulas with mc() covariates: ",
+           "without it the reference category of the misclassified ",
+           "variable would be dropped from the model.", call. = FALSE)
+
+    # Response misclassification resamples the 0/1 response; other
+    # response types have no meaning for the refits.
+    if (has_response_mc &&
+        (family$family != "binomial" ||
+         nrow(parsed$response_mc$mc_matrix) != 2L))
+      stop("mc() on the response is supported for a two-level response ",
+           "with family = binomial() only.", call. = FALSE)
+
     if (is.character(lambda) && method != "improved")
       stop("lambda = 'optimal' is only supported for improved MC-SIMEX.",
            call. = FALSE)
@@ -250,7 +340,10 @@ simex <- function(formula, family = gaussian(), data,
 
     # defaults depend on method
     if (is.null(lambda)) {
-      lambda <- if (method == "improved") 1 else c(0.5, 1, 1.5, 2)
+      # Improved: lambda = 0 uses the observed proxy itself (lambda = 1 in
+      # the notation of Sevilimedu & Yu 2026, their recommended choice);
+      # it has the smallest correction factor and needs no simulation.
+      lambda <- if (method == "improved") 0 else c(0.5, 1, 1.5, 2)
     }
     if (is.null(B)) {
       B <- if (method == "improved") 1L else 200L
@@ -261,7 +354,7 @@ simex <- function(formula, family = gaussian(), data,
     if (length(estimates)) {
       result$mc.estimate <- estimates
       result$mc.variance <- mc_variance
-      if (mc_variance == "draws" && !is.null(result$vcov))
+      if (mc_variance == "draws" && !is.null(result[["vcov"]]))
         result <- .simex_mc_draws(result, parsed, family, data, method,
                                   lambda, B, extrapolation, jackknife,
                                   weights, seed, cl, as.integer(mc_draws))
@@ -293,6 +386,31 @@ simex <- function(formula, family = gaussian(), data,
 
   SIMEXvariable <- vapply(me_terms, `[[`, character(1), "variable")
 
+  # Berkson error (X = W + U) is not corrected by remeasurement: adding
+  # noise to W, with either sign, simulates classical error in W, so the
+  # extrapolation answers a different question. Earlier versions returned
+  # that classical-error correction under the Berkson label.
+  is_berkson <- vapply(me_terms, function(tm)
+    identical(tm$error_type, "berkson"), logical(1))
+  if (any(is_berkson))
+    stop("me(", paste(SIMEXvariable[is_berkson], collapse = ", "),
+         ", type = \"berkson\") is not supported: SIMEX adds classical ",
+         "error to the observed variable and cannot correct Berkson error ",
+         "(X = W + U). Earlier versions returned the classical-error ",
+         "correction here, which is biased for Berkson data (in a linear ",
+         "model it inflates a slope that the naive fit already estimates ",
+         "consistently). For an identity-link model use the naive glm() fit; ",
+         "its slopes are consistent under Berkson error.", call. = FALSE)
+
+  # A systematic error, W = X + U with E(U) = mean, is removed first:
+  # W - mean has classical zero-mean error, so everything below (naive fit,
+  # simulation, extrapolation, fitted values) uses the centred variable.
+  me_shift <- vapply(me_terms, function(tm)
+    if (!is.null(tm$mean)) as.numeric(tm$mean) else 0, numeric(1))
+  names(me_shift) <- SIMEXvariable
+  for (sv in SIMEXvariable[me_shift != 0])
+    data[[sv]] <- data[[sv]] - me_shift[[sv]]
+
   # Fit naive model — use .wt in data to avoid glm() NSE issues with weights
   if (!is.null(weights)) {
     data$.wt <- as.numeric(weights)
@@ -321,10 +439,8 @@ simex <- function(formula, family = gaussian(), data,
   n_lambda <- length(lambda)
   n_simex <- length(SIMEXvariable)
 
-  # Build measurement error matrix and per-variable parameters from me_terms
+  # Build measurement error matrix from me_terms
   measurement_error <- matrix(NA_real_, nrow = n, ncol = n_simex)
-  me_mean <- numeric(n_simex)
-  me_error_type <- integer(n_simex)  # 0 = classical, 1 = berkson
   simex_cols <- integer(n_simex)
   for (j in seq_len(n_simex)) {
     sv <- SIMEXvariable[j]
@@ -333,9 +449,6 @@ simex <- function(formula, family = gaussian(), data,
     if (length(sd_val) != n)
       stop("me() sd for '", sv, "' must be scalar or length n.", call. = FALSE)
     measurement_error[, j] <- sd_val
-
-    me_mean[j] <- if (!is.null(me_terms[[j]]$mean)) me_terms[[j]]$mean else 0
-    me_error_type[j] <- if (identical(me_terms[[j]]$error_type, "berkson")) 1L else 0L
 
     idx <- which(p_names == sv)
     if (length(idx) != 1)
@@ -347,8 +460,7 @@ simex <- function(formula, family = gaussian(), data,
 
   # C++ simulation (returns list with theta matrix and per-lambda avg vcov)
   sim_result <- simex_sim_cpp(y, X, simex_cols, measurement_error,
-                              dist_code, lambda, B, wt, as.integer(seed),
-                              me_error_type, me_mean)
+                              dist_code, lambda, B, wt, as.integer(seed))
   sim_theta <- sim_result$theta
   sim_vcov_model <- sim_result$vcov_model
 
@@ -385,6 +497,7 @@ simex <- function(formula, family = gaussian(), data,
     vcov_jk <- jackknife_variance_simex(theta_list, naive_fit, lambda,
                                         jk_method, vcov_model_list)
     rownames(vcov_jk) <- colnames(vcov_jk) <- p_names
+    .warn_negative_variance(vcov_jk)
   }
 
   corrected_coefs <- extrap_result$coefficients
@@ -409,7 +522,8 @@ simex <- function(formula, family = gaussian(), data,
     p                   = p,
     naive.model         = naive_fit,
     extrapolation.method = extrapolation,
-    method              = NULL
+    method              = NULL,
+    me.shift            = me_shift
   )
 }
 
@@ -493,6 +607,9 @@ simex <- function(formula, family = gaussian(), data,
   # cbind(succ, fail) responses (glm() folds trial counts into weights
   # and y becomes the success proportion).
   wt <- as.numeric(naive_fit$prior.weights)
+  # User weights are frequency weights; with a cbind() response wt also
+  # carries the trial counts, wt = freq * trials.
+  freq <- if (is.null(weights)) rep(1, n) else as.numeric(weights)
   B <- as.integer(B)
   fam <- .normalize_family(family)
 
@@ -578,8 +695,10 @@ simex <- function(formula, family = gaussian(), data,
 
   # --- IMPROVED MC-SIMEX (single mc only) ---
   if (method == "improved") {
-    pi_vec <- if (!is.null(mc_terms[[1]]$pi_vec)) mc_terms[[1]]$pi_vec else
-      .estimate_pi_vec(z_hat, Pi, wt)
+    # The latent prevalence always comes from the main-study proxies,
+    # Pi^{-1} p_hat (EM at the boundary). An audit's own prevalence differs
+    # from it under label shift and would bias the correction.
+    pi_vec <- .estimate_pi_vec(z_hat, Pi, wt)
     pi_x <- if (K == 2L) pi_vec[2] else NULL
 
     if (optimal_lambda) {
@@ -591,6 +710,9 @@ simex <- function(formula, family = gaussian(), data,
     lambda <- sort(as.numeric(lambda))
     n_lambda <- length(lambda)
 
+    # Reported factors: c(lambda) of Sevilimedu & Yu (binary) and the
+    # K-level matrix, i.e. the correction when the misclassified covariate
+    # is independent of the other covariates.
     correction_components <- .compute_k_correction(Pi, pi_vec, lambda)
     c_lam_vec <- if (K == 2L) {
       vapply(correction_components, function(cc) cc$C[1, 1], numeric(1))
@@ -598,31 +720,21 @@ simex <- function(formula, family = gaussian(), data,
       NULL
     }
 
-    sim_result <- mcsimex_sim_cpp(y, z_hat, x_mat, Pi, K, dist_code,
-                                  lambda, B, wt, as.integer(seed))
-    s <- K - 1L
-    intercept_idx <- which(nms == "(Intercept)")
-    if (length(intercept_idx) != 1L) intercept_idx <- integer(0)
-    theta_list <- vector("list", n_lambda)
-    corrected_all <- matrix(0, nrow = 0, ncol = p)
-
-    for (l in seq_len(n_lambda)) {
-      rows <- ((l - 1) * B + 1):(l * B)
-      theta_mat <- sim_result[rows, , drop = FALSE]
-      colnames(theta_mat) <- nms
-      theta_corrected <- .apply_k_improved_correction(
-        theta_mat,
-        correction_components[[l]]$C,
-        correction_components[[l]]$alpha,
-        intercept_idx
-      )
-      colnames(theta_corrected) <- nms
-      theta_list[[l]] <- theta_corrected
-      corrected_all <- rbind(corrected_all, theta_corrected)
-    }
+    imp <- .improved_mcsimex(y, z_hat, x_mat, Pi, K, family, wt,
+                             freq = freq, lambda = lambda, B = B,
+                             seed = seed, pi_vec = pi_vec,
+                             vcov = !isFALSE(jackknife))
+    if (imp$n_failed > 0L)
+      warning("The GLM fit did not converge in ", imp$n_failed, " of ",
+              n_lambda * B, " improved MC-SIMEX refits; the estimates may ",
+              "be unreliable.", call. = FALSE)
+    theta_list <- lapply(imp$theta, function(m) {
+      colnames(m) <- nms
+      m
+    })
     names(theta_list) <- paste0("lambda_", lambda)
 
-    corrected_coefs <- colMeans(corrected_all)
+    corrected_coefs <- imp$coefficients
     names(corrected_coefs) <- nms
 
     avg_estimates <- matrix(0, n_lambda, p)
@@ -631,30 +743,12 @@ simex <- function(formula, family = gaussian(), data,
     }
     all_lambda <- c(0, lambda)
     all_estimates <- rbind(psi_naive, avg_estimates)
-    rownames(all_estimates) <- paste0("lambda_", all_lambda)
+    rownames(all_estimates) <- c("naive", paste0("lambda_", lambda))
     colnames(all_estimates) <- nms
 
-    vcov_imp <- NULL
-    if (!isFALSE(jackknife)) {
-      transform_list <- lapply(correction_components, function(cc)
-        .k_improved_transform(p, cc$C, cc$alpha, intercept_idx))
-      # Var(theta(lambda_l)): vcov of a refit on a Pi^lambda_l resampled
-      # design, matching the estimator C(lambda) theta(lambda); the naive
-      # (lambda = 0) vcov understates the resampling noise in theta(lambda).
-      set.seed(seed)
-      vcov_list <- lapply(lambda, function(lam) {
-        if (lam == 0) return(unname(vcov(naive_refit)))
-        z_star <- .resample_z_lambda(z_hat, Pi, lam, K)
-        xi_star <- .build_xi_hat(z_star, x_mat, K)
-        dat_star <- data.frame(y = y, .wt = wt, xi_star)
-        refit_l <- glm(y ~ . - .wt - 1, data = dat_star, family = family,
-                       weights = .wt, method = .glm_fit_wt)
-        unname(vcov(refit_l))
-      })
-      vcov_imp <- .variance_k_improved(theta_list, vcov_list, transform_list,
-                                       lambda, B, p)
+    vcov_imp <- imp$vcov
+    if (!is.null(vcov_imp))
       rownames(vcov_imp) <- colnames(vcov_imp) <- nms
-    }
 
     eta <- as.numeric(xi_hat %*% corrected_coefs)
     fitted_vals <- family$linkinv(eta)
@@ -679,24 +773,29 @@ simex <- function(formula, family = gaussian(), data,
       method              = "improved",
       c.lambda            = if (!is.null(c_lam_vec))
         setNames(c_lam_vec, paste0("lambda_", lambda)) else NULL,
-      vcov.assumption     = "fixed Pi; conditional on the supplied misclassification matrix",
+      vcov.assumption     = paste0(
+        "fixed Pi; conditional on the supplied misclassification matrix, ",
+        "with the latent prevalence estimated from the main-study proxies"),
       pi.x                = pi_x,
       pi.vec              = pi_vec,
       correction.matrix   = setNames(lapply(correction_components, `[[`, "C"),
                                      paste0("lambda_", lambda)),
+      transform           = setNames(lapply(imp$transform, function(m) {
+        dimnames(m) <- list(nms, nms)
+        m
+      }), paste0("lambda_", lambda)),
       SIMEXvariable       = SIMEXvariables,
       mc.matrix           = mc_list,
       xi.hat              = xi_hat,
       x.mat               = x_mat,
-      z.levels            = z_levels_list
+      z.levels            = z_levels_list,
+      freq.weights        = weights
     ))
   }
 
   # --- STANDARD MC-SIMEX ---
   lambda <- sort(as.numeric(lambda))
   n_lambda <- length(lambda)
-
-  set.seed(seed)
 
   if (has_response_mc) {
     # Response misclassification: C++ path via mcsimex_multi_sim_cpp
@@ -780,8 +879,10 @@ simex <- function(formula, family = gaussian(), data,
   if (!isFALSE(jackknife)) {
     jk_method <- if (is.character(jackknife)) jackknife else extrapolation
     vcov_jk <- jackknife_variance_mcsimex(theta_list, psi_naive, naive_refit,
-                                          lambda, jk_method, fam, xi_hat, y, wt)
+                                          lambda, jk_method, fam, xi_hat, y, wt,
+                                          freq = freq)
     rownames(vcov_jk) <- colnames(vcov_jk) <- nms
+    .warn_negative_variance(vcov_jk)
   }
 
   corrected_coefs <- extrap_result$coefficients
@@ -810,8 +911,39 @@ simex <- function(formula, family = gaussian(), data,
     mc.matrix           = mc_list,
     xi.hat              = xi_hat,
     x.mat               = if (exists("x_mat")) x_mat else NULL,
-    z.levels            = if (exists("z_levels_list")) z_levels_list else NULL
+    z.levels            = if (exists("z_levels_list")) z_levels_list else NULL,
+    freq.weights        = weights
   )
+}
+
+
+#' Warn about negative jackknife variance estimates
+#'
+#' The SIMEX jackknife extrapolates a difference of two variances and can
+#' fall below zero. Such an estimate carries no information on the
+#' standard error; it is reported as \code{NA}, not as 0.
+#' @keywords internal
+.warn_negative_variance <- function(V) {
+  d <- diag(V)
+  bad <- !is.na(d) & d < 0
+  if (any(bad))
+    warning("The jackknife variance estimate is negative for ",
+            paste(rownames(V)[bad], collapse = ", "),
+            "; its standard error is reported as NA. Try more replicates ",
+            "(B) or another extrapolation for the variance (e.g. jackknife = ",
+            "\"linear\").", call. = FALSE)
+  invisible(bad)
+}
+
+#' Standard errors from a covariance matrix (NA for negative variances)
+#' @keywords internal
+.simex_se <- function(V) {
+  d <- diag(V)
+  se <- rep(NA_real_, length(d))
+  ok <- !is.na(d) & d >= 0
+  se[ok] <- sqrt(d[ok])
+  names(se) <- rownames(V)
+  se
 }
 
 
@@ -859,8 +991,8 @@ summary.simex <- function(object, ...) {
   ans$pi.x <- object$pi.x
   ans$pi.vec <- object$pi.vec
 
-  if (!is.null(object$vcov)) {
-    se <- sqrt(pmax(diag(object$vcov), 0))
+  if (!is.null(object[["vcov"]])) {
+    se <- .simex_se(object[["vcov"]])
     tval <- est / se
     pval <- 2 * pt(abs(tval), rdf, lower.tail = FALSE)
     ans$coefficients <- cbind(
@@ -897,7 +1029,13 @@ print.summary.simex <- function(x,
   }
 
   cat("Extrapolation:", x$extrapolation.method, "\n")
-  cat("Lambda grid:", paste(x$lambda, collapse = ", "), "\n")
+  if (identical(x$method, "improved")) {
+    # the first entry of x$lambda is the naive fit, not a simulated level
+    cat("Lambda (added misclassification):",
+        paste(x$lambda[-1], collapse = ", "), "\n")
+  } else {
+    cat("Lambda grid:", paste(x$lambda, collapse = ", "), "\n")
+  }
   cat("B =", x$B, ", n =", x$n, "\n")
 
   if (!is.null(x$pi.x))
@@ -1026,6 +1164,9 @@ predict.simex <- function(object, newdata = NULL, type = "response", ...) {
     # ME predict: use model.matrix from clean formula, enforcing the
     # training factor levels so unseen/reordered/character levels cannot
     # silently shift the contrasts.
+    # A non-zero error mean was removed from the variable before fitting.
+    for (sv in names(object$me.shift)[object$me.shift != 0])
+      newdata[[sv]] <- newdata[[sv]] - object$me.shift[[sv]]
     tt <- delete.response(terms(object$clean.formula))
     mf <- model.frame(tt, data = newdata,
                       xlev = object$naive.model$xlevels)
@@ -1041,7 +1182,7 @@ predict.simex <- function(object, newdata = NULL, type = "response", ...) {
 coef.simex <- function(object, ...) object$coefficients
 
 #' @export
-vcov.simex <- function(object, ...) object$vcov
+vcov.simex <- function(object, ...) object[["vcov"]]
 
 #' @export
 residuals.simex <- function(object, ...) object$residuals
@@ -1061,10 +1202,11 @@ formula.simex <- function(x, ...) x$formula
 #' @export
 confint.simex <- function(object, parm, level = 0.95, ...) {
   cf <- coef(object)
-  if (is.null(object$vcov))
+  if (is.null(object[["vcov"]]))
     stop("No variance estimates available. Rerun with jackknife = TRUE.")
 
-  ses <- sqrt(pmax(diag(object$vcov), 0))
+  ses <- .simex_se(object[["vcov"]])
+  names(ses) <- names(cf)
   a <- (1 - level) / 2
   # t quantiles on n - p df, matching the p-values in summary.simex
   fac <- qt(c(a, 1 - a), df = object$n - object$p)
@@ -1135,7 +1277,6 @@ confint.simex <- function(object, parm, level = 0.95, ...) {
            "with other main-study proxies (internal validation or ",
            "prevalence = 'em'); rows must match the data.", call. = FALSE)
     tm$mc_matrix <- .simex_valid_power(tm$mc_matrix, tm$variable)
-    tm$pi_vec <- unname(est$pi)
     tm
   }
   parsed$mc_terms <- lapply(parsed$mc_terms, prep)
@@ -1161,12 +1302,10 @@ confint.simex <- function(object, parm, level = 0.95, ...) {
   for (try in seq_len(200L)) {
     e <- MASS::mvrnorm(1L, unname(est$eta), V)
     par <- est$map(e)
-    if (all(par$Pi >= 0 & par$Pi <= 1) &&
-        (is.null(par$pi) || all(par$pi > 0 & par$pi < 1))) {
+    if (all(par$Pi >= 0 & par$Pi <= 1)) {
       Pi <- par$Pi
       dimnames(Pi) <- list(est$levels, est$levels)
-      return(list(Pi = .simex_valid_power(Pi, label, warn = FALSE),
-                  pi = if (is.null(par$pi)) unname(est$pi) else par$pi))
+      return(list(Pi = .simex_valid_power(Pi, label, warn = FALSE)))
     }
   }
   stop("mc(", label, "): could not draw a valid misclassification matrix; ",
@@ -1182,7 +1321,6 @@ confint.simex <- function(object, parm, level = 0.95, ...) {
       if (is.null(tm$estimate)) return(tm)
       d <- .simex_draw_estimate(tm$estimate, tm$variable)
       tm$mc_matrix <- d$Pi
-      tm$pi_vec <- d$pi
       tm
     })
     if (!is.null(p$response_mc$estimate)) {
@@ -1200,8 +1338,11 @@ confint.simex <- function(object, parm, level = 0.95, ...) {
       .simex_discrete(pm, family, data, method, lambda, B, extrapolation,
                       jackknife, weights, seed, cl)),
       error = function(e) NULL)
-    if (is.null(fit) || is.null(fit$vcov)) NULL else
-      list(coef = fit$coefficients, vcov = fit$vcov)
+    if (is.null(fit) || is.null(fit[["vcov"]])) NULL else
+      list(coef = fit$coefficients, vcov = fit[["vcov"]],
+           # kept so that refit() can redo the extrapolation of every draw
+           theta = if (identical(method, "standard")) fit$theta,
+           estimates = if (identical(method, "standard")) fit$SIMEX.estimates)
   })
   ok <- !vapply(draws, is.null, logical(1))
   if (sum(ok) < 2L) {
@@ -1218,7 +1359,9 @@ confint.simex <- function(object, parm, level = 0.95, ...) {
   dimnames(V) <- dimnames(result$vcov)
   result$vcov.conditional <- result$vcov
   result$vcov <- V
-  result$mc.draws <- list(M = M, failed = sum(!ok), coefficients = coefs)
+  result$mc.draws <- list(M = M, failed = sum(!ok), coefficients = coefs,
+                          theta = lapply(draws, `[[`, "theta"),
+                          estimates = lapply(draws, `[[`, "estimates"))
   result$vcov.assumption <- paste0(
     "estimated Pi: Rubin's rule over ", length(draws),
     " draws from the estimate's sampling distribution")

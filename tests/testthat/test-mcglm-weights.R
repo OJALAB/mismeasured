@@ -276,13 +276,22 @@ test_that("AIC and BIC honour method", {
                                 AIC(fit, method = "onestep"))))
 })
 
-test_that("estfun and bread default to the last method they support", {
+test_that("estfun and bread default to the method of coef()", {
   skip_if_not_installed("sandwich")
   d <- gen_w(seed = 7)
+  # the default method (il) has no estfun(): the last fitted method that
+  # has one is used, and a message says which
   fit <- mcglm(d$y, z_hat = d$zh, x = d$x, method = c("naive", "cs", "il"),
                p01 = 0.1, p10 = 0.15, pi_z = 0.4)
-  expect_equal(sandwich::estfun(fit), sandwich::estfun(fit, method = "cs"))
-  expect_equal(sandwich::bread(fit), sandwich::bread(fit, method = "cs"))
+  expect_message(ef <- sandwich::estfun(fit), "those of 'cs' are returned")
+  expect_equal(ef, sandwich::estfun(fit, method = "cs"))
+  expect_message(B <- sandwich::bread(fit), "those of 'cs' are returned")
+  expect_equal(B, sandwich::bread(fit, method = "cs"))
+  fit_cs <- mcglm(d$y, z_hat = d$zh, x = d$x, method = c("naive", "il", "cs"),
+                  p01 = 0.1, p10 = 0.15, pi_z = 0.4)
+  expect_equal(sandwich::estfun(fit_cs),
+               sandwich::estfun(fit_cs, method = "cs"))
+  expect_equal(sandwich::bread(fit_cs), sandwich::bread(fit_cs, method = "cs"))
   fit_il <- mcglm(d$y, z_hat = d$zh, x = d$x, method = "il",
                   p01 = 0.1, p10 = 0.15, pi_z = 0.4)
   expect_error(sandwich::estfun(fit_il), "none was fitted")

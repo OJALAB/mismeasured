@@ -2,11 +2,17 @@
 % Please edit documentation in R/mcsimex-internal.R
 \name{.find_optimal_lambda}
 \alias{.find_optimal_lambda}
-\title{Find optimal lambda that minimizes |c_lambda|}
+\title{Find the lambda that minimizes |c_lambda|}
 \usage{
-.find_optimal_lambda(Pi, pi_x, grid = seq(0.1, 3, by = 0.01))
+.find_optimal_lambda(Pi, pi_x, grid = seq(0, 3, by = 0.01))
 }
 \description{
-Find optimal lambda that minimizes |c_lambda|
+\code{lambda} counts the misclassification \emph{added} to the observed
+proxy, so the grid starts at 0 (the observed proxy itself; \eqn{\lambda =
+1} in the notation of Sevilimedu and Yu, 2026). Added misclassification
+is a garbling of the proxy, which cannot raise its covariance with the
+true category relative to its variance, so \eqn{c(\lambda)} is
+non-decreasing and the minimum is at 0 for every valid matrix; the
+search is kept so that the criterion is evaluated rather than assumed.
 }
 \keyword{internal}

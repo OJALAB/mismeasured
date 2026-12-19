@@ -14,5 +14,15 @@
 \item{...}{Unused.}
 }
 \description{
-Fitted values for an \code{mcglm} fit
+Returns \eqn{\mu(\hat\psi^\top \hat\xi_i)}: the mean function at the
+chosen method's coefficients and the \emph{observed proxy} design
+\eqn{\hat\xi_i = (\hat Z_i, x_i)}. For \code{"naive"} these are the
+fitted values of the proxy regression. For the corrected methods
+\eqn{\hat\psi} estimates the model for the true category, so the values
+are predictions of \eqn{E[Y \mid Z = \hat Z_i, x_i]}, "as if the proxy
+were the truth"; they are not \eqn{E[Y_i \mid \hat Z_i, x_i]} (which
+averages the class means over \eqn{\Pr(Z \mid \hat Z_i)}) and they do
+not average to the mean of the response. Use
+\code{\link{predict.mcglm}} with \code{newdata} to predict at a known
+true category.
 }

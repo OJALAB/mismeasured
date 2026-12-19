@@ -13,12 +13,18 @@
   c1,
   c2,
   iterate = FALSE,
-  max_iter = 50,
+  max_iter = 100,
   tol = 1e-08,
-  wt = NULL
+  wt = NULL,
+  details = FALSE
 )
 }
+\arguments{
+\item{details}{If \code{TRUE}, return a list with \code{coefficients},
+\code{converged} and \code{iterations} instead of the coefficients.}
+}
 \description{
-Multiplicative bias correction (BCM) for binary misclassification
+With \code{iterate = TRUE}, a Newton iteration that does not converge
+falls back on the globalised solver of \code{"cs"} (the same equation).
 }
 \keyword{internal}

@@ -31,5 +31,12 @@ predicts at the in-sample proxy design \eqn{\hat\xi_i}.}
 \item{...}{Unused.}
 }
 \description{
-Currently supports in-sample prediction only.
+Predictions \eqn{\psi^\top \xi} (\code{type = "link"}) or
+\eqn{\mu(\psi^\top \xi)} (\code{type = "response"}) at the coefficients
+of the chosen method, in sample or for \code{newdata}. The value of the
+\code{mc()} variable is used as the category at which to predict:
+without \code{newdata} that is the observed proxy \eqn{\hat Z_i} (see
+\code{\link{fitted.mcglm}} for what this means for the corrected
+methods); in \code{newdata} supply the true category when it is known.
+Not available for multinomial fits.
 }

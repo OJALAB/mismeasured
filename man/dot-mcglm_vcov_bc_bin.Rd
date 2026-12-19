@@ -18,10 +18,16 @@
   psi_naive = NULL,
   type = c("bca", "bcm"),
   corrected = FALSE,
-  wt = NULL
+  wt = NULL,
+  iterate = FALSE
 )
 }
 \description{
-Sandwich variance for BCA/BCM estimators (binary)
+\code{corrected = TRUE}: the variance at fixed misclassification
+probabilities (\code{.mcglm_vcov_bc_stacked}; for iterated BCM, which
+solves the corrected-score equation, the CS sandwich).
+\code{corrected = FALSE}: the drifting-regime variance of Battaglia et
+al. (2025), the naive sandwich \eqn{A^{-1} C A^{-1}} at the naive
+estimate.
 }
 \keyword{internal}

@@ -108,8 +108,15 @@ test_that("onestep with estimated probabilities matches ec", {
                unname(coef(fit, method = "ec")), tolerance = 1e-4)
   expect_equal(unname(vcov(fit, method = "onestep")),
                unname(vcov(fit, method = "ec")), tolerance = 1e-3)
+  # the estimated probabilities are used by default (fixed weights) ...
+  auto <- mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "onestep",
+                validation = d$v)
+  expect_true(auto$fix_omega)
+  expect_equal(coef(auto), coef(fit, method = "onestep"))
+  # ... and free weights cannot use a validation sample
   expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "onestep",
-                     validation = d$v), "fix_omega = FALSE")
+                     fix_omega = FALSE, validation = d$v),
+               "fix_omega = FALSE")
 })
 
 test_that("supplied probabilities must equal the audit's estimates", {

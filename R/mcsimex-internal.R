@@ -228,6 +228,13 @@
 }
 
 #' Compute K-level correction components for improved MC-SIMEX
+#'
+#' The correction matrix \eqn{C = \Sigma_{RD}^{-1}\Sigma_{RR}} that maps the
+#' naive dummy coefficients to the true ones when the misclassified
+#' covariate is independent of the other covariates (for \eqn{K = 2},
+#' \eqn{C} is the factor \eqn{c(\lambda)} of Sevilimedu and Yu, 2026). It is
+#' reported in the fit; the estimator itself is \code{.improved_mcsimex()},
+#' which does not assume that independence.
 #' @keywords internal
 .compute_k_correction <- function(Pi, pi_vec, lambda) {
   K <- nrow(Pi)
@@ -267,39 +274,6 @@
   })
 }
 
-#' Apply K-level improved correction to coefficient rows
-#' @keywords internal
-.apply_k_improved_correction <- function(theta_mat, C, alpha,
-                                         intercept_idx = integer(0)) {
-  theta_mat <- as.matrix(theta_mat)
-  s <- nrow(C)
-  corrected <- theta_mat
-  beta_z <- theta_mat[, seq_len(s), drop = FALSE] %*% t(C)
-  corrected[, seq_len(s)] <- beta_z
-
-  if (length(intercept_idx) == 1L) {
-    corrected[, intercept_idx] <- theta_mat[, intercept_idx] -
-      as.numeric(beta_z %*% alpha)
-  }
-
-  corrected
-}
-
-#' Linear transformation matrix for fixed-Pi improved MC-SIMEX
-#' @keywords internal
-.k_improved_transform <- function(p, C, alpha, intercept_idx = integer(0)) {
-  s <- nrow(C)
-  T <- diag(p)
-  T[seq_len(s), seq_len(s)] <- C
-
-  if (length(intercept_idx) == 1L) {
-    T[intercept_idx, seq_len(s)] <- -as.numeric(alpha %*% C)
-    T[intercept_idx, intercept_idx] <- 1
-  }
-
-  T
-}
-
 #' Resample misclassified categories at inflation level lambda
 #'
 #' Draws z* | z_hat from the columns of Pi^lambda, replicating the
@@ -319,49 +293,153 @@
   z_star
 }
 
-#' Variance estimation for fixed-Pi K-level improved MC-SIMEX
+#' Improved MC-SIMEX: corrected-moment estimator and its covariance
 #'
-#' Sampling variance: average over lambda of T_l V(theta(lambda_l)) T_l',
-#' where V(theta(lambda_l)) is the vcov of a refit on a Pi^lambda_l
-#' resampled design (Sevilimedu & Yu 2026, eq. 4, generalised to the
-#' K-level transform). For n_lambda * B > 1 a between-replicate
-#' Monte-Carlo term is added; cov(all_corrected) alone is only the
-#' resampling variability of the mean and would shrink to zero as B grows.
+#' For a replicate with design \eqn{\xi^* = (R^*, x)} (\eqn{R^*}: dummies of
+#' the proxy resampled through \eqn{\Pi^\lambda}, so that
+#' \eqn{M = \Pi^{1 + \lambda}} relates it to the true category), the naive
+#' coefficients \eqn{\theta} satisfy, in a linear model
+#' \eqn{Y = D'\gamma + x'\alpha + \varepsilon} with true dummies \eqn{D},
+#' \deqn{Q\theta = E(\xi^* D')\gamma + E(\xi^* x')\alpha, \qquad
+#'       Q = E(\xi^* \xi^{*\prime}).}
+#' Both moments on the right are identified from the observed data and
+#' \eqn{\Pi}: \eqn{E(R^* D') = M_{++}\,\mathrm{diag}(\pi_+)} and
+#' \eqn{E(x 1\{X = l\}) = [E(x 1\{\hat Z = \cdot\})\Pi^{-T}]_l}
+#' (nondifferential misclassification). The corrected coefficients are
+#' \eqn{G^{-1} Q \theta} with \eqn{G = [E(\xi^* D'), E(\xi^* x')]}. Without
+#' other covariates, and whenever the misclassified covariate is
+#' uncorrelated with them in the sample, this is the correction factor
+#' \eqn{c(\lambda)} of Sevilimedu and Yu (2026) and its K-level extension;
+#' with correlated covariates it remains exact for the linear model, where
+#' the factor \eqn{c(\lambda)} alone is biased.
+#'
+#' The covariance is the sandwich of the per-observation influence
+#' functions of the average over replicates. It therefore accounts for the
+#' sampling error of the naive fit, of the estimated prevalence and
+#' cross-moments, and for the share of the resampling noise that the
+#' average over \code{B} and \code{lambda} leaves.
+#'
+#' @param y,z_hat,x_mat response, 0-based proxy codes and the design of the
+#'   error-free covariates (with the intercept column).
+#' @param Pi misclassification matrix; \code{K} its dimension.
+#' @param family GLM family (canonical link).
+#' @param wt prior weights of the naive fit (frequency weights times the
+#'   binomial trial counts).
+#' @param freq frequency weights (\code{NULL}: one per row).
+#' @param lambda,B,seed added-misclassification exponents, replicates per
+#'   exponent, and the seed of the resampling (the caller's random-number
+#'   stream is restored).
+#' @param pi_vec latent prevalence used in \eqn{E(R^* D')}.
+#' @param vcov compute the covariance?
+#' @return A list with the corrected \code{coefficients}, their
+#'   \code{vcov}, the corrected replicates \code{theta} (one matrix per
+#'   lambda), the mean transformation per lambda (\code{transform}) and the
+#'   number of refits that did not converge.
 #' @keywords internal
-.variance_k_improved <- function(theta_list, vcov_list, transform_list,
-                                 lambda, B, p) {
+.improved_mcsimex <- function(y, z_hat, x_mat, Pi, K, family, wt, freq = NULL,
+                              lambda, B, seed, pi_vec, vcov = TRUE) {
+  n <- length(y)
+  s <- K - 1L
+  r <- ncol(x_mat)
+  p <- s + r
+  xcols <- s + seq_len(r)
+  if (is.null(freq)) freq <- rep(1, n)
+  trials <- wt / freq
+  N_w <- sum(wt)
+  N <- sum(freq)
+
+  Pi_inv <- solve(Pi)
+  E0 <- matrix(0, n, K)
+  E0[cbind(seq_len(n), z_hat + 1L)] <- 1
+  # Row i: Pi^{-1} e(z_hat_i), an unbiased stand-in for the true indicator.
+  Dt <- E0 %*% t(Pi_inv)
+  Dt_plus <- Dt[, -1L, drop = FALSE]
+  pi_plus <- pi_vec[-1L]
+  E_xD <- crossprod(x_mat * wt, Dt_plus) / N_w
+
   n_lambda <- length(lambda)
-  V_sampling <- matrix(0, p, p)
-  for (l in seq_len(n_lambda)) {
-    T_l <- transform_list[[l]]
-    V_sampling <- V_sampling + T_l %*% unname(vcov_list[[l]]) %*% t(T_l)
-  }
-  V_sampling <- V_sampling / n_lambda
+  theta_list <- vector("list", n_lambda)
+  transform_list <- vector("list", n_lambda)
+  psi_sum <- matrix(0, n, p)
+  n_failed <- 0L
 
-  if (n_lambda * B == 1L) {
-    return(V_sampling)
+  run <- function() {
+    for (l in seq_len(n_lambda)) {
+      lam <- lambda[l]
+      M <- .mat_power_r(Pi, 1 + lam)
+      M_pp <- M[-1L, -1L, drop = FALSE]
+      E_RD <- M_pp %*% diag(pi_plus, nrow = s)
+      theta_c <- matrix(NA_real_, B, p)
+      T_sum <- matrix(0, p, p)
+      for (b in seq_len(B)) {
+        z_star <- .resample_z_lambda(z_hat, Pi, lam, K)
+        xi <- .build_xi_hat(z_star, x_mat, K)
+        fit <- suppressWarnings(stats::glm.fit(xi, y, weights = wt,
+                                               family = family))
+        theta <- unname(fit$coefficients)
+        if (anyNA(theta))
+          stop("The design of an improved MC-SIMEX refit is rank deficient ",
+               "(a category of the misclassified covariate may be empty).",
+               call. = FALSE)
+        if (!isTRUE(fit$converged)) n_failed <<- n_failed + 1L
+        Q <- crossprod(xi * wt, xi) / N_w
+        G <- cbind(rbind(E_RD, E_xD), Q[, xcols, drop = FALSE])
+        G_inv <- tryCatch(solve(G), error = function(e)
+          stop("The improved MC-SIMEX correction is not identifiable: the ",
+               "corrected moment matrix is singular.", call. = FALSE))
+        T_b <- G_inv %*% Q
+        th_c <- as.numeric(T_b %*% theta)
+        theta_c[b, ] <- th_c
+        T_sum <- T_sum + T_b
+        if (vcov) {
+          eta <- fit$linear.predictors
+          mu <- fit$fitted.values
+          d_mu <- family$mu.eta(eta)
+          v <- family$variance(mu)
+          # per-unit influence of the naive fit: A^{-1} x * score
+          A <- crossprod(xi * (wt * d_mu^2 / v), xi)
+          a <- (xi * (trials * (y - mu) * d_mu / v)) %*% solve(A)
+          gam <- th_c[seq_len(s)]
+          alp <- th_c[xcols]
+          dg <- as.numeric(Dt_plus %*% gam)
+          mom <- xi * (eta - as.numeric(x_mat %*% alp)) -
+            cbind(sweep(Dt_plus, 2L, gam, `*`) %*% t(M_pp), x_mat * dg)
+          # d(G^{-1} Q theta) = G^{-1} (Q dtheta + dQ theta - dG theta_c);
+          # `mom` collects the unit's share of dQ theta - dG theta_c
+          U <- a %*% Q + mom * (trials / N_w)
+          psi_sum <<- psi_sum + U %*% t(G_inv)
+        }
+      }
+      theta_list[[l]] <<- theta_c
+      transform_list[[l]] <<- T_sum / B
+    }
+    invisible(NULL)
   }
+  # Only lambda > 0 draws random numbers; the caller's stream is restored.
+  if (any(lambda != 0)) .mc_with_seed(seed, run()) else run()
 
-  # T_l V_l T_l' is the variance of a single corrected replicate: data
-  # sampling noise plus one full share of Monte-Carlo resampling noise.
-  # Averaging over n_lambda * B replicates keeps the data noise but shrinks
-  # the MC share to 1/(n_lambda * B), so subtract the between-replicate
-  # covariance and add back its averaged share.
-  all_corrected <- do.call(rbind, theta_list)
-  S_mc <- cov(all_corrected)
-  V <- V_sampling - S_mc * (1 - 1 / (n_lambda * B))
-
-  # Guard against a non-PSD result when S_mc overshoots in finite samples.
-  ev <- eigen(V, symmetric = TRUE)
-  if (any(ev$values < 0)) {
-    V <- ev$vectors %*% diag(pmax(ev$values, 0), p) %*% t(ev$vectors)
+  all_theta <- do.call(rbind, theta_list)
+  V <- NULL
+  if (vcov) {
+    psi <- psi_sum / (n_lambda * B)
+    V <- crossprod(psi * sqrt(freq))
+    if (N > p) V <- V * N / (N - p)
   }
-  V
+  list(coefficients = colMeans(all_theta), vcov = V, theta = theta_list,
+       transform = transform_list, n_failed = n_failed)
 }
 
-#' Find optimal lambda that minimizes |c_lambda|
+#' Find the lambda that minimizes |c_lambda|
+#'
+#' \code{lambda} counts the misclassification \emph{added} to the observed
+#' proxy, so the grid starts at 0 (the observed proxy itself; \eqn{\lambda =
+#' 1} in the notation of Sevilimedu and Yu, 2026). Added misclassification
+#' is a garbling of the proxy, which cannot raise its covariance with the
+#' true category relative to its variance, so \eqn{c(\lambda)} is
+#' non-decreasing and the minimum is at 0 for every valid matrix; the
+#' search is kept so that the criterion is evaluated rather than assumed.
 #' @keywords internal
-.find_optimal_lambda <- function(Pi, pi_x, grid = seq(0.1, 3, by = 0.01)) {
+.find_optimal_lambda <- function(Pi, pi_x, grid = seq(0, 3, by = 0.01)) {
   c_values <- .compute_c_lambda(Pi, pi_x, grid)
   valid <- !is.na(c_values) & is.finite(c_values)
   if (!any(valid)) stop("Cannot find valid lambda for the improved method")

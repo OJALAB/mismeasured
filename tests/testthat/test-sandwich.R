@@ -3,7 +3,7 @@
 skip_if_not_installed("sandwich")
 
 make_fit_bin <- function(n = 800, seed = 7,
-                         method = c("naive", "bca", "bcm", "cs")) {
+                         method = c("naive", "bca", "bcm", "cs"), ...) {
   set.seed(seed)
   x_mat <- cbind(1, rnorm(n))
   z     <- rbinom(n, 1, 0.4)
@@ -12,7 +12,7 @@ make_fit_bin <- function(n = 800, seed = 7,
   z_hat[z == 0] <- rbinom(sum(z == 0), 1, 0.10)
   z_hat[z == 1] <- 1 - rbinom(sum(z == 1), 1, 0.15)
   mcglm(y, z_hat = z_hat, x = x_mat, family = "poisson", method = method,
-        p01 = 0.10, p10 = 0.15, pi_z = 0.4)
+        p01 = 0.10, p10 = 0.15, pi_z = 0.4, ...)
 }
 
 # manual sandwich assembly: B S B' / n (sandwich::sandwich() itself omits
@@ -33,10 +33,20 @@ test_that("estfun: cs estimating equations are solved, naive score is zero", {
 
 test_that("bread/meat assembly reproduces vcov() for every method", {
   fit <- make_fit_bin()
-  for (m in c("naive", "bca", "bcm", "cs")) {
+  for (m in c("naive", "cs")) {
     expect_equal(unname(manual_sandwich(fit, m)),
                  unname(vcov(fit, method = m)),
                  tolerance = 1e-10, label = m)
+  }
+  # bca/bcm: estfun()/bread() give the drifting-regime sandwich, i.e. the
+  # vcov of a fit with vcov_corrected = FALSE (the default variance at
+  # fixed probabilities is a stacked sandwich, see ?estfun.mcglm)
+  fit_d <- make_fit_bin(vcov_corrected = FALSE)
+  for (m in c("bca", "bcm")) {
+    expect_equal(unname(manual_sandwich(fit_d, m)),
+                 unname(vcov(fit_d, method = m)),
+                 tolerance = 1e-10, label = m)
+    expect_gt(vcov(fit, method = m)[1, 1], vcov(fit_d, method = m)[1, 1])
   }
 })
 

@@ -82,13 +82,17 @@ test_that("multinomial onestep runs and produces vcov (K=2, fix_omega=TRUE)", {
                (d$J - 1) * ((d$K - 1) + ncol(d$x)))
 })
 
-test_that("multinomial onestep with default fix_omega=FALSE estimates weights", {
+test_that("multinomial onestep without probabilities estimates weights", {
   skip_if_not_installed("RTMB")
   skip_if_not_installed("nnet")
   d <- .simulate_multinom(500, J = 3, K = 2, seed = 74)
 
-  fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "multinomial",
-               method = "onestep", K = d$K, J = d$J)
+  # free weights are not identified by a categorical response: a warning
+  expect_warning(
+    fit <- mcglm(d$y, z_hat = d$z_hat, x = d$x, family = "multinomial",
+                 method = "onestep", K = d$K, J = d$J),
+    "not identified")
+  expect_false(fit$fix_omega)
   expect_true(all(is.finite(fit$coefficients$onestep)))
   expect_equal(attr(logLik(fit, method = "onestep"), "df"),
                (d$J - 1) * ((d$K - 1) + ncol(d$x)) + d$K * d$K - 1)

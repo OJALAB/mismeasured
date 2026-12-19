@@ -10,8 +10,15 @@
 \item{x}{An \code{mcglm} object.}
 
 \item{method}{One of \code{"naive"}, \code{"bca"}, \code{"bcm"},
-\code{"cs"}, \code{"sub"}; defaults to the last of these that was
-fitted.}
+\code{"cs"}, \code{"sub"}. Defaults to the method that
+\code{\link{coef.mcglm}} and \code{\link{vcov.mcglm}} use (the last
+one fitted), so that \code{sandwich::sandwich(fit)} and
+\code{coef(fit)} describe the same estimator. When that method is
+\code{"cs_akn"}, \code{"ec"}, \code{"il"} or \code{"onestep"}, which
+have no \code{estfun()} method, the last fitted method that has one
+is used instead and a message names it (an error only when none was
+fitted); the result then describes that method, not the one of
+\code{coef(fit)}.}
 
 \item{...}{Unused.}
 }
@@ -20,7 +27,9 @@ An \eqn{n \times p} numeric matrix. With frequency weights the
   rows are multiplied by the weights (the \pkg{sandwich} convention for
   \code{glm}), in which case \code{sandwich::sandwich()} treats them as
   probability weights and differs from \code{vcov()}, which treats them
-  as frequencies.
+  as frequencies. For a grouped binomial response (\code{weights} =
+  trials) \code{vcov()} also takes a row as one unit, and the two
+  agree.
 }
 \description{
 Returns the \eqn{n \times p} matrix of per-observation estimating
@@ -30,8 +39,14 @@ For \code{method = "cs"} these are the corrected-score contributions
 for \code{method = "sub"} these are the subtraction-correction contributions
 \eqn{\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}};
 for \code{"naive"}, \code{"bca"} and \code{"bcm"} they are the proxy-score
-contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} (whose sandwich is
-the asymptotic variance of all three estimators in the drifting regime).
+contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} at the naive
+estimate, whose sandwich is the asymptotic variance of all three
+estimators in the drifting regime, i.e. \code{vcov()} of a fit with
+\code{vcov_corrected = FALSE}. The default variance of \code{"bca"} and
+\code{"bcm"} at fixed misclassification probabilities
+(\code{vcov_corrected = TRUE}) is the sandwich of a stacked system and
+is not reproduced by these \eqn{p} estimating functions; use
+\code{vcov()} for it.
 }
 \details{
 Together with \code{\link{bread.mcglm}} this makes \code{mcglm} fits work
@@ -51,7 +66,8 @@ bread \eqn{(\hat I + \hat M)^{-1}} is not symmetric. To assemble by
 hand: \code{B \%*\% meat(fit, method = m) \%*\% t(B) / n} with
 \code{B = bread(fit, method = m)}, which reproduces
 \code{vcov(fit, method = m)} exactly for unweighted fits without
-\code{validation}. With probabilities estimated from \code{validation},
+\code{validation} (for \code{"bca"} and \code{"bcm"}: of a fit with
+\code{vcov_corrected = FALSE}). With probabilities estimated from \code{validation},
 \code{estfun()} returns the \code{"naive"}, \code{"bca"}, \code{"bcm"}
 and \code{"cs"} scores conditional on the estimates, and is an error for
 \code{"sub"}, whose estimating equation then differs on internal

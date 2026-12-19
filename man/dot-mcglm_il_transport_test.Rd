@@ -18,11 +18,14 @@
   s,
   has_mis,
   est,
-  B_prior = NULL
+  B_prior = NULL,
+  evaluated = c("restricted", "null"),
+  binary = FALSE
 )
 }
 \arguments{
-\item{A}{Sum-scale Jacobian of the restricted estimating equations.}
+\item{A}{Sum-scale Jacobian of the estimating equations at the fit where
+the test is evaluated.}
 
 \item{G_m, G_v}{Their rows for the main study and the external audit.}
 
@@ -49,12 +52,20 @@ the parameter layout of a misclassification model).}
 \item{B_prior}{Meat of the pseudo-units of
 \code{control_mc(misclass_prior = )} on the scale of \code{A}, or
 \code{NULL}.}
+
+\item{evaluated}{\code{"null"} when the arguments come from the fit
+under the null hypothesis (the left-out rows inform \eqn{\Pi}),
+\code{"restricted"} when they come from the restricted fit.}
+
+\item{binary}{Whether the outcome is 0/1; the result then carries a
+note, and a warning is issued, that the test is conservative and has
+little power.}
 }
 \value{
 Object of class \code{"mc_transport"}: \code{statistic},
-  \code{df}, \code{p_value} and \code{by_class} (the same test for the
-  parameters of each true class), or \code{NULL} when the Jacobian is
-  singular.
+  \code{df}, \code{p_value}, \code{by_class} (the same test for the
+  parameters of each true class), \code{evaluated} and \code{notes}, or
+  \code{NULL} when the Jacobian is singular.
 }
 \description{
 Score test of the transport of the misclassification probabilities

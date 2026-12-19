@@ -28,6 +28,17 @@
 #' the prevalence of every class in every cell that remain valid when the
 #' prevalence is estimated at, or fixed at, 0.
 #'
+#' A cell of a constant \eqn{\Pi} that is estimated at 0 or 1 has a
+#' standard error of 0, so its Wald interval would be a single point; it
+#' gets the Clopper-Pearson interval at Kish's effective number of audited
+#' units of its true class instead (\eqn{[0, 1 - (\alpha/2)^{1/n}]} for a
+#' cell at 0). With \code{control_mc(estimator = "dirichlet")} the cells
+#' get the equal-tailed intervals of their Beta posterior, because a Wald
+#' interval around an estimate that the pseudo-counts pull away from 0
+#' misses small probabilities. With \code{estimator = "eb"} the Wald
+#' intervals are centred on the shrunk estimate and do not account for its
+#' bias towards the target.
+#'
 #' The prevalence rows cover each class in each cell of a factor
 #' \code{prevalence_formula} (one cell without a formula), including the
 #' reference class and classes fixed at 0. With \code{prevalence = "em"}
@@ -73,6 +84,8 @@ confint.mc_estimate <- function(object, parm, level = 0.95, ...) {
   se <- sqrt(pmax(diag(V)[i_pi], 0))
   est_pi <- unname(eta[i_pi])
   out <- cbind(est_pi - z * se, est_pi + z * se)
+  if (is.null(object$misclass$model))
+    out <- .mc_ci_pi_cells(object, out, est_pi, se, level)
   rownames(out) <- names(eta)[i_pi]
   est <- stats::setNames(est_pi, rownames(out))
 
@@ -99,6 +112,60 @@ confint.mc_estimate <- function(object, parm, level = 0.95, ...) {
     est <- est[parm]
   }
   attr(out, "estimate") <- est
+  out
+}
+
+#' Intervals of the cells of a constant misclassification matrix
+#'
+#' Replaces the Wald interval of a free cell \eqn{\Pi_{j\ell}} where it is
+#' not usable. A cell estimated at 0 or 1 has a standard error of 0; it gets
+#' the Clopper-Pearson interval at Kish's effective number of audited units
+#' of true class \eqn{\ell}, \eqn{[0, 1 - (\alpha/2)^{1/n}]} for a cell at
+#' 0. With \code{estimator = "dirichlet"} every cell gets the equal-tailed
+#' interval of its Beta posterior, \eqn{\mathrm{Beta}(x + a, n - x + (K -
+#' 1)a)} with \eqn{a} the pseudo-count \code{alpha}, \eqn{n} the effective
+#' number of units of the class and \eqn{x} the cell's share of them: the
+#' Wald interval is centred on an estimate that the prior pulls away from
+#' 0, and misses small probabilities.
+#' @param object An \code{"mc_estimate"} object with a constant \eqn{\Pi}.
+#' @param out Two-column matrix of Wald limits of the free cells.
+#' @param est_pi,se Their estimates and standard errors.
+#' @param level Confidence level.
+#' @return \code{out} with the affected rows replaced.
+#' @keywords internal
+.mc_ci_pi_cells <- function(object, out, est_pi, se, level) {
+  K <- object$K
+  s <- K - 1L
+  vb <- object$validation
+  if (length(est_pi) != K * s) return(out)
+  dw <- vb$d * vb$w_v
+  cls <- factor(vb$z, levels = seq_len(K) - 1L)
+  tot <- as.numeric(tapply(dw, cls, sum))
+  n_kish <- tot^2 / as.numeric(tapply(vb$d^2 * vb$w_v, cls, sum))
+  n_cell <- rep(n_kish, each = s)            # free cells are column-major
+  a <- (1 - level) / 2
+  dirichlet <- identical(object$shrinkage$estimator, "dirichlet")
+  if (dirichlet) {
+    # the audit's design-weighted column shares, on the effective scale
+    cell <- tapply(dw, list(factor(vb$proxy, levels = seq_len(K) - 1L), cls),
+                   sum)
+    cell[is.na(cell)] <- 0
+    share <- as.numeric(sweep(cell, 2L, tot, "/")[-1L, , drop = FALSE])
+    al <- object$shrinkage$c / K
+    x <- n_cell * share
+    ok <- is.finite(n_cell) & n_cell > 0
+    out[ok, 1L] <- stats::qbeta(a, x[ok] + al, n_cell[ok] - x[ok] + s * al)
+    out[ok, 2L] <- stats::qbeta(1 - a, x[ok] + al, n_cell[ok] - x[ok] + s * al)
+    return(out)
+  }
+  edge <- which(is.finite(est_pi) & is.finite(n_cell) & n_cell > 0 &
+                  (est_pi <= 0 | est_pi >= 1) & (!is.finite(se) | se <= 0))
+  for (k in edge) {
+    x <- n_cell[k] * min(max(est_pi[k], 0), 1)
+    out[k, 1L] <- if (x <= 0) 0 else stats::qbeta(a, x, n_cell[k] - x + 1)
+    out[k, 2L] <- if (x >= n_cell[k]) 1 else
+      stats::qbeta(1 - a, x + 1, n_cell[k] - x)
+  }
   out
 }
 
@@ -222,7 +289,7 @@ confint.mc_estimate <- function(object, parm, level = 0.95, ...) {
                g_rows(eta[i_pi], split(theta)$t))
   G_v <- cbind(r$v[, i_pi, drop = FALSE],
                matrix(0, nrow(r$v), s * length(kk)))
-  B <- .mc_meat(G_m, G_v, vb, wt, n_m)
+  B <- .mc_meat(G_m, G_v, vb, wt, n_m, phase2 = TRUE)
   if (!is.null(object$meat_prior))
     B[seq_len(n_pi), seq_len(n_pi)] <- B[seq_len(n_pi), seq_len(n_pi)] +
       object$meat_prior[i_pi, i_pi]
@@ -329,7 +396,7 @@ confint.mc_estimate <- function(object, parm, level = 0.95, ...) {
   n_m <- length(object$z_hat)
   wt_m <- if (is.null(object$main_weights)) rep(1, n_m) else
     object$main_weights
-  v <- pmax(diag(.mc_meat(NULL, G_v, vb, wt_m, n_m)), 0)
+  v <- pmax(diag(.mc_meat(NULL, G_v, vb, wt_m, n_m, phase2 = TRUE)), 0)
   n_kish <- colSums(Wv * dw)^2 / colSums(Wv * vb$d^2 * vb$w_v)
   p <- as.vector(ph)     # the audit's shares, also under prevalence_prior
   if (vb$estimator == "ht" && !isTRUE(object$rowwise)) {

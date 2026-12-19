@@ -17,7 +17,9 @@ A logical vector indicating validity for each matrix.
 }
 \description{
 Tests whether the misclassification matrix can be raised to powers less
-than 1 without producing negative probabilities.
+than 1 without producing negative probabilities. Matrices with complex
+eigenvalue pairs (possible for three or more categories) are handled;
+a matrix without a real logarithm is reported as not valid.
 }
 \examples{
 P1 <- matrix(c(0.9, 0.1, 0.2, 0.8), nrow = 2)

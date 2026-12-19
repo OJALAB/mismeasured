@@ -335,6 +335,13 @@
 #' validation rows; stacked sandwich). Only \eqn{\Pi} enters the
 #' estimating function, so the prevalence part of the estimate does not
 #' affect the regression estimates or their covariance.
+#'
+#' The corrected score is unbiased given \eqn{(Y, Z, x)} when
+#' \eqn{\Pr(\hat Z \mid Z)} is \eqn{\Pi}. Among the rows left out of an
+#' internal audit that was selected on the proxy it is not, so
+#' \code{beta_equation = "auto"} uses the unweighted \code{"yi"} equation
+#' only for a simple random audit and the design-weighted one otherwise; an
+#' explicit \code{"yi"} with a proxy-stratified audit gives a warning.
 #' @keywords internal
 .mcglm_fit_cs_akn_validated <- function(psi_init, y, x, z_hat, K, family,
                                         est, wt = NULL,
@@ -372,9 +379,18 @@
   U_fun <- function(psi, par) .akn_phi(psi, y, surrogate(par), x, K, fam)
   J_fun <- function(psi, par, w)
     -sum(w) * .akn_information(psi, y, surrogate(par), x, K, fam, wt = w)
+  if (identical(control$beta_equation, "yi") &&
+      .mcglm_proxy_selected(est$validation))
+    warning("'cs_akn' with control_mc(beta_equation = \"yi\") is ",
+            "inconsistent for an internal audit stratified by the proxy ",
+            "with unequal sampling fractions: among the rows that were not ",
+            "audited the proxy no longer follows Pi. Use beta_equation = ",
+            "\"weighted\" (the default \"auto\" does), or 'sub', 'ec' or ",
+            "'il'.", call. = FALSE)
   fit <- .mcglm_fit_validated(psi_init, est, y, x, z_hat, K, fam, U_fun,
                               J_fun, wt = wt, control = control,
-                              label = "cs_akn", warn = FALSE)
+                              label = "cs_akn", warn = FALSE,
+                              yi_selection = "srs")
   keep <- est$blocks$Pi
   fit$nuisance <- list(eta = est$eta[keep],
                        vcov = est$vcov[keep, keep, drop = FALSE],

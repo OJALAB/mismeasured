@@ -70,7 +70,11 @@ test_that("merge_levels recodes data and validation samples consistently", {
                           N_strata = c(a = 100, b = 50, c = 70, d = 80))
   vm <- merge_levels(vs, sm)
   expect_identical(sort(unique(vm$z)), c("a", "b+c", "d"))
-  expect_equal(vm$N_strata[["b+c"]], 120)
+  # merging keeps the audit's own strata and their sizes (sampling
+  # fractions), so that the estimate is the collapse of the unmerged one
+  expect_identical(vm$strata_type, "user")
+  expect_identical(vm$strata, vs$z_hat)
+  expect_equal(vm$N_strata, c(a = 100, b = 50, c = 70, d = 80))
   # step 0 is the identity
   expect_identical(merge_levels(vs, sm, step = 0)$z, vs$z)
 

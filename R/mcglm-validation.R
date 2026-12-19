@@ -12,8 +12,16 @@
 #
 # where U is the method's corrected estimating function, S the score at the
 # true category, w main-study frequency weights and d design weights.
-# "yi" (eq. 23) needs selection into V to depend on (Z_hat, x) only;
-# "weighted" is unbiased for any known inclusion probabilities.
+# "yi" (eq. 23) needs U to keep mean zero on the rows that were not
+# selected into V. That depends on the method: "sub" conditions on
+# (Z_hat, x), so selection may depend on them but not on y; "ec" conditions
+# on (y, Z_hat, x), so selection may depend on any of them; "cs_akn" is
+# unbiased given (y, Z, x), so selection must not depend on the proxy
+# (among the rows left out of a proxy-stratified audit, P(Z_hat | Z) is no
+# longer Pi). "weighted" is unbiased for any known inclusion probabilities,
+# whatever U is: its expectation is that of sum_M w_i S_i.
+# beta_equation = "auto" uses "yi" only for designs known to satisfy the
+# method's condition (see .mcglm_beta_equation()).
 #
 # Inference stacks theta = (psi, eta):
 #   Var(theta_hat) = A^{-1} B A^{-T},  A = sum_u w_u d g_u / d theta',
@@ -154,6 +162,48 @@
   invisible(TRUE)
 }
 
+#' Regression equation used for an internal audit
+#'
+#' Resolves \code{control_mc(beta_equation = "auto")}. The unweighted
+#' \code{"yi"} equation (true-category score on audited rows, corrected
+#' score on the others) is chosen only when the audit's design is known to
+#' leave the corrected score unbiased on the rows that were not audited:
+#' \itemize{
+#'   \item \code{yi_selection = "proxy"} (\code{sub}, \code{ec}): a simple
+#'     random audit or one stratified by the proxy
+#'     (\code{strata = "z_hat"}), without user-supplied weights;
+#'   \item \code{yi_selection = "srs"} (\code{cs_akn}, whose corrected
+#'     score is biased among the rows left out when selection depends on
+#'     the proxy): a simple random audit only.
+#' }
+#' User-supplied strata or design weights may depend on the response (or on
+#' variables outside the model), so they give \code{"weighted"}, which is
+#' unbiased for any known inclusion probabilities.
+#' @param beq \code{"auto"}, \code{"yi"}, \code{"weighted"} or
+#'   \code{"none"}.
+#' @param vb Bound validation sample.
+#' @param yi_selection Which designs keep the method's \code{"yi"} equation
+#'   unbiased (see above).
+#' @return The equation to use.
+#' @keywords internal
+.mcglm_beta_equation <- function(beq, vb, yi_selection = c("proxy", "srs")) {
+  if (beq != "auto") return(beq)
+  yi_selection <- match.arg(yi_selection)
+  strata_type <- if (is.null(vb$strata_type))
+    if (is.null(vb$strata)) "none" else "user" else vb$strata_type
+  if (isTRUE(vb$user_weights) || strata_type == "user") return("weighted")
+  if (strata_type == "z_hat" && yi_selection == "srs") return("weighted")
+  "yi"
+}
+
+#' Whether an internal audit's inclusion probabilities differ by proxy class
+#' @keywords internal
+.mcglm_proxy_selected <- function(vb) {
+  if (!identical(vb$type, "internal") ||
+      !identical(vb$strata_type, "z_hat")) return(FALSE)
+  diff(range(vb$d)) > 1e-8 * max(vb$d)
+}
+
 #' Fit a corrected estimating equation with estimated misclassification
 #'
 #' Generic solver and stacked sandwich for a method whose corrected
@@ -178,6 +228,9 @@
 #'   \code{"none"} keeps the corrected score on every row (no true-category
 #'   rows), for methods whose estimate does not use the audit's true
 #'   categories.
+#' @param yi_selection Designs under which the method's unweighted
+#'   \code{"yi"} equation is unbiased, for \code{beta_equation = "auto"}
+#'   (see \code{.mcglm_beta_equation}).
 #' @param true_fun Optional list of \code{U(psi)} (rows for the internal
 #'   validation units at their true category) and \code{J(psi, w)} (their
 #'   sum-scale Jacobian). Defaults to the canonical GLM score
@@ -192,7 +245,8 @@
                                  control = control_mc(), label = "method",
                                  true_fun = NULL, psi_fixed = NULL,
                                  warn = TRUE,
-                                 beta_equation = NULL) {
+                                 beta_equation = NULL,
+                                 yi_selection = "proxy") {
   .mcglm_check_estimate(est, z_hat, K, wt)
   vb  <- est$validation
   n   <- length(y)
@@ -202,7 +256,7 @@
   internal <- vb$type == "internal"
 
   beq <- if (is.null(beta_equation)) control$beta_equation else beta_equation
-  if (beq == "auto") beq <- if (vb$user_weights) "weighted" else "yi"
+  beq <- .mcglm_beta_equation(beq, vb, yi_selection)
   if (beq == "none") internal <- FALSE   # no true-category rows
   if (internal) {
     idx <- vb$index

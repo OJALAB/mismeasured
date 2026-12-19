@@ -7,6 +7,11 @@
 .compute_k_correction(Pi, pi_vec, lambda)
 }
 \description{
-Compute K-level correction components for improved MC-SIMEX
+The correction matrix \eqn{C = \Sigma_{RD}^{-1}\Sigma_{RR}} that maps the
+naive dummy coefficients to the true ones when the misclassified
+covariate is independent of the other covariates (for \eqn{K = 2},
+\eqn{C} is the factor \eqn{c(\lambda)} of Sevilimedu and Yu, 2026). It is
+reported in the fit; the estimator itself is \code{.improved_mcsimex()},
+which does not assume that independence.
 }
 \keyword{internal}

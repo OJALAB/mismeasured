@@ -24,8 +24,10 @@ Returns the inverse of the (negated, averaged) Jacobian of the estimating
 functions in \code{\link{estfun.mcglm}}: \eqn{(\hat I + \hat M)^{-1}} for
 \code{method = "cs"}, \eqn{\{N^{-1}\sum_i \hat\xi_i\,
 \partial\nu_i/\partial\psi^\top\}^{-1}} for \code{"sub"} (known
-probabilities only) and \eqn{\hat I^{-1}} for \code{"naive"},
-\code{"bca"}, \code{"bcm"}, each evaluated at that method's coefficients.
+probabilities only), each evaluated at that method's coefficients, and
+\eqn{\hat I^{-1}} at the naive estimate for \code{"naive"},
+\code{"bca"} and \code{"bcm"} (the drifting-regime variance; see
+\code{\link{estfun.mcglm}}).
 }
 \seealso{
 \code{\link{estfun.mcglm}}, \code{\link{vcov.mcglm}}

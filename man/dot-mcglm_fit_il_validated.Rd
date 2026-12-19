@@ -42,4 +42,17 @@ logit M-steps for \eqn{\Pi, \pi}) followed by Newton steps; inference by
 the sandwich over units in the logit parametrisation of
 \eqn{(\Pi, \pi)} (the model coefficients with a model).
 }
+\details{
+With \code{control_mc(il_feedback = 0)} the equations of the
+misclassification parameters keep only the audit: the external units,
+or the complete-data score of the rows of an internal audit times
+their design weights (normalised to sum to the audit size, as in
+\code{estimate_mc()}), since the unweighted rows of an audit selected
+on the proxy do not estimate \eqn{\Pi}. The transport test uses the
+scores left out: those of the rows outside an equal-probability
+internal audit (or of all rows for an external one), and the
+observed-data scores of every row when the inclusion probabilities
+differ, because the rows left out are then not a random part of the
+main study.
+}
 \keyword{internal}

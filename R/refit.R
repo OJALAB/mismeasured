@@ -14,6 +14,13 @@
 #'
 #' @return An updated \code{simex} object with new extrapolation results.
 #'
+#' @details
+#' With \code{jackknife = FALSE} the covariance is dropped (the stored one
+#' belongs to the previous extrapolation). For a fit that propagated an
+#' estimated misclassification matrix (\code{mc_variance = "draws"}), the
+#' stored draws are re-extrapolated too and combined by Rubin's rule, so the
+#' covariance keeps the uncertainty of the estimate.
+#'
 #' @export
 refit <- function(object, ...) UseMethod("refit")
 
@@ -57,12 +64,51 @@ refit.simex <- function(object, extrapolation = "quadratic",
 
       vcov_jk <- jackknife_variance_mcsimex(
         object$theta, object$naive.coefficients, object$naive.model,
-        lambda[-1], jk_method, fam, xi_hat, y, wt
+        lambda[-1], jk_method, fam, xi_hat, y, wt,
+        freq = object$freq.weights
       )
     }
     p_names <- names(object$coefficients)
     rownames(vcov_jk) <- colnames(vcov_jk) <- p_names
     object$vcov <- vcov_jk
+    .warn_negative_variance(vcov_jk)
+
+    # Estimated misclassification matrix: redo Rubin's rule over the stored
+    # draws; the jackknife above is only the within-draw part.
+    if (!is.null(object$mc.draws)) {
+      dr <- object$mc.draws
+      usable <- object$error.type == "mc" && length(dr$theta) >= 2L &&
+        !any(vapply(dr$theta, is.null, logical(1)))
+      if (usable) {
+        coefs <- do.call(rbind, lapply(dr$estimates, function(est)
+          extrapolate_simex(lambda, est, extrapolation)$coefficients))
+        within <- Reduce(`+`, lapply(dr$theta, function(th)
+          jackknife_variance_mcsimex(
+            th, object$naive.coefficients, object$naive.model, lambda[-1],
+            jk_method, fam, xi_hat, y, wt, freq = object$freq.weights
+          ))) / length(dr$theta)
+        V <- within + (1 + 1 / length(dr$theta)) * stats::cov(coefs)
+        dimnames(V) <- dimnames(vcov_jk)
+        object$vcov.conditional <- vcov_jk
+        object$vcov <- V
+        object$mc.draws$coefficients <- coefs
+      } else {
+        warning("The stored fit has no per-draw simulation results, so the ",
+                "refitted covariance treats the misclassification matrix as ",
+                "known. Rerun simex() to propagate its uncertainty.",
+                call. = FALSE)
+        object$mc.variance <- "conditional"
+        object$vcov.conditional <- NULL
+        object$vcov.assumption <-
+          "fixed Pi; conditional on the supplied misclassification matrix"
+      }
+    }
+  } else {
+    # The stored covariance belongs to the previous extrapolation. Keep the
+    # element (as NULL): removing it would let `$vcov` partially match
+    # `vcov.assumption`.
+    object["vcov"] <- list(NULL)
+    object$vcov.conditional <- NULL
   }
 
   # Update fitted values and residuals

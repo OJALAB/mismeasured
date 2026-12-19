@@ -39,7 +39,10 @@ For a fit from \code{\link{mcglm}} it adds a range test of the class
 means implied by the misclassification model (element \code{range}):
 the linear system \eqn{E\{Y 1(\hat Z = j)\} = \sum_\ell
 \Pi_{j\ell}\pi_\ell\mu_\ell} solved for the class means \eqn{\mu}
-without link or covariates, with delta-method standard errors. A class
+without link or covariates, with delta-method standard errors that
+include the estimation of \eqn{\Pi} and \eqn{\pi} and their covariance
+with the proxy-class means (an internal audit, or a prevalence estimated
+from the main study's proxies). A class
 mean outside the range of the outcome (\eqn{[0, 1]} for binomial
 outcomes, \eqn{[0, \infty)} for counts) by more than two standard
 errors means that \eqn{\Pi} does not fit the study (it does not

@@ -4,9 +4,21 @@
 \alias{.mc_shrink_concentration}
 \title{Concentration maximising the Dirichlet-multinomial marginal likelihood}
 \usage{
-.mc_shrink_concentration(C, T)
+.mc_shrink_concentration(C, T, detail = FALSE)
+}
+\arguments{
+\item{C}{K x K counts.}
+
+\item{T}{K x K target.}
+
+\item{detail}{Return a list with \code{c} and \code{boundary}
+(\code{"none"}, \code{"upper"} or \code{"lower"}) instead of the
+number.}
 }
 \description{
-Concentration maximising the Dirichlet-multinomial marginal likelihood
+Maximised over \eqn{c \in [10^{-3}, 10^{6}]}. When the likelihood still
+increases at the upper bound (the columns vary around the target no more
+than multinomial sampling explains) the estimate is the bound, i.e.
+the target itself.
 }
 \keyword{internal}

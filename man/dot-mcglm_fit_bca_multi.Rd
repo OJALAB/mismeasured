@@ -15,10 +15,15 @@
   Pi,
   pi_z,
   iterate = FALSE,
-  max_iter = 50,
+  max_iter = 500,
   tol = 1e-08,
-  wt = NULL
+  wt = NULL,
+  details = FALSE
 )
+}
+\arguments{
+\item{details}{If \code{TRUE}, return a list with \code{coefficients},
+\code{converged} and \code{iterations} instead of the coefficients.}
 }
 \description{
 BCA for multicategory misclassification

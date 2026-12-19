@@ -199,9 +199,24 @@ fit2_il0 <- mcglm(y ~ mc(z) + x1, data = df, method = "il",
 fit2_il0$transport_test
 ```
 
-The test has power when the outcome separates the classes; with a weak
-association between $y$ and the category the regression data say little
-about $\Pi$ and the test rarely rejects.
+The test is evaluated at the joint fit (`il_feedback = 1`, the fit under
+the null hypothesis that `df` shares the benchmark's $\Pi$). It has power
+when the outcome separates the classes; with a weak association between
+$y$ and the category the regression data say little about $\Pi$ and the
+test rarely rejects. A 0/1 outcome is the extreme case: with $K$ proxy
+categories the regression data have $2K - 1$ free cell probabilities per
+covariate pattern, which the $K$ class means and $K - 1$ prevalences use
+up, so $\Pi$ is identified only through the benchmark's prevalence and the
+functional form of the covariates. The test is then conservative and has
+little power, `mcglm()` warns, and a large p-value is not evidence that
+$\Pi$ transports. With fewer than about ten audited units of an error
+type the chi-squared approximation is rough and the test rejects somewhat
+too often (about 8% at the 5% level for three categories and 400 audited
+units); the printed test notes both cases.
+
+With an internal audit, `il_feedback = 0` estimates $\Pi$ from the audited
+rows with their design weights (the estimate of `estimate_mc()`), so a
+declared design, such as `strata = "z_hat"`, is respected.
 
 ## Scenario 3: internal simple random subsample
 
@@ -218,8 +233,24 @@ fit3$nuisance$sub$beta_equation
 The proxies of the audited rows are read from `df`. The audited rows also
 enter the regression with their **true** category, replacing the
 corrected score (Yi, Yan, Liao and Spiegelman, 2019, eq. 23;
-`beta_equation = "yi"`). This uses the extra information and is valid
-whenever selection into the audit depends only on $(\hat Z, x)$.
+`beta_equation = "yi"`). This uses the extra information. It is valid when
+the corrected score still has mean zero among the rows that were *not*
+audited, which depends on the method:
+
+* `"sub"`: selection into the audit may depend on $(\hat Z, x)$, but not
+  on the outcome;
+* `"ec"`: selection may depend on the observed $(y, \hat Z, x)$;
+* `"cs_akn"`: selection must not depend on the proxy $\hat Z$ (given
+  $y$, $x$ and the true category).
+
+`beta_equation = "auto"` (the default) uses this equation only for designs
+that are known to satisfy the method's condition: a simple random audit
+for every method, and an audit declared with `strata = "z_hat"` for
+`"sub"` and `"ec"`. In every other case (user-supplied strata or design
+weights, which may depend on the outcome, and `"cs_akn"` with a
+proxy-stratified audit) it uses the design-weighted equation of Scenario
+5, which is valid for any known inclusion probabilities. `"il"` uses the
+likelihood of the audited rows and needs neither.
 
 ## Scenario 4: audit stratified by the predicted category
 
@@ -294,8 +325,8 @@ coef(summary(fit5))$sub
 fit5$nuisance$sub$beta_equation
 ```
 
-With design weights, `beta_equation = "auto"` switches to the
-design-weighted estimating equation
+With design weights or user-supplied strata, `beta_equation = "auto"`
+switches to the design-weighted estimating equation
 
 $$
 \sum_{i} U_i(\psi) + \sum_{i \in V} d_i\{S_i(\psi) - U_i(\psi)\} = 0,
@@ -304,8 +335,14 @@ $$
 where the first sum runs over all rows of `df`, $V$ is the audit, $U$ the
 corrected score and $S$ the score at the true category. It is unbiased for
 any known inclusion probabilities, including selection that depends on
-the outcome. Both equations can be requested explicitly with
-`control_mc(beta_equation = "yi")` or `"weighted"`.
+the outcome, and for any corrected score $U$. It is less precise than the
+unweighted equation of Scenario 3, so when user-supplied strata or weights
+depend only on the proxy and the model's covariates, request
+`control_mc(beta_equation = "yi")` for `"sub"` or `"ec"`. `"cs_akn"`
+uses the design-weighted equation for every internal audit selected on the
+proxy, including `strata = "z_hat"`: among the rows left out of such an
+audit the proxy no longer follows $\Pi$ given the true category, and the
+unweighted equation is biased (an explicit `beta_equation = "yi"` warns).
 
 ### Hajek or Horvitz--Thompson
 
@@ -326,7 +363,15 @@ The misclassification matrix is a ratio of two weighted totals and is the
 same under both. The prevalence differs: Hajek divides by $\sum d_i$, HT by
 the frame size $N$ (for an internal audit, the number of rows of `df`).
 Hajek is the usual choice; HT is exactly design-unbiased for totals when
-$N$ is known.
+$N$ is known. The standard errors of the HT prevalence treat the audit's
+size as fixed. For an internal audit drawn as a simple random or
+proxy-stratified sample they use the finite-population (two-phase)
+variance; with `weights = ` an internal audit is taken as drawn
+independently unit by unit (Poisson sampling). For an *external* audit
+with unequal weights the size is taken as fixed: if it was itself random
+(Poisson sampling), the HT total also varies with the realised size and
+its standard error is too small (by about 15% in our simulations), which
+the Hajek ratio avoids.
 
 ## Scenario 6: external audit stratified by predicted class
 
@@ -556,8 +601,14 @@ spread (see the package tests).
 ### When `"sub"`, `"cs"` or `"cs_akn"` find no solution
 
 In a model with only the category (and no covariates), `"sub"`, `"cs"`
-and `"cs_akn"` solve the same equations: the proxy-class means of $y$
-equal $\Pi$ applied to the true-class means. When the true-class means
+and `"cs_akn"` solve linear equations of the same form: the proxy-class
+means of $y$ are mixtures of the true-class means. `"cs_akn"` builds the
+mixture from $\Pi$ and the observed proxy shares, `"sub"` and `"cs"` from
+$\Pi$ and the prevalence $\pi$. The three systems, and their solutions,
+are identical when $\pi = \Pi^{-1}\hat p$ with $\hat p$ the proxy shares
+(the prevalence inferred from the proxies when no audit is given); with a
+prevalence taken from an audit or supplied by the user they differ, and so
+do the estimates. When the true-class means
 that solve them fall outside the range of $y$ (below 0 for a binary
 outcome, say), there is no solution and the solvers diverge. `mcglm()`
 then sets those methods' estimates to `NA` and warns with a range test of
@@ -704,7 +755,7 @@ keeps the fit finite and counts in the standard errors.
 | External, same population | `(z, z_hat)` | assumes $\Pi$ and $\pi$ carry over |
 | External, different population | `(z, z_hat)` + `control_mc(prevalence = "em")` | only $\Pi$ carries over; `method = "ec"` is the two-step estimator |
 | Internal SRS | `(z, index = rows)` | audited rows use their true category |
-| Internal, fixed $n$ per predicted class | `(z, index = rows, strata = "z_hat")` | weights $N_j/n_j$ from the data |
+| Internal, fixed $n$ per predicted class | `(z, index = rows, strata = "z_hat")` | weights $N_j/n_j$ from the data; `"cs_akn"` uses the design-weighted equation |
 | Internal, unequal known probabilities | `(z, index = rows, weights = 1/p)` | design-weighted equation; Hajek or `estimator = "ht"` |
 | External, stratified | `(z, z_hat, strata = ..., N_strata = ...)` | stratum-centred variance |
 | True category depends on covariates | any of the above + `prevalence_formula = ~ x1 + ...`, or `method = "cs_akn"` | external audits with `prevalence = "validation"` need `validation_sample(data = )` |

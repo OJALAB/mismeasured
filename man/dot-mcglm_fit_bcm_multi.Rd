@@ -15,11 +15,16 @@
   Pi,
   pi_z,
   iterate = FALSE,
-  max_iter = 50,
+  max_iter = 100,
   tol = 1e-08,
   wt = NULL,
-  jacobian = c("analytical", "numerical")
+  jacobian = c("analytical", "numerical"),
+  details = FALSE
 )
+}
+\arguments{
+\item{details}{If \code{TRUE}, return a list with \code{coefficients},
+\code{converged} and \code{iterations} instead of the coefficients.}
 }
 \description{
 BCM for multicategory misclassification

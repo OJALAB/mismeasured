@@ -7,6 +7,11 @@
 .mc_posterior_draw(est, out)
 }
 \description{
-One draw of (Pi, pi) from the posterior of an external audit
+Simple random audit: each column of \eqn{\Pi} from its Dirichlet
+posterior. Audit with unequal design weights or strata: the same draw
+written as normalised Gamma draws, with each unit's Exp(1) draw
+multiplied by its (normalised) design weight and scaled to mean 1
+within each stratum, plus the prior's Gamma draws (a weighted Bayesian
+bootstrap), so that the spread of the draws follows the design.
 }
 \keyword{internal}

@@ -242,21 +242,42 @@ print.mc_merge <- function(x, digits = 3L, ...) {
 #' Applies a mapping of category labels -- from \code{\link{suggest_merge}}
 #' or a named character vector \code{c(old = "new")} -- to a factor or
 #' character vector (e.g. the \code{mc()} variable in the data) or to a
-#' \code{\link{validation_sample}} (its true and proxy categories, and the
-#' stratum sizes of a \code{strata = "z_hat"} design). Labels not in the
-#' mapping are kept. The merged levels keep the order of their first
-#' original level, so the baseline category stays first.
+#' \code{\link{validation_sample}} (its true and proxy categories). Labels
+#' not in the mapping are kept. The merged levels keep the order of their
+#' first original level, so the baseline category stays first.
+#'
+#' An audit stratified by the proxy (\code{strata = "z_hat"}) was sampled
+#' within the \emph{unmerged} proxy categories, each with its own sampling
+#' fraction. When the mapping merges proxy categories, the merged sample
+#' therefore keeps the unmerged proxies as its strata (with their frame
+#' sizes \code{N_strata}), so that the design weights \eqn{N_h / n_h} are
+#' those of the audit and the estimate from the merged sample equals the
+#' collapsed estimate from the unmerged one. Recomputing the weights within
+#' the merged categories would weight units sampled at different rates
+#' equally and bias \eqn{\hat\Pi} and the prevalence. An internal audit
+#' takes its proxies from the main study, so for it the unmerged main-study
+#' proxies have to be given in \code{z_hat}. Selection into the merged
+#' audit depends on the unmerged proxy, which the merged model does not
+#' condition on; use \code{control_mc(beta_equation = "weighted")} for the
+#' regression equation of an internal audit.
 #'
 #' @param x A factor, a character vector or an \code{"mc_validation"}
 #'   object.
 #' @param mapping An \code{"mc_merge"} object or a named character vector.
 #' @param step For an \code{"mc_merge"} object, the step whose mapping is
 #'   used (default: the last).
+#' @param z_hat The \emph{unmerged} main-study proxies (the \code{mc()}
+#'   variable before \code{merge_levels()}); needed for an internal
+#'   validation sample with \code{strata = "z_hat"} when the mapping merges
+#'   proxy categories.
+#' @param main_weights Optional main-study frequency weights, used with
+#'   \code{z_hat} for the stratum sizes of an internal audit.
 #' @return The recoded factor, or the recoded validation sample.
 #' @examples
 #' merge_levels(factor(c("a", "b", "c", "b")), c(b = "b+c", c = "b+c"))
 #' @export
-merge_levels <- function(x, mapping, step = NULL) {
+merge_levels <- function(x, mapping, step = NULL, z_hat = NULL,
+                         main_weights = NULL) {
   if (inherits(mapping, "mc_merge")) {
     mapping <- if (is.null(step)) mapping$mapping else
       mapping$mappings[[step + 1L]]
@@ -278,12 +299,72 @@ merge_levels <- function(x, mapping, step = NULL) {
       out$label_order <- unique(recode(x$label_order))
     out$numeric_codes <- x$numeric_codes &&
       all(grepl("^[0-9]+$", c(out$z, out$z_hat)))
-    if (x$strata_type == "z_hat" && !is.null(x$N_strata)) {
-      Ns <- tapply(x$N_strata, recode(names(x$N_strata)), sum)
-      out$N_strata <- stats::setNames(as.numeric(Ns), names(Ns))
-    }
+    if (x$strata_type == "z_hat")
+      out <- .mc_merge_strata(out, x, recode, z_hat, main_weights)
     return(out)
   }
   old <- if (is.factor(x)) levels(x) else sort(unique(as.character(x)))
   factor(recode(x), levels = unique(recode(old)))
+}
+
+#' Strata of a proxy-stratified audit after merging categories
+#'
+#' The audit was drawn within the unmerged proxy categories. When the
+#' mapping merges some of them, the merged sample keeps them as user strata
+#' with their frame sizes, so the design weights \eqn{N_h / n_h} stay those
+#' of the audit; otherwise only the stratum names are recoded.
+#' @param out The recoded validation sample.
+#' @param x The validation sample before recoding.
+#' @param recode Function applying the mapping to labels.
+#' @param z_hat,main_weights Unmerged main-study proxies and frequency
+#'   weights (internal audits).
+#' @keywords internal
+.mc_merge_strata <- function(out, x, recode, z_hat = NULL,
+                             main_weights = NULL) {
+  as_label <- function(v) if (is.numeric(v)) as.character(as.integer(v)) else
+    as.character(v)
+  main <- if (is.null(z_hat)) NULL else as_label(z_hat)
+  old <- unique(c(x$z_hat, names(x$N_strata), main, x$label_order, x$z))
+  merges <- anyDuplicated(recode(old)) > 0L
+  if (!merges) {
+    if (!is.null(x$N_strata))
+      names(out$N_strata) <- recode(names(x$N_strata))
+    return(out)
+  }
+  internal <- x$type == "internal"
+  fine <- x$z_hat
+  if (is.null(fine)) {
+    if (is.null(main))
+      stop("merge_levels(): this internal audit is stratified by the proxy ",
+           "and takes its proxies from the main study. Give the unmerged ",
+           "main-study proxies (z_hat = <the mc() variable before merging>) ",
+           "so that the merged sample keeps the audit's sampling fractions.",
+           call. = FALSE)
+    if (any(x$index > length(main)))
+      stop("merge_levels(): z_hat must be the main-study proxies that ",
+           "validation$index refers to.", call. = FALSE)
+    fine <- main[x$index]
+  }
+  Ns <- x$N_strata
+  if (is.null(Ns) && is.null(x$weights)) {
+    # internal audit: stratum sizes are the main study's unmerged proxy counts
+    if (is.null(main))
+      stop("merge_levels(): this audit is stratified by the proxy without ",
+           "N_strata. Give the unmerged main-study proxies (z_hat = <the ",
+           "mc() variable before merging>) so that the merged sample keeps ",
+           "the audit's sampling fractions.", call. = FALSE)
+    w <- if (is.null(main_weights)) rep(1, length(main)) else main_weights
+    if (length(w) != length(main) || any(!is.finite(w)) || any(w <= 0))
+      stop("merge_levels(): main_weights must be positive, one per ",
+           "main-study row.", call. = FALSE)
+    tot <- tapply(w, main, sum)
+    Ns <- stats::setNames(as.numeric(tot), names(tot))
+  }
+  if (internal && !is.null(main) && any(main[x$index] != fine))
+    stop("merge_levels(): z_hat does not match the audit's proxies at ",
+         "validation$index.", call. = FALSE)
+  out$strata <- fine
+  out$strata_type <- "user"
+  out$N_strata <- Ns
+  out
 }

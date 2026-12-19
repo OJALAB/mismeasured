@@ -12,8 +12,14 @@
 #' for \code{method = "sub"} these are the subtraction-correction contributions
 #' \eqn{\hat\xi_i\{y_i - E[Y_i \mid \hat Z_i, x_i]\}};
 #' for \code{"naive"}, \code{"bca"} and \code{"bcm"} they are the proxy-score
-#' contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} (whose sandwich is
-#' the asymptotic variance of all three estimators in the drifting regime).
+#' contributions \eqn{\hat\xi_i\{y_i - \mu(\tilde\eta_i)\}} at the naive
+#' estimate, whose sandwich is the asymptotic variance of all three
+#' estimators in the drifting regime, i.e. \code{vcov()} of a fit with
+#' \code{vcov_corrected = FALSE}. The default variance of \code{"bca"} and
+#' \code{"bcm"} at fixed misclassification probabilities
+#' (\code{vcov_corrected = TRUE}) is the sandwich of a stacked system and
+#' is not reproduced by these \eqn{p} estimating functions; use
+#' \code{vcov()} for it.
 #'
 #' Together with \code{\link{bread.mcglm}} this makes \code{mcglm} fits work
 #' with the \pkg{sandwich} ecosystem (\code{meat()},
@@ -31,7 +37,8 @@
 #' hand: \code{B \%*\% meat(fit, method = m) \%*\% t(B) / n} with
 #' \code{B = bread(fit, method = m)}, which reproduces
 #' \code{vcov(fit, method = m)} exactly for unweighted fits without
-#' \code{validation}. With probabilities estimated from \code{validation},
+#' \code{validation} (for \code{"bca"} and \code{"bcm"}: of a fit with
+#' \code{vcov_corrected = FALSE}). With probabilities estimated from \code{validation},
 #' \code{estfun()} returns the \code{"naive"}, \code{"bca"}, \code{"bcm"}
 #' and \code{"cs"} scores conditional on the estimates, and is an error for
 #' \code{"sub"}, whose estimating equation then differs on internal
@@ -40,21 +47,30 @@
 #'
 #' @param x An \code{mcglm} object.
 #' @param method One of \code{"naive"}, \code{"bca"}, \code{"bcm"},
-#'   \code{"cs"}, \code{"sub"}; defaults to the last of these that was
-#'   fitted.
+#'   \code{"cs"}, \code{"sub"}. Defaults to the method that
+#'   \code{\link{coef.mcglm}} and \code{\link{vcov.mcglm}} use (the last
+#'   one fitted), so that \code{sandwich::sandwich(fit)} and
+#'   \code{coef(fit)} describe the same estimator. When that method is
+#'   \code{"cs_akn"}, \code{"ec"}, \code{"il"} or \code{"onestep"}, which
+#'   have no \code{estfun()} method, the last fitted method that has one
+#'   is used instead and a message names it (an error only when none was
+#'   fitted); the result then describes that method, not the one of
+#'   \code{coef(fit)}.
 #' @param ... Unused.
 #' @return An \eqn{n \times p} numeric matrix. With frequency weights the
 #'   rows are multiplied by the weights (the \pkg{sandwich} convention for
 #'   \code{glm}), in which case \code{sandwich::sandwich()} treats them as
 #'   probability weights and differs from \code{vcov()}, which treats them
-#'   as frequencies.
+#'   as frequencies. For a grouped binomial response (\code{weights} =
+#'   trials) \code{vcov()} also takes a row as one unit, and the two
+#'   agree.
 #' @seealso \code{\link{bread.mcglm}}, \code{\link{vcov.mcglm}}
 #' @exportS3Method sandwich::estfun
 estfun.mcglm <- function(x, method = NULL, ...) {
   if (isTRUE(x$is_multinomial))
     stop("estfun() is not available for multinomial mcglm fits.")
   method <- .mcglm_sandwich_method(x, method)
-  psi <- unname(stats::coef(x, method = method))
+  psi <- .mcglm_sandwich_coef(x, method)
   fam <- .normalize_family(x$family)
 
   eta   <- .mcglm_linear_predictor(x, psi)
@@ -86,8 +102,10 @@ estfun.mcglm <- function(x, method = NULL, ...) {
 #' functions in \code{\link{estfun.mcglm}}: \eqn{(\hat I + \hat M)^{-1}} for
 #' \code{method = "cs"}, \eqn{\{N^{-1}\sum_i \hat\xi_i\,
 #' \partial\nu_i/\partial\psi^\top\}^{-1}} for \code{"sub"} (known
-#' probabilities only) and \eqn{\hat I^{-1}} for \code{"naive"},
-#' \code{"bca"}, \code{"bcm"}, each evaluated at that method's coefficients.
+#' probabilities only), each evaluated at that method's coefficients, and
+#' \eqn{\hat I^{-1}} at the naive estimate for \code{"naive"},
+#' \code{"bca"} and \code{"bcm"} (the drifting-regime variance; see
+#' \code{\link{estfun.mcglm}}).
 #'
 #' @param x An \code{mcglm} object.
 #' @param method As in \code{\link{estfun.mcglm}}.
@@ -102,7 +120,7 @@ bread.mcglm <- function(x, method = NULL, ...) {
   if (isTRUE(x$is_multinomial))
     stop("bread() is not available for multinomial mcglm fits.")
   method <- .mcglm_sandwich_method(x, method)
-  psi <- unname(stats::coef(x, method = method))
+  psi <- .mcglm_sandwich_coef(x, method)
   fam <- .normalize_family(x$family)
   wt  <- x$weights
 
@@ -148,20 +166,45 @@ bread.mcglm <- function(x, method = NULL, ...) {
     list(Pi = mc$Pi_rows, pi_z = mc$pi_rows)
 }
 
-#' Method for estfun() and bread(): the one given, or the last fitted one
-#' they support
+#' Method for estfun() and bread(): the one given, or the default method
+#' of coef() and vcov()
+#'
+#' The default must be the estimator that \code{coef()} returns: falling
+#' back on another fitted method would pair one estimator's coefficients
+#' with another's sandwich in \code{sandwich::sandwich(fit)} or
+#' \code{lmtest::coeftest(fit, vcov. = sandwich::sandwich)}.
 #' @keywords internal
 .mcglm_sandwich_method <- function(x, method = NULL) {
   supported <- c("naive", "bca", "bcm", "cs", "sub")
   if (is.null(method)) {
-    fitted <- intersect(x$method, supported)
-    if (!length(fitted))
-      stop("estfun() and bread() support methods ",
-           paste(supported, collapse = ", "), "; none was fitted.",
-           call. = FALSE)
-    method <- fitted[length(fitted)]
+    method <- .mcglm_default_method(x)
+    if (!method %in% supported) {
+      fitted <- intersect(x$method, supported)
+      if (!length(fitted))
+        stop("estfun() and bread() are available for methods ",
+             paste0("'", supported, "'", collapse = ", "),
+             "; none was fitted (use vcov(fit) for the covariance of '",
+             method, "').", call. = FALSE)
+      used <- fitted[length(fitted)]
+      message("estfun()/bread(): method '", method, "' (the one coef() and ",
+              "vcov() use) has no estimating functions here; those of '",
+              used, "' are returned. Give method = to choose.")
+      method <- used
+    }
   }
   match.arg(method, supported)
+}
+
+#' Coefficients at which estfun() and bread() are evaluated: the naive
+#' estimate for bca/bcm (the drifting-regime sandwich), else the method's
+#' @keywords internal
+.mcglm_sandwich_coef <- function(x, method) {
+  at <- if (method %in% c("bca", "bcm")) "naive" else method
+  psi <- unname(stats::coef(x, method = at))
+  if (anyNA(psi))
+    stop("Method '", method, "' has no estimates (NA) in this fit.",
+         call. = FALSE)
+  psi
 }
 
 #' Rows of the predictive matrix for a SUB fit with known probabilities

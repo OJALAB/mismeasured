@@ -17,5 +17,6 @@
 \code{"onestep"} when it was fitted (see \code{\link{logLik.mcglm}}).}
 }
 \description{
-AIC of an \code{mcglm} fit
+The naive and one-step values are on different scales and are not
+comparable with each other (see \code{\link{logLik.mcglm}}).
 }

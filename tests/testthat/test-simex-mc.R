@@ -231,20 +231,7 @@ test_that("binary improved MC-SIMEX helper edge cases are explicit", {
   expect_equal(length(ic), 2L)
 })
 
-test_that("fixed-Pi improved MC-SIMEX variance helpers cover singleton and invalid grids", {
-  naive_refit <- stats::glm(y ~ x, data = data.frame(y = rnorm(8),
-                                                      x = rnorm(8)))
-  transform <- diag(2)
-  V <- mismeasured:::.variance_k_improved(
-    theta_list = list(matrix(c(1, 2), nrow = 1)),
-    vcov_list = list(stats::vcov(naive_refit)),
-    transform_list = list(transform),
-    lambda = 1,
-    B = 1,
-    p = 2
-  )
-  expect_equal(V, unname(stats::vcov(naive_refit)))
-
+test_that("the lambda search of improved MC-SIMEX rejects invalid grids", {
   expect_error(
     mismeasured:::.find_optimal_lambda(matrix(0.5, 2, 2), pi_x = 0.4,
                                        grid = c(0.5, 1)),
