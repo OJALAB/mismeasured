@@ -87,7 +87,10 @@
 }
 
 #' Compute m_hat(psi) = weighted mean of m_i
-#' @keywords internal
+#'
+#' Not documented in its own Rd file: on case-insensitive file systems
+#' (macOS, Windows) it would overwrite that of \code{.mcglm_compute_Mhat_bin}.
+#' @noRd
 .mcglm_compute_mhat_bin <- function(psi, x, mu_fun, c1, c2, wt = NULL) {
   m <- .mcglm_compute_m_bin(psi, x, mu_fun, c1, c2)
   if (is.null(wt)) return(colMeans(m))
@@ -216,7 +219,10 @@
   m
 }
 
-#' @keywords internal
+#' Weighted mean of the per-observation K-class drift
+#'
+#' No Rd file, for the same reason as \code{.mcglm_compute_mhat_bin}.
+#' @noRd
 .mcglm_compute_mhat_multi <- function(psi, x, K, mu_fun, Pi, pi_z, wt = NULL) {
   m <- .mcglm_compute_m_multi(psi, x, K, mu_fun, Pi, pi_z)
   if (is.null(wt)) return(colMeans(m))

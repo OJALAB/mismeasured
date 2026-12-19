@@ -11,6 +11,8 @@ of coef() and vcov()}
 The default must be the estimator that \code{coef()} returns: falling
 back on another fitted method would pair one estimator's coefficients
 with another's sandwich in \code{sandwich::sandwich(fit)} or
-\code{lmtest::coeftest(fit, vcov. = sandwich::sandwich)}.
+\code{lmtest::coeftest(fit, vcov. = sandwich::sandwich)}. When the
+default method has no estimating functions in this fit, the fallback is
+named in a message.
 }
 \keyword{internal}

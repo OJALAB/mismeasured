@@ -35,8 +35,10 @@ test_that("mc(z, estimate) uses the estimated matrix", {
 test_that("draws propagate the uncertainty of the estimate", {
   d <- .se_data()
   est <- estimate_mc(d$val)
-  f1 <- simex(y ~ mc(z, est) + x1, data = d$df, mc_draws = 20)
-  f2 <- simex(y ~ mc(z, est) + x1, data = d$df, mc_draws = 20)
+  f1 <- simex(y ~ mc(z, est) + x1, data = d$df, mc_draws = 20,
+              mc_variance = "draws")
+  f2 <- simex(y ~ mc(z, est) + x1, data = d$df, mc_draws = 20,
+              mc_variance = "draws")
   expect_identical(vcov(f1), vcov(f2))
   expect_gt(vcov(f1)[1, 1], f1$vcov.conditional[1, 1])
   expect_equal(nrow(f1$mc.draws$coefficients), 20L)

@@ -21,6 +21,25 @@
 #' is not reproduced by these \eqn{p} estimating functions; use
 #' \code{vcov()} for it.
 #'
+#' With known misclassification probabilities (no \code{validation}) the
+#' other corrected methods have estimating functions too:
+#' for \code{"cs_akn"} the corrected-score contributions built from the
+#' unbiased surrogate of the true category; for \code{"ec"} and
+#' \code{"il"} the scores of the induced (mixture) likelihood,
+#' \eqn{\sum_\ell \omega_{i\ell} S_{i\ell}} with posterior class weights
+#' \eqn{\omega_{i\ell}}; and for \code{"onestep"} with fixed mixture
+#' weights the same likelihood scores at the one-step estimate. For the
+#' gaussian family the scale parameter is profiled out: the columns are
+#' the scores of the regression coefficients minus their projection on
+#' the score of \eqn{\log\sigma}, and \code{bread()} is the inverse of the
+#' matching Schur complement, so that the sandwich is the block of the
+#' regression coefficients of the full sandwich. The sandwich of these
+#' functions equals \code{vcov()} for \code{"cs_akn"}, \code{"ec"} and
+#' \code{"il"}. For \code{"onestep"} it is the robust (sandwich)
+#' covariance of the maximum likelihood estimate, whereas \code{vcov()}
+#' is the inverse Hessian; the two agree asymptotically when the model is
+#' correct.
+#'
 #' Together with \code{\link{bread.mcglm}} this makes \code{mcglm} fits work
 #' with the \pkg{sandwich} ecosystem (\code{meat()},
 #' \code{lmtest::coeftest(vcov. = )}, bootstrap tools, ...).
@@ -31,31 +50,42 @@
 #' \code{sandwich::sandwich()} -- it forwards extra arguments to the meat
 #' but \emph{not} to the bread, silently mixing estimators -- and note
 #' that \code{sandwich::sandwich()} assembles \code{bread \%*\% meat \%*\%
-#' bread} without a transpose, which is only valid for the symmetric
-#' bread of \code{"naive"}/\code{"bca"}/\code{"bcm"}; the corrected-score
-#' bread \eqn{(\hat I + \hat M)^{-1}} is not symmetric. To assemble by
+#' bread} without a transpose, which is only valid for a symmetric
+#' bread: that of \code{"naive"}, \code{"bca"}, \code{"bcm"},
+#' \code{"cs_akn"}, \code{"ec"}, \code{"il"} and \code{"onestep"}; the
+#' corrected-score bread \eqn{(\hat I + \hat M)^{-1}} of \code{"cs"} and
+#' the bread of \code{"sub"} are not symmetric. To assemble by
 #' hand: \code{B \%*\% meat(fit, method = m) \%*\% t(B) / n} with
 #' \code{B = bread(fit, method = m)}, which reproduces
 #' \code{vcov(fit, method = m)} exactly for unweighted fits without
 #' \code{validation} (for \code{"bca"} and \code{"bcm"}: of a fit with
-#' \code{vcov_corrected = FALSE}). With probabilities estimated from \code{validation},
+#' \code{vcov_corrected = FALSE}; for \code{"onestep"}: the robust
+#' sandwich, not the inverse Hessian of \code{vcov()}). With probabilities
+#' estimated from \code{validation},
 #' \code{estfun()} returns the \code{"naive"}, \code{"bca"}, \code{"bcm"}
 #' and \code{"cs"} scores conditional on the estimates, and is an error for
-#' \code{"sub"}, whose estimating equation then differs on internal
-#' validation rows; use \code{vcov(fit, method = )} for the stacked sandwich
+#' \code{"sub"}, \code{"cs_akn"}, \code{"ec"}, \code{"il"} and
+#' \code{"onestep"}, whose estimating equations then involve the estimated
+#' probabilities (and differ on internal validation rows); use
+#' \code{vcov(fit, method = )} for the stacked sandwich
 #' that includes the uncertainty of the estimated probabilities.
 #'
 #' @param x An \code{mcglm} object.
 #' @param method One of \code{"naive"}, \code{"bca"}, \code{"bcm"},
-#'   \code{"cs"}, \code{"sub"}. Defaults to the method that
+#'   \code{"cs"}, \code{"sub"} and, for fits with known misclassification
+#'   probabilities, \code{"cs_akn"}, \code{"ec"}, \code{"il"} and
+#'   \code{"onestep"} (fixed mixture weights; not the gaussian family with
+#'   \code{homoskedastic = FALSE}). Defaults to the method that
 #'   \code{\link{coef.mcglm}} and \code{\link{vcov.mcglm}} use (the last
 #'   one fitted), so that \code{sandwich::sandwich(fit)} and
-#'   \code{coef(fit)} describe the same estimator. When that method is
-#'   \code{"cs_akn"}, \code{"ec"}, \code{"il"} or \code{"onestep"}, which
-#'   have no \code{estfun()} method, the last fitted method that has one
-#'   is used instead and a message names it (an error only when none was
-#'   fitted); the result then describes that method, not the one of
-#'   \code{coef(fit)}.
+#'   \code{coef(fit)} describe the same estimator. When that method has no
+#'   estimating functions in this fit -- \code{"cs_akn"}, \code{"ec"},
+#'   \code{"il"} or \code{"onestep"} with a \code{validation} sample,
+#'   whose equations involve the estimated probabilities, and
+#'   \code{"onestep"} with free mixture weights -- the last fitted method
+#'   that has them is used instead and a message names it (an error only
+#'   when none was fitted); the result then describes that method, not the
+#'   one of \code{coef(fit)}.
 #' @param ... Unused.
 #' @return An \eqn{n \times p} numeric matrix. With frequency weights the
 #'   rows are multiplied by the weights (the \pkg{sandwich} convention for
@@ -72,6 +102,15 @@ estfun.mcglm <- function(x, method = NULL, ...) {
   method <- .mcglm_sandwich_method(x, method)
   psi <- .mcglm_sandwich_coef(x, method)
   fam <- .normalize_family(x$family)
+
+  if (method %in% c("cs_akn", "ec", "il", "onestep")) {
+    ef <- if (method == "cs_akn")
+      .akn_phi(psi, x$y, .mcglm_akn_known_surrogate(x), x$x, x$K, fam) else
+      .mcglm_sandwich_lik(x, method, psi)$U
+    if (!is.null(x$weights)) ef <- x$weights * ef
+    colnames(ef) <- names(stats::coef(x, method = method))
+    return(ef)
+  }
 
   eta   <- .mcglm_linear_predictor(x, psi)
   resid <- x$y - fam$linkinv(eta)
@@ -105,7 +144,10 @@ estfun.mcglm <- function(x, method = NULL, ...) {
 #' probabilities only), each evaluated at that method's coefficients, and
 #' \eqn{\hat I^{-1}} at the naive estimate for \code{"naive"},
 #' \code{"bca"} and \code{"bcm"} (the drifting-regime variance; see
-#' \code{\link{estfun.mcglm}}).
+#' \code{\link{estfun.mcglm}}). For \code{"cs_akn"} it is the inverse of
+#' the corrected information, and for \code{"ec"}, \code{"il"} and
+#' \code{"onestep"} the inverse of the observed information of the induced
+#' likelihood (Louis' identity), with the gaussian scale profiled out.
 #'
 #' @param x An \code{mcglm} object.
 #' @param method As in \code{\link{estfun.mcglm}}.
@@ -123,6 +165,21 @@ bread.mcglm <- function(x, method = NULL, ...) {
   psi <- .mcglm_sandwich_coef(x, method)
   fam <- .normalize_family(x$family)
   wt  <- x$weights
+
+  if (method %in% c("cs_akn", "ec", "il", "onestep")) {
+    J <- if (method == "cs_akn") {
+      # mean over the weight sum, as the helpers below
+      Jm <- .akn_information(psi, x$y, .mcglm_akn_known_surrogate(x), x$x,
+                             x$K, fam, wt = wt)
+      if (is.null(wt)) Jm else Jm * (sum(wt) / x$n)
+    } else {
+      -.mcglm_sandwich_lik(x, method, psi)$J / x$n
+    }
+    B <- solve(J)
+    nms <- names(stats::coef(x, method = method))
+    dimnames(B) <- list(nms, nms)
+    return(B)
+  }
 
   if (x$K == 2L) {
     J <- .mcglm_compute_Ihat(psi, x$xi_hat, fam$mu.eta, wt = wt)
@@ -166,16 +223,55 @@ bread.mcglm <- function(x, method = NULL, ...) {
     list(Pi = mc$Pi_rows, pi_z = mc$pi_rows)
 }
 
+#' Methods of a fit that have estimating functions
+#'
+#' \code{"naive"}, \code{"bca"}, \code{"bcm"}, \code{"cs"} and
+#' \code{"sub"} always (\code{"sub"} stops later with a validation
+#' sample); \code{"cs_akn"}, \code{"ec"}, \code{"il"} and fixed-weight
+#' \code{"onestep"} when the misclassification probabilities are known,
+#' so that the method is an M-estimator in the regression parameters (and
+#' the gaussian scale).
+#' @return Named character vector: the supported methods, and as attribute
+#'   \code{"why"} the reason for each unsupported one.
+#' @keywords internal
+.mcglm_sandwich_supported <- function(x) {
+  supported <- c("naive", "bca", "bcm", "cs", "sub")
+  why <- character()
+  known <- identical(x$validation_design, "known")
+  for (m in c("cs_akn", "ec", "il"))
+    if (known) supported <- c(supported, m) else
+      why[[m]] <- paste0("with a validation sample its estimating equation ",
+                         "involves the estimated probabilities")
+  why[["onestep"]] <- if (!known)
+    "with a validation sample its covariance is a stacked sandwich" else
+    if (!isTRUE(x$fix_omega))
+      "with free mixture weights it has no per-row scores here" else
+    if (is.null(x$onestep_par))
+      "the fit does not store its nuisance parameters" else
+    if (!isTRUE(x$onestep_par$homoskedastic) &&
+        identical(.normalize_family(x$family)$family, "gaussian"))
+      "with homoskedastic = FALSE it has no per-row scores here" else ""
+  if (!nzchar(why[["onestep"]])) {
+    supported <- c(supported, "onestep")
+    why <- why[names(why) != "onestep"]
+  }
+  structure(supported, why = why)
+}
+
 #' Method for estfun() and bread(): the one given, or the default method
 #' of coef() and vcov()
 #'
 #' The default must be the estimator that \code{coef()} returns: falling
 #' back on another fitted method would pair one estimator's coefficients
 #' with another's sandwich in \code{sandwich::sandwich(fit)} or
-#' \code{lmtest::coeftest(fit, vcov. = sandwich::sandwich)}.
+#' \code{lmtest::coeftest(fit, vcov. = sandwich::sandwich)}. When the
+#' default method has no estimating functions in this fit, the fallback is
+#' named in a message.
 #' @keywords internal
 .mcglm_sandwich_method <- function(x, method = NULL) {
-  supported <- c("naive", "bca", "bcm", "cs", "sub")
+  supported <- .mcglm_sandwich_supported(x)
+  why <- attr(supported, "why")
+  supported <- as.character(supported)
   if (is.null(method)) {
     method <- .mcglm_default_method(x)
     if (!method %in% supported) {
@@ -183,16 +279,80 @@ bread.mcglm <- function(x, method = NULL, ...) {
       if (!length(fitted))
         stop("estfun() and bread() are available for methods ",
              paste0("'", supported, "'", collapse = ", "),
-             "; none was fitted (use vcov(fit) for the covariance of '",
-             method, "').", call. = FALSE)
+             " in this fit; none was fitted (use vcov(fit) for the ",
+             "covariance of '", method, "').", call. = FALSE)
       used <- fitted[length(fitted)]
       message("estfun()/bread(): method '", method, "' (the one coef() and ",
               "vcov() use) has no estimating functions here; those of '",
               used, "' are returned. Give method = to choose.")
       method <- used
     }
+    return(method)
   }
-  match.arg(method, supported)
+  method <- match.arg(method, c(supported, names(why)))
+  if (!method %in% supported)
+    stop("estfun() and bread() are not available for method '", method,
+         "' in this fit: ", why[[method]], ". Use vcov(fit, method = '",
+         method, "').", call. = FALSE)
+  if (!method %in% names(x$coefficients))
+    stop("Method '", method, "' was not fit. Available: ",
+         paste(names(x$coefficients), collapse = ", "), call. = FALSE)
+  method
+}
+
+#' The unbiased surrogate of a cs_akn fit with known probabilities
+#' @keywords internal
+.mcglm_akn_known_surrogate <- function(x) {
+  mc <- x$misclass
+  if (is.null(mc$Pi))     # per-observation p01, p10 (K = 2)
+    return(matrix((x$z_hat - mc$p01) / (1 - mc$p01 - mc$p10), ncol = 1L))
+  Q <- .akn_build_Q(mc$Pi, x$K)
+  .akn_unbiased_surrogate(x$z_hat, Q$Q_inv, Q$p0, x$K)
+}
+
+#' Scores and observed information of the induced likelihood
+#'
+#' The estimating functions of \code{"ec"} and \code{"il"} with known
+#' misclassification probabilities, and of \code{"onestep"} with fixed
+#' mixture weights (the same likelihood): the posterior mean of the
+#' complete-data score, with the Jacobian of Louis' identity. For the
+#' gaussian family \eqn{\tau = \log\sigma} is profiled out, which leaves
+#' the regression block of the sandwich unchanged: with \eqn{a =
+#' J_{\psi\tau} / J_{\tau\tau}}, the rows are \eqn{U_\psi - a U_\tau} and
+#' the Jacobian is the Schur complement \eqn{J_{\psi\psi} - a
+#' J_{\tau\psi}}.
+#' @param x An \code{mcglm} object.
+#' @param method \code{"ec"}, \code{"il"} or \code{"onestep"}.
+#' @param psi Its regression coefficients.
+#' @return List with \code{U} (n x p rows, unweighted) and \code{J} (p x p
+#'   Jacobian of the weighted sum of the rows).
+#' @keywords internal
+.mcglm_sandwich_lik <- function(x, method, psi) {
+  mc <- x$misclass
+  model <- .mcglm_ec_model(x$y, x$x, x$K, x$family)
+  p <- x$p
+  theta <- psi
+  if (model$has_sigma) {
+    tau <- if (method == "onestep") x$onestep_par$theta[p + 1L] else
+      log(x$nuisance[[method]]$sigma)
+    if (length(tau) != 1L || !is.finite(tau))
+      stop("The fit does not hold the residual scale of method '", method,
+           "'; refit to use estfun() and bread().", call. = FALSE)
+    theta <- c(psi, tau)
+  }
+  Wi <- .mcglm_known_Wi(x$z_hat, x$K, Pi = mc$Pi, p01 = mc$p01, p10 = mc$p10,
+                        pi_z = mc$pi_z)
+  w <- if (is.null(x$weights)) rep(1, x$n) else x$weights
+  parts <- .mcglm_ec_parts(theta, model, prior = Wi, w = w, jac = TRUE)
+  U <- parts$U
+  J <- parts$J
+  if (model$has_sigma) {
+    i <- seq_len(p)
+    a <- J[i, p + 1L] / J[p + 1L, p + 1L]
+    U <- U[, i, drop = FALSE] - outer(U[, p + 1L], a)
+    J <- J[i, i, drop = FALSE] - outer(a, J[p + 1L, i])
+  }
+  list(U = U, J = J)
 }
 
 #' Coefficients at which estfun() and bread() are evaluated: the naive

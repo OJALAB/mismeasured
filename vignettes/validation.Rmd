@@ -368,10 +368,15 @@ size as fixed. For an internal audit drawn as a simple random or
 proxy-stratified sample they use the finite-population (two-phase)
 variance; with `weights = ` an internal audit is taken as drawn
 independently unit by unit (Poisson sampling). For an *external* audit
-with unequal weights the size is taken as fixed: if it was itself random
-(Poisson sampling), the HT total also varies with the realised size and
-its standard error is too small (by about 15% in our simulations), which
-the Hajek ratio avoids.
+with unequal weights the size is taken as fixed by default. If it was
+itself random (each unit of the frame drawn independently with its own
+probability), the HT total also varies with the realised size and the
+default standard error is too small (by about 20% in our simulations):
+declare the design with `validation_sample(..., sampling = "poisson")`,
+which gives the HT prevalence the variance of Poisson sampling from the
+frame of `N` units (delta method, bootstrap and posterior alike). The
+Hajek ratio does not depend on the realised size and is the same under
+both declarations.
 
 ## Scenario 6: external audit stratified by predicted class
 

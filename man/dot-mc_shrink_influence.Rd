@@ -4,7 +4,7 @@
 \alias{.mc_shrink_influence}
 \title{Derivatives of the empirical-Bayes estimate in the audit's counts}
 \usage{
-.mc_shrink_influence(C, shrink, control, P_main = NULL)
+.mc_shrink_influence(C, shrink, control, P_main = NULL, penalty_at = NULL)
 }
 \arguments{
 \item{C}{K x K counts normalised to the number of validation units.}
@@ -15,6 +15,12 @@
 
 \item{P_main}{Weighted main-study proxy counts (length K) for
 \code{target = "main"}.}
+
+\item{penalty_at}{Optional K x K matrix \eqn{\Pi}. When given, the
+derivatives are those of the shrinkage penalty
+\eqn{c(C)\{T(C) - \Pi\}} (free entries) at this fixed \eqn{\Pi}
+instead of those of the estimate: the dependence on the audit of the
+prior that the induced likelihood adds to its \eqn{\Pi} score.}
 }
 \value{
 List with \code{JC} (K(K-1) x K^2) and \code{JP} (K(K-1) x K, or
@@ -30,7 +36,12 @@ study's proxy counts. The concentration contributes
 \eqn{(\partial\hat\Pi/\partial\log c)\,(d\log c / dC)} with
 \eqn{d\log c/dC = -(\partial s/\partial C)/(\partial s/\partial\log c)}
 from its score \eqn{s} (\code{.mc_shrink_score}); it is held fixed when
-given by the user or estimated at a bound. The pilot concentration of
+given by the user or estimated at a bound. With a given target matrix
+and the concentration at its upper bound the estimate is the target and
+does not vary with the audit at all: the derivative returned is then
+that of the unshrunk column proportions (\code{.mc_shrink_at_target}),
+so that the standard errors are those of the audit's own estimate
+rather than zero. The pilot concentration of
 \code{target = "main"} is held fixed. Derivatives are central
 differences of closed-form functions; cells without units do not matter
 (no unit contributes to them) and are skipped.

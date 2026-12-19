@@ -111,11 +111,14 @@ finite-population factor \eqn{1 - n_h / N_h}; with user-supplied
 probabilities \eqn{1 / d_i} (Poisson sampling), for which the unit-level
 meat is exact; it is conservative if such weights describe fixed stratum
 sizes. The covariance propagated into \code{\link{mcglm}} for an
-internal audit uses the unit-level meat throughout. Horvitz--Thompson
+internal audit uses the same two-phase meat. Horvitz--Thompson
 standard errors of an external sample with unequal \code{weights}
-assume a fixed sample size (with-replacement approximation); if the
-sample size is random (Poisson sampling) they are too small, and the
-default Hajek estimator should be used.
+assume a fixed sample size (with-replacement approximation) by default;
+if the sample size was random (every frame unit drawn independently)
+they are too small unless the design is declared with
+\code{validation_sample(sampling = "poisson")}, which adds the
+variation of the realised size (the frame units that were not drawn).
+The default Hajek estimator needs no such declaration.
 }
 \examples{
 set.seed(1)

@@ -171,7 +171,7 @@ test_that("validated il maximises the joint likelihood; sandwich reference", {
               log(pi[-1L] / pi[1L]))
     zv <- d$v$z
     zhv <- if (internal) d$z_hat[d$v$index] else d$v$z_hat
-    unit_ll <- function(f) {
+    unit_ll <- function(f, audited = TRUE) {
       t <- f[seq_len(q)]
       a <- rbind(0, matrix(f[q + seq_len(K * s)], s, K))
       P <- exp(a) / rep(colSums(exp(a)), each = K)
@@ -180,6 +180,7 @@ test_that("validated il maximises the joint likelihood; sandwich reference", {
       lf <- .ei_logf(t, d)
       ll <- log(rowSums(exp(lf) * P[d$z_hat + 1L, , drop = FALSE] *
                           rep(pr, each = n)))
+      if (internal && !audited) return(ll)
       if (internal) {
         idx <- d$v$index
         ll[idx] <- lf[cbind(idx, zv + 1L)] +
@@ -192,7 +193,10 @@ test_that("validated il maximises the joint likelihood; sandwich reference", {
     G <- .ei_grad_rows(unit_ll, full)
     expect_lt(max(abs(colSums(G))), 1e-4 * n)
     A <- .ei_jac(function(f) colSums(.ei_grad_rows(unit_ll, f)), full)
-    V <- solve(A) %*% crossprod(G) %*% t(solve(A))
+    B <- if (internal) .ref_two_phase_meat(
+      G, .ei_grad_rows(function(f) unit_ll(f, audited = FALSE), full),
+      d$v$index) else crossprod(G)
+    V <- solve(A) %*% B %*% t(solve(A))
     p <- length(coef(fit, method = "il"))
     expect_equal(unname(vcov(fit, method = "il")), V[seq_len(p), seq_len(p)],
                  tolerance = 2e-3, label = paste(cfg, collapse = " "))

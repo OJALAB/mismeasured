@@ -172,9 +172,11 @@ print.mc_diagnostics <- function(x, ...) {
 #' the range by more than two standard errors means that \eqn{\Pi} does not
 #' fit this study (it does not transport, or the errors are differential);
 #' one outside by less is a mean on the boundary within sampling noise.
-#' \code{sub}, \code{cs} and \code{cs_akn} solve the same system in a
-#' class-saturated model, so they have no root when a class mean is
-#' outside the range.
+#' In a class-saturated model \code{sub}, \code{cs} and \code{cs_akn}
+#' solve class-mean equations of this kind, and exactly this system when
+#' the prevalence is \eqn{\Pi^{-1}} times the proxy shares (otherwise
+#' their class means differ slightly from \eqn{\tilde\mu}); they have no
+#' root when a class mean is outside the range.
 #' @param y,z_hat,w Outcome, 0-based proxy codes and frequency weights.
 #' @param K Number of categories.
 #' @param Pi,pi Misclassification matrix and prevalence (averages for

@@ -343,8 +343,14 @@ An object of class \code{"mcglm"} with components:
       log-likelihood, full optimized parameter count, variance, and
       whether the mixture weights were fixed (when \code{onestep} is
       fit).}
-    \item{na.action}{Row numbers dropped for a missing response (absent
-      when there are none).}
+    \item{onestep_par}{The optimised parameter vector of
+      \code{"onestep"} (\code{theta}: coefficients, free mixture weights
+      if any, log residual scale for the gaussian family) and
+      \code{homoskedastic}; used by \code{estfun()} and
+      \code{bread()}.}
+    \item{na.action}{Row numbers dropped for a missing value in the
+      response, the proxy or a covariate (absent when there are
+      none).}
     \item{trials}{For a grouped binomial response: \code{n}, the number
       of rows of the data, and \code{row}, the data row of each 0/1 row
       of the fit.}

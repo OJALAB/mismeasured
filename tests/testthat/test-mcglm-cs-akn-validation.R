@@ -57,7 +57,7 @@ test_that("validated cs_akn matches an independent stacked reference", {
     zhv <- if (internal) d$z_hat[d$v$index] else d$v$z_hat
     Pi_hat <- unname(fit$nuisance$cs_akn$Pi)
     linkinv <- if (d$family == "poisson") exp else plogis
-    rows <- function(full) {
+    rows <- function(full, audited = TRUE) {
       b <- full[seq_len(p)]
       Pi <- rbind(1 - colSums(matrix(full[p + seq_len(K * s)], s, K)),
                   matrix(full[p + seq_len(K * s)], s, K))
@@ -71,7 +71,9 @@ test_that("validated cs_akn matches an independent stacked reference", {
       }
       nuis <- do.call(cbind, lapply(0:s, function(l)
         sapply(seq_len(s), function(j) (zv == l) * ((zhv == j) - Pi[j + 1L, l + 1L]))))
-      if (internal) {
+      if (internal && !audited) {
+        cbind(U, matrix(0, n, K * s))
+      } else if (internal) {
         idx <- d$v$index
         xi <- cbind(outer(zv, seq_len(s), "==") * 1, d$x[idx, , drop = FALSE])
         U[idx, ] <- xi * (d$y[idx] - linkinv(drop(xi %*% b)))
@@ -90,7 +92,10 @@ test_that("validated cs_akn matches an independent stacked reference", {
       h <- 1e-6; e <- replace(numeric(length(full)), k, h)
       (colSums(rows(full + e)) - colSums(rows(full - e))) / (2 * h)
     }, numeric(length(full)))
-    V <- solve(A) %*% crossprod(G) %*% t(solve(A))
+    B <- if (internal)
+      .ref_two_phase_meat(G, rows(full, audited = FALSE), d$v$index) else
+        crossprod(G)
+    V <- solve(A) %*% B %*% t(solve(A))
     expect_equal(unname(vcov(fit, method = "cs_akn")), V[seq_len(p), seq_len(p)],
                  tolerance = 1e-5, label = paste(cfg, collapse = " "))
   }

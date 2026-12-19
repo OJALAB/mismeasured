@@ -68,6 +68,16 @@
 #'   from the main-study proxies for internal validation with
 #'   \code{strata = "z_hat"}; otherwise required when \code{strata} is
 #'   given without \code{weights}.
+#' @param sampling How an external audit with design \code{weights} was
+#'   drawn; it matters only for the standard errors of
+#'   \code{estimator = "ht"}. \code{"fixed"} (default): a sample of fixed
+#'   size (the with-replacement approximation). \code{"poisson"}: every
+#'   unit of the frame was included independently with probability
+#'   \eqn{1 / d_i}, so the sample size is random and the Horvitz--Thompson
+#'   total varies with it; the variance then counts the \eqn{N - n} frame
+#'   units that were not drawn. Ratio (Hajek) estimates, and so
+#'   \eqn{\hat\Pi}, have the same standard errors under both. Internal
+#'   audits with \code{weights} are always treated as drawn unit by unit.
 #' @param data Optional data frame with the covariates of an external
 #'   validation sample (one row per unit), needed when
 #'   \code{misclass_formula} or \code{prevalence_formula} (see
@@ -89,8 +99,10 @@
 #' @export
 validation_sample <- function(z, z_hat = NULL, index = NULL, weights = NULL,
                               strata = NULL, estimator = c("hajek", "ht"),
-                              N = NULL, N_strata = NULL, data = NULL) {
+                              N = NULL, N_strata = NULL, data = NULL,
+                              sampling = c("fixed", "poisson")) {
   estimator <- match.arg(estimator)
+  sampling <- match.arg(sampling)
   nv <- length(z)
   is_labels <- function(v) {
     is.null(dim(v)) && length(v) == nv && !anyNA(v) &&
@@ -150,6 +162,20 @@ validation_sample <- function(z, z_hat = NULL, index = NULL, weights = NULL,
     stop("estimator = 'ht' with an external validation sample needs the ",
          "frame size N (or N_strata).", call. = FALSE)
 
+  if (sampling == "poisson") {
+    if (!is.null(index))
+      stop("sampling = 'poisson' describes an external audit; an internal ",
+           "audit with weights is already treated as drawn unit by unit.",
+           call. = FALSE)
+    if (is.null(weights) || !is.null(strata))
+      stop("sampling = 'poisson' needs the design weights (inverse ",
+           "inclusion probabilities) of the audited units and no strata.",
+           call. = FALSE)
+    if (estimator == "ht" && is.null(N))
+      stop("sampling = 'poisson' with estimator = 'ht' needs the frame ",
+           "size N.", call. = FALSE)
+  }
+
   as_label <- function(v) if (is.numeric(v)) as.character(as.integer(v)) else
     as.character(v)
   label_order <- unique(c(if (is.factor(z)) levels(z),
@@ -164,6 +190,7 @@ validation_sample <- function(z, z_hat = NULL, index = NULL, weights = NULL,
                  strata = if (strata_type == "user") strata else NULL,
                  strata_type = strata_type, estimator = estimator,
                  N = N, N_strata = N_strata, n = nv, data = data,
+                 sampling = sampling,
                  type = if (is.null(index)) "external" else "internal"),
             class = "mc_validation")
 }
@@ -192,8 +219,9 @@ print.mc_validation <- function(x, ...) {
                      user = "stratified", none = NULL))
   cat(sprintf("Validation sample (%s): n = %d, %s, %s estimator\n",
               x$type, x$n,
-              if (length(design)) paste(design, collapse = ", ") else
-                "simple random sample",
+              if (length(design)) paste(c(design, if (identical(
+                x$sampling, "poisson")) "Poisson sampling"),
+                collapse = ", ") else "simple random sample",
               if (x$estimator == "ht") "Horvitz-Thompson" else "Hajek"))
   if (!is.null(x$z_hat)) {
     print(table(z_hat = x$z_hat, z = x$z))
@@ -277,7 +305,8 @@ print.mc_validation <- function(x, ...) {
 #'   \code{index}, \code{n}, \code{d} (design weights), \code{w_v}
 #'   (frequency weights of validation rows), \code{strata} (factor or
 #'   \code{NULL}), \code{N}, \code{N_h} (frame size per validation unit's
-#'   stratum), \code{estimator}, \code{user_weights} and \code{levels}.
+#'   stratum), \code{estimator}, \code{user_weights}, \code{sampling}
+#'   and \code{levels}.
 #' @keywords internal
 .mc_bind_validation <- function(val, z_hat, K, wt = NULL,
                                 levels = as.character(seq_len(K) - 1L)) {
@@ -375,5 +404,6 @@ print.mc_validation <- function(x, ...) {
        z = z, proxy = proxy, index = index, n = nv, d = d, w_v = w_v,
        strata = strata, N = N, N_h = N_h, estimator = val$estimator,
        user_weights = user_weights, strata_type = val$strata_type,
+       sampling = if (is.null(val$sampling)) "fixed" else val$sampling,
        levels = levels)
 }

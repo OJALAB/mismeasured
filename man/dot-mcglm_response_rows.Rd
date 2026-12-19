@@ -4,7 +4,7 @@
 \alias{.mcglm_response_rows}
 \title{Rows of an mcglm() fit}
 \usage{
-.mcglm_response_rows(formula, data, family, weights)
+.mcglm_response_rows(formula, data, family, weights, z_hat = NULL, x = NULL)
 }
 \arguments{
 \item{formula}{The model formula, or the response vector (matrix
@@ -13,21 +13,27 @@ interface).}
 \item{data}{The data frame of the formula interface.}
 
 \item{family, weights}{As in \code{mcglm()}.}
+
+\item{z_hat, x}{Proxy and covariate matrix of the matrix interface.}
 }
 \value{
 \code{NULL} when the rows are used as they are, otherwise a list
   with \code{n} (rows given), \code{row} (source row of each row of the
-  fit), \code{dropped} (rows with a missing response), \code{name} (the
+  fit), \code{dropped} (rows with a missing value), \code{missing} (their
+  number by source: response, proxy, covariates), \code{name} (the
   response column) and, for a grouped response, the 0/1 response
-  \code{y} and the frequency weights \code{wt}.
+  \code{y}, the frequency weights \code{wt} and, for \code{cbind()}, the
+  \code{formula} with the response replaced by the column \code{name}.
 }
 \description{
-\code{mcglm()} drops the rows whose response is \code{NA} or
-\code{NaN}, as \code{glm()} does under the default
-\code{na.action = na.omit} (\code{options(na.action = "na.fail")} makes
-them an error instead), and turns a grouped binomial response -- a
-proportion with a whole number of successes in \code{weights} = trials
--- into its 0/1 rows: \code{y = 1} with frequency weight successes and
-\code{y = 0} with frequency weight failures.
+\code{mcglm()} drops the rows with a missing value (\code{NA} or
+\code{NaN}) in the response, the \code{mc()} variable or a covariate, as
+\code{glm()} does under the default \code{na.action = na.omit}
+(\code{options(na.action = "na.fail")} makes them an error instead), and
+turns a grouped binomial response into its 0/1 rows: \code{y = 1} with
+frequency weight successes and \code{y = 0} with frequency weight
+failures. A grouped response is \code{cbind(successes, failures)} in a
+formula, or a proportion with a whole number of successes in
+\code{weights} = trials.
 }
 \keyword{internal}

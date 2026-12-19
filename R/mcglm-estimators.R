@@ -102,6 +102,26 @@
   list(coefficients = psi, converged = converged, iterations = iter)
 }
 
+#' Newton step of BCM, refused when the Jacobian is numerically singular
+#'
+#' \code{solve()} stops only for an exactly singular matrix; a Jacobian
+#' \eqn{\hat I + \hat M} that is singular up to rounding returns a step of
+#' the order of 1e14, which would be reported as the estimate. The
+#' reciprocal condition number is taken after scaling by the diagonal of
+#' the information, so that the scale of the covariates does not matter.
+#' @param J The Jacobian \eqn{\hat I + \hat M}.
+#' @param Phi The drift-corrected mean score.
+#' @param I_hat The naive information (for the scaling).
+#' @return The step \eqn{J^{-1}\Phi}; an error when \code{J} is singular.
+#' @keywords internal
+.mcglm_solve_jacobian <- function(J, Phi, I_hat) {
+  d <- sqrt(pmax(diag(I_hat), .Machine$double.xmin))
+  if (!all(is.finite(J)) || !all(is.finite(d)) ||
+      rcond(J / tcrossprod(d)) < 1e-10)
+    stop("the Jacobian of the drift-corrected score is singular")
+  solve(J, Phi)
+}
+
 #' Multiplicative bias correction (BCM) for binary misclassification
 #'
 #' With \code{iterate = TRUE}, a Newton iteration that does not converge
@@ -129,7 +149,7 @@
     I_hat <- .mcglm_compute_Ihat(psi, xi_hat, fam$mu.eta, wt = wt)
     M_hat <- .mcglm_compute_Mhat_bin(psi, x, fam$linkinv, fam$mu.eta, c1, c2,
                                       wt = wt)
-    solve(I_hat + M_hat, Phi)
+    .mcglm_solve_jacobian(I_hat + M_hat, Phi, I_hat)
   }
   fit <- .mcglm_iterate_bcm(newton, psi_naive, iterate, max_iter, tol)
   if (iterate && !fit$converged) {
@@ -261,7 +281,7 @@
     M_hat <- .mcglm_compute_Mhat_multi(psi, x, K, fam$linkinv, Pi, pi_z, wt = wt,
                                         jacobian = jacobian,
                                         mu_dot_fun = fam$mu.eta)
-    solve(I_hat + M_hat, Phi)
+    .mcglm_solve_jacobian(I_hat + M_hat, Phi, I_hat)
   }
   fit <- .mcglm_iterate_bcm(newton, psi_naive, iterate, max_iter, tol)
   if (iterate && !fit$converged) {

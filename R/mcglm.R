@@ -139,8 +139,10 @@
 #' @section Grouped binomial responses and missing values:
 #' \code{weights} are frequencies: a row with weight \eqn{w} stands for
 #' \eqn{w} independent units with the same data. A binomial (or
-#' quasibinomial) response may also be given as in \code{glm()}, as the
-#' proportion of successes with \code{weights} = number of trials. It is
+#' quasibinomial) response may also be given as in \code{glm()}: as
+#' \code{cbind(successes, failures)} in a formula (frequency weights then
+#' multiply the counts), or as the proportion of successes with
+#' \code{weights} = number of trials. It is
 #' fitted as the equivalent 0/1 data -- for each row a row with \code{y =
 #' 1} and frequency weight successes and a row with \code{y = 0} and
 #' frequency weight failures -- so every method, its standard errors and
@@ -154,25 +156,31 @@
 #' (\code{trials$row} maps them to the rows of the data), while
 #' \code{fitted()} and \code{residuals()} have one value per row of the
 #' data; an internal \code{validation} unit is attached to both rows of
-#' its data row. A \code{cbind(successes, failures)} response is not
-#' supported. A response strictly between 0 and 1 for which
+#' its data row. A row of a \code{cbind()} response without trials
+#' contributes nothing and has \code{NA} fitted values and residuals. A
+#' response strictly between 0 and 1 for which
 #' \code{weights * y} is not a whole number of successes (or without
 #' weights) is a fractional response: the estimating-equation methods are
 #' then quasi-likelihood fits with weights read as frequencies (a warning
 #' says so when weights are given), \code{"onestep"} warns that it has no
 #' likelihood, and \code{"ec"} and \code{"il"} are an error.
 #'
-#' Rows whose response is \code{NA} are dropped, as \code{glm()} does
+#' Rows with a missing value (\code{NA}) in the response, in the
+#' \code{mc()} variable (\code{z_hat}) or in a covariate (\code{x}) are
+#' dropped, as \code{glm()} does
 #' under the default \code{na.action}, together with their \code{weights},
 #' their per-observation \code{p01}, \code{p10} and \code{pi_z} and their
 #' entry in an internal \code{validation} sample (whose \code{index} is
 #' renumbered); the fit is identical to one on the complete rows, and
-#' \code{na.action} in the result lists the dropped rows. The matrix
+#' \code{na.action} in the result lists the dropped rows (its attribute
+#' \code{"missing"} counts them by source) and \code{print()} reports
+#' them. The matrix
 #' interface says how many rows were dropped; \code{options(na.action =
 #' "na.fail")} makes them an error. An \code{estimate_mc()} object built
 #' on an internal validation sample cannot follow dropped rows and is an
-#' error in that case. Missing values in the proxy or the covariates
-#' remain an error.
+#' error in that case. Missing \code{weights}, missing values in the
+#' variables of \code{misclass_formula} or \code{prevalence_formula}, and
+#' missing values in \code{newdata} of \code{predict()} remain errors.
 #'
 #' \emph{Auto-derivations performed by} \code{mcglm}\emph{:}
 #' \itemize{
@@ -529,8 +537,14 @@
 #'       log-likelihood, full optimized parameter count, variance, and
 #'       whether the mixture weights were fixed (when \code{onestep} is
 #'       fit).}
-#'     \item{na.action}{Row numbers dropped for a missing response (absent
-#'       when there are none).}
+#'     \item{onestep_par}{The optimised parameter vector of
+#'       \code{"onestep"} (\code{theta}: coefficients, free mixture weights
+#'       if any, log residual scale for the gaussian family) and
+#'       \code{homoskedastic}; used by \code{estfun()} and
+#'       \code{bread()}.}
+#'     \item{na.action}{Row numbers dropped for a missing value in the
+#'       response, the proxy or a covariate (absent when there are
+#'       none).}
 #'     \item{trials}{For a grouped binomial response: \code{n}, the number
 #'       of rows of the data, and \code{row}, the data row of each 0/1 row
 #'       of the fit.}
@@ -680,21 +694,25 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                   mc_control = control_mc()) {
 
   cl <- match.call()
-  # --- Rows of the fit. Rows with a missing response are dropped, as
-  # glm() does under the default na.action, and a grouped binomial response
-  # (successes / trials with weights = trials) becomes its 0/1 rows with
+  # --- Rows of the fit. Rows with a missing value in the response, the
+  # proxy or a covariate are dropped, as glm() does under the default
+  # na.action, and a grouped binomial response (cbind(successes, failures),
+  # or successes / trials with weights = trials) becomes its 0/1 rows with
   # frequency weights. Everything given per row follows. Done first, so
   # that the validation step and the replicate-based variances see the
   # same rows. ---
   na_omit <- NULL
   trials  <- NULL
-  rw <- .mcglm_response_rows(formula, data, family, weights)
+  formula_given <- formula
+  rw <- .mcglm_response_rows(formula, data, family, weights, z_hat = z_hat,
+                             x = x)
   if (!is.null(rw)) {
     n_all <- rw$n
     rows <- function(v) if (is.null(v) || length(v) != n_all || n_all == 1L)
       v else v[rw$row]
     if (inherits(formula, "formula")) {
       data <- data[rw$row, , drop = FALSE]
+      if (!is.null(rw[["formula"]])) formula <- rw[["formula"]]
       if (!is.null(rw$y)) data[[rw$name]] <- rw$y
     } else {
       formula <- if (is.null(rw$y)) formula[rw$row] else rw$y
@@ -702,9 +720,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       if (!is.null(x) && NROW(x) == n_all)
         x <- as.matrix(x)[rw$row, , drop = FALSE]
       if (length(rw$dropped))
-        message("mcglm(): ", length(rw$dropped), " row(s) with a missing ",
-                "response were dropped (n = ", n_all - length(rw$dropped),
-                ").")
+        message("mcglm(): ", .mcglm_missing_label(rw), " dropped (n = ",
+                n_all - length(rw$dropped), ").")
     }
     weights <- if (is.null(rw$wt)) rows(weights) else rw$wt
     p01  <- rows(p01)
@@ -716,7 +733,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
         validation <- .mc_rows_validation(val, rw$row)
     }
     if (length(rw$dropped))
-      na_omit <- structure(rw$dropped, class = "omit")
+      na_omit <- structure(rw$dropped, class = "omit", missing = rw$missing)
     if (!is.null(rw$y))
       trials <- list(n = n_all - length(rw$dropped),
                      row = match(rw$row, setdiff(seq_len(n_all), rw$dropped)))
@@ -729,7 +746,9 @@ mcglm <- function(formula, data = NULL, family = "poisson",
 
   # --- Dispatch: formula vs matrix interface ---
   if (inherits(formula, "formula")) {
-    formula_obj <- formula
+    # the formula as given: a cbind() response is fitted through a 0/1
+    # column of the expanded data
+    formula_obj <- formula_given
     caller_env <- parent.frame()
     # Offsets are never plumbed into the corrected estimators; reject
     # rather than silently fit without them.
@@ -771,8 +790,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   if (!is.null(rw) && inherits(validation, "mc_estimate") &&
       identical(validation$validation$type, "internal"))
     stop(if (length(na_omit))
-           paste0(length(na_omit), " row(s) with a missing response were ",
-                  "dropped") else
+           paste0(.mcglm_missing_label(rw), " dropped") else
            "The grouped binomial response is fitted as its 0/1 rows",
          ", but the estimate_mc() object was built on the original rows of ",
          "an internal validation sample. Give the validation sample itself ",
@@ -982,45 +1000,99 @@ mcglm <- function(formula, data = NULL, family = "poisson",
 
 #' Rows of an mcglm() fit
 #'
-#' \code{mcglm()} drops the rows whose response is \code{NA} or
-#' \code{NaN}, as \code{glm()} does under the default
-#' \code{na.action = na.omit} (\code{options(na.action = "na.fail")} makes
-#' them an error instead), and turns a grouped binomial response -- a
-#' proportion with a whole number of successes in \code{weights} = trials
-#' -- into its 0/1 rows: \code{y = 1} with frequency weight successes and
-#' \code{y = 0} with frequency weight failures.
+#' \code{mcglm()} drops the rows with a missing value (\code{NA} or
+#' \code{NaN}) in the response, the \code{mc()} variable or a covariate, as
+#' \code{glm()} does under the default \code{na.action = na.omit}
+#' (\code{options(na.action = "na.fail")} makes them an error instead), and
+#' turns a grouped binomial response into its 0/1 rows: \code{y = 1} with
+#' frequency weight successes and \code{y = 0} with frequency weight
+#' failures. A grouped response is \code{cbind(successes, failures)} in a
+#' formula, or a proportion with a whole number of successes in
+#' \code{weights} = trials.
 #' @param formula The model formula, or the response vector (matrix
 #'   interface).
 #' @param data The data frame of the formula interface.
 #' @param family,weights As in \code{mcglm()}.
+#' @param z_hat,x Proxy and covariate matrix of the matrix interface.
 #' @return \code{NULL} when the rows are used as they are, otherwise a list
 #'   with \code{n} (rows given), \code{row} (source row of each row of the
-#'   fit), \code{dropped} (rows with a missing response), \code{name} (the
+#'   fit), \code{dropped} (rows with a missing value), \code{missing} (their
+#'   number by source: response, proxy, covariates), \code{name} (the
 #'   response column) and, for a grouped response, the 0/1 response
-#'   \code{y} and the frequency weights \code{wt}.
+#'   \code{y}, the frequency weights \code{wt} and, for \code{cbind()}, the
+#'   \code{formula} with the response replaced by the column \code{name}.
 #' @keywords internal
-.mcglm_response_rows <- function(formula, data, family, weights) {
+.mcglm_response_rows <- function(formula, data, family, weights,
+                                 z_hat = NULL, x = NULL) {
   name <- NULL
-  y <- if (inherits(formula, "formula")) {
+  counts <- NULL          # cbind(successes, failures)
+  is_formula <- inherits(formula, "formula")
+  y <- if (is_formula) {
     if (!is.data.frame(data) || length(formula) < 3L) return(NULL)
-    name <- deparse(formula[[2L]])
-    if (length(name) != 1L) return(NULL)
-    data[[name]]
+    lhs <- formula[[2L]]
+    if (is.call(lhs) && identical(lhs[[1L]], as.name("cbind"))) {
+      counts <- .mcglm_cbind_response(lhs, data, environment(formula), family)
+      counts[, 1L] + counts[, 2L]       # NA where either count is missing
+    } else {
+      name <- .mcglm_response_name(lhs)
+      .mcglm_response_value(lhs, data, environment(formula))
+    }
   } else {
     formula
   }
   if (is.null(y) || !is.null(dim(y)) || !is.numeric(y)) return(NULL)
   n <- length(y)
-  keep <- !is.na(y)
+  na_y <- is.na(y)
+  na_z <- na_x <- rep(FALSE, n)
+  if (is_formula) {
+    mis <- .mcglm_formula_missing(formula, data)
+    if (!is.null(mis)) {
+      na_z <- mis$z
+      na_x <- mis$x
+    }
+  } else {
+    if (length(z_hat) == n && !is.factor(z_hat)) na_z <- is.na(z_hat)
+    if (!is.null(x) && NROW(x) == n && (is.numeric(x) || is.logical(x)))
+      na_x <- rowSums(is.na(as.matrix(x))) > 0
+  }
+  keep <- !(na_y | na_z | na_x)
+  missing <- c(response = sum(na_y), proxy = sum(na_z),
+               covariates = sum(na_x))
   if (!all(keep) && identical(getOption("na.action"), "na.fail"))
-    stop("The response has ", sum(!keep), " missing value(s) and ",
-         "options(na.action = \"na.fail\") is set.", call. = FALSE)
+    stop(if (missing[["proxy"]] == 0L && missing[["covariates"]] == 0L)
+           paste0("The response has ", sum(!keep), " missing value(s)") else
+           paste0(sum(!keep), " row(s) have missing values (",
+                  .mcglm_missing_counts(missing, is_formula), ")"),
+         " and options(na.action = \"na.fail\") is set.", call. = FALSE)
   row <- which(keep)
-  out <- list(n = n, row = row, dropped = which(!keep), name = name)
+  out <- list(n = n, row = row, dropped = which(!keep), name = name,
+              missing = missing, by_formula = is_formula)
 
   fam <- if (is.character(family) && identical(family, "multinomial")) "" else
     tryCatch(.normalize_family(family)$family, error = function(e) "")
   w <- if (is.numeric(weights) && length(weights) == n) weights[row] else NULL
+  if (!is.null(counts)) {
+    # cbind(successes, failures): frequency weights multiply the counts
+    if (!is.null(weights) && is.null(w))
+      stop("weights must be numeric of length ", n, ".", call. = FALSE)
+    s  <- counts[row, 1L]
+    f  <- counts[row, 2L]
+    if (!is.null(w)) {
+      if (any(!is.finite(w)) || any(w <= 0))
+        stop("weights must contain only finite positive values")
+      s <- s * w
+      f <- f * w
+    }
+    i1 <- which(s > 0)
+    i0 <- which(f > 0)
+    out$row <- row[c(i1, i0)]
+    out$y   <- rep(c(1, 0), c(length(i1), length(i0)))
+    out$wt  <- c(s[i1], f[i0])
+    out$name <- make.unique(c(names(data), ".mcglm_y"))[length(data) + 1L]
+    out$formula <- formula
+    out$formula[[2L]] <- as.name(out$name)
+    return(out)
+  }
   yk <- y[row]
   grouped <- fam %in% c("binomial", "quasibinomial") && !is.null(w) &&
     length(yk) && all(is.finite(yk)) && all(yk >= 0 & yk <= 1) &&
@@ -1038,6 +1110,122 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     return(NULL)
   }
   out
+}
+
+#' Response of the formula interface
+#'
+#' The left-hand side is a column of \code{data} or, as in \code{glm()}, an
+#' expression evaluated in it (e.g. \code{I(successes / trials)} or
+#' \code{log(y)}). A column whose name is the deparsed expression takes
+#' precedence, so that rows prepared by \code{.mcglm_response_rows} are
+#' found again.
+#' @param lhs The left-hand side of the formula.
+#' @param data,env Where it is evaluated.
+#' @return \code{.mcglm_response_name}: the label of the response.
+#'   \code{.mcglm_response_value}: its values, or \code{NULL} when it is
+#'   neither a column nor an expression that evaluates to one value per row.
+#' @keywords internal
+.mcglm_response_value <- function(lhs, data, env) {
+  y <- data[[.mcglm_response_name(lhs)]]
+  if (!is.null(y) || !is.call(lhs)) return(y)
+  y <- tryCatch(eval(lhs, data, env), error = function(e) NULL)
+  if (is.null(y) || !is.null(dim(y)) || length(y) != NROW(data)) return(NULL)
+  if (inherits(y, "AsIs")) y <- unclass(y)
+  y
+}
+
+#' @rdname dot-mcglm_response_value
+#' @keywords internal
+.mcglm_response_name <- function(lhs)
+  paste(deparse(lhs, width.cutoff = 500L), collapse = "")
+
+#' Counts of a cbind(successes, failures) response
+#'
+#' @param lhs The left-hand side of the formula, a call to \code{cbind}.
+#' @param data,env Where it is evaluated.
+#' @param family The family of the fit; it must be binomial.
+#' @return An n x 2 matrix of whole, non-negative counts (\code{NA} kept).
+#' @keywords internal
+.mcglm_cbind_response <- function(lhs, data, env, family) {
+  fam <- if (is.character(family) && identical(family, "multinomial")) "" else
+    tryCatch(.normalize_family(family)$family, error = function(e) "")
+  if (!fam %in% c("binomial", "quasibinomial"))
+    stop("A cbind(successes, failures) response needs family = binomial.",
+         call. = FALSE)
+  Y <- tryCatch(eval(lhs, data, env), error = function(e)
+    stop("The response ", deparse(lhs)[1L], " could not be evaluated: ",
+         conditionMessage(e), call. = FALSE))
+  if (!is.numeric(Y) || !is.matrix(Y) || ncol(Y) != 2L ||
+      nrow(Y) != nrow(data))
+    stop("A cbind() response must have two numeric columns, successes and ",
+         "failures, with one row per row of the data.", call. = FALSE)
+  ok <- !is.na(Y)
+  if (any(!is.finite(Y[ok])) || any(Y[ok] < 0) ||
+      any(abs(Y[ok] - round(Y[ok])) > 1e-8))
+    stop("The successes and failures of a cbind() response must be ",
+         "non-negative whole numbers.", call. = FALSE)
+  Y[ok] <- round(Y[ok])
+  unname(Y)
+}
+
+#' Rows of a formula fit with a missing proxy or covariate
+#'
+#' @param formula,data The model formula and its data.
+#' @return \code{NULL} when the formula cannot be read here (the parser
+#'   then reports why), otherwise a list of two logical vectors: \code{z}
+#'   (the \code{mc()} variable is missing) and \code{x} (a variable of the
+#'   other terms is missing).
+#' @keywords internal
+.mcglm_formula_missing <- function(formula, data) {
+  tryCatch({
+    tt <- stats::terms(formula, specials = "mc", data = data)
+    idx <- attr(tt, "specials")$mc
+    if (length(idx) != 1L) return(NULL)
+    mc_call <- as.list(attr(tt, "variables"))[-1L][[idx]]
+    z <- data[[as.character(mc_call[[2L]])]]
+    if (is.null(z)) return(NULL)
+    term <- which(attr(tt, "factors")[idx, , drop = TRUE] != 0)
+    x_terms <- stats::drop.terms(tt, term, keep.response = FALSE)
+    mf <- stats::model.frame(x_terms, data = data, na.action = stats::na.pass)
+    list(z = is.na(z),
+         x = if (ncol(mf)) !stats::complete.cases(mf) else rep(FALSE, nrow(data)))
+  }, error = function(e) NULL)
+}
+
+#' Wording for the rows dropped for missing values
+#' @param rw Value of \code{.mcglm_response_rows}.
+#' @keywords internal
+.mcglm_missing_label <- function(rw) {
+  k <- length(rw$dropped)
+  m <- rw$missing
+  if (is.null(m) || (m[["proxy"]] == 0L && m[["covariates"]] == 0L))
+    return(paste0(k, " row(s) with a missing response were"))
+  paste0(k, " row(s) with missing values (",
+         .mcglm_missing_counts(m, isTRUE(rw$by_formula)), ") were")
+}
+
+#' @rdname dot-mcglm_missing_label
+#' @param missing Number of rows by source.
+#' @param formula_interface Whether the fit used a formula.
+#' @keywords internal
+.mcglm_missing_counts <- function(missing, formula_interface = TRUE) {
+  lab <- c(response = "response",
+           proxy = if (formula_interface) "mc() variable" else "z_hat",
+           covariates = if (formula_interface) "covariates" else "x")
+  keep <- missing > 0L
+  paste0(lab[names(missing)[keep]], ": ", missing[keep], collapse = ", ")
+}
+
+#' Note on dropped rows for print() and summary()
+#' @param na_action The \code{na.action} component of a fit.
+#' @keywords internal
+.mcglm_dropped_note <- function(na_action) {
+  m <- attr(na_action, "missing")
+  k <- length(na_action)
+  if (is.null(m) || (m[["proxy"]] == 0L && m[["covariates"]] == 0L))
+    return(paste0(k, " row(s) dropped: missing response"))
+  paste0(k, " row(s) dropped: missing values (",
+         .mcglm_missing_counts(m), ")")
 }
 
 #' Internal validation sample for the rows of the fit
@@ -1154,8 +1342,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
 
   lhs <- formula[[2]]
   # Extract response (optional for prediction on new data)
-  y_name <- deparse(lhs)
-  y <- data[[y_name]]
+  y_name <- .mcglm_response_name(lhs)
+  y <- .mcglm_response_value(lhs, data, env)
   if (is.null(y) && require_y)
     stop("Response variable '", y_name, "' not found in data.")
 
@@ -1610,6 +1798,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   onestep_vcov   <- NULL
   onestep_loglik <- NULL
   onestep_npar   <- NULL
+  onestep_theta  <- NULL
   naive_glm_fit  <- NULL
 
   if (is_multinomial) {
@@ -1628,6 +1817,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       onestep_vcov    <- os$vcov
       onestep_loglik  <- os$loglik
       onestep_npar    <- os$npar
+      onestep_theta   <- os$par
     }
 
   } else if (is_binary) {
@@ -1661,6 +1851,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       onestep_vcov    <- os$vcov
       onestep_loglik  <- os$loglik
       onestep_npar    <- os$npar
+      onestep_theta   <- os$par
     }
 
   } else {
@@ -1698,6 +1889,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
       onestep_vcov    <- os$vcov
       onestep_loglik  <- os$loglik
       onestep_npar    <- os$npar
+      onestep_theta   <- os$par
     }
   }
 
@@ -2067,6 +2259,11 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     out$vcov_onestep   <- onestep_vcov  # kept for backwards compatibility
     out$loglik_onestep <- onestep_loglik
     out$npar_onestep   <- onestep_npar
+    # the optimised parameter vector (coefficients, free mixture weights,
+    # log residual scale), for estfun() and bread()
+    if (!is_multinomial)
+      out$onestep_par <- list(theta = onestep_theta,
+                              homoskedastic = isTRUE(homoskedastic))
   }
 
   structure(out, class = "mcglm")
@@ -2137,8 +2334,7 @@ print.mcglm <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
     cat("(grouped binomial response: ", x$trials$n, " rows fitted as ",
         x$n, " 0/1 rows with frequency weights)\n", sep = "")
   if (length(x$na.action))
-    cat("(", length(x$na.action), " row(s) dropped: missing response)\n",
-        sep = "")
+    cat("(", .mcglm_dropped_note(x$na.action), ")\n", sep = "")
   invisible(x)
 }
 
@@ -2300,8 +2496,7 @@ print.summary.mcglm <- function(x,
         sep = "")
   }
   if (length(x$na.action))
-    cat("(", length(x$na.action), " row(s) dropped: missing response)\n",
-        sep = "")
+    cat("(", .mcglm_dropped_note(x$na.action), ")\n", sep = "")
   if (!is.null(x$covariate_tests))
     .mcglm_print_covariate_tests(x$covariate_tests, x$validation_n, digits)
   if (length(x$coefficients) > 1L) {

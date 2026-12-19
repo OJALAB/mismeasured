@@ -49,7 +49,14 @@ measure: intervals are centred on the shrunk estimate and cover the
 truth only when the target is close to it. When the target holds
 exactly the concentration is estimated at its upper bound about half
 the time (the estimate is then the target) and the delta method is an
-approximation.}
+approximation. With a given \code{target_matrix} and the
+concentration at its upper bound nothing in the estimate varies with
+the audit, which did not tell \eqn{\Pi} from the target; the
+covariance reported is then that of the unshrunk estimate instead of
+zero (conservative when the target holds), in \code{estimate_mc()}
+and in every \code{mcglm()} method. \code{method = "il"} uses the
+shrinkage prior as a penalty and adds the sampling variation of its
+estimated target and concentration to its standard errors.}
 
 \item{prevalence}{Source of the latent prevalence \eqn{\pi}:
 \code{"validation"} (proportions of the true category in the
@@ -83,8 +90,11 @@ covariance and the between-draw spread as
 For an audit with unequal design weights or strata the draws are a
 weighted Bayesian bootstrap with the same prior (each unit's Exp(1)
 draw times its design weight, scaled to mean 1 within strata), so
-their spread follows the design. \code{"il"}, \code{"bca"} and
-\code{"bcm"} keep their delta-method covariance.}
+their spread follows the design; the prevalence of a weighted audit
+without strata and with \code{estimator = "ht"} is drawn as the
+weighted totals over the frame size, so that the draws are centred on
+the Horvitz--Thompson estimate and have its variance. \code{"il"},
+\code{"bca"} and \code{"bcm"} keep their delta-method covariance.}
 
 \item{beta_equation}{Regression estimating equation for an internal
 validation sample. \code{"yi"}: validated rows contribute the score at

@@ -213,8 +213,11 @@ test_that("a grouped binomial response is fitted as its 0/1 rows", {
 
   expect_error(mclm(p ~ mc(zh, P2), dg, weights = dg$m, method = "naive"),
                NA)
-  expect_error(mcglm(cbind(s, m - s) ~ mc(zh, P2), dg, "binomial",
-                     method = "naive"), "not found")
+  # cbind(successes, failures), with an expression for the failures
+  fc <- mcglm(cbind(s, m - s) ~ mc(zh, P2) + x1, dg, "binomial",
+              method = meth, pi_z = .4)
+  expect_identical(fc$coefficients, fg$coefficients)
+  expect_identical(fc$se, fg$se)
 })
 
 test_that("a grouped response follows validation samples; fractions warn", {

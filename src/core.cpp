@@ -590,8 +590,12 @@ MatrixXd glm_vcov(const VectorXd& beta, const MatrixXd& X,
   MatrixXd XtWX_inv = XtWX.ldlt().solve(MatrixXd::Identity(p, p));
 
   // Dispersion: 1 for Poisson/Binomial, Pearson estimate for Gaussian.
-  // Divisor n - p matches stats::glm's residual df with prior weights.
-  double phi = (dist_code == 1) ? pearson_sum / (n - p) : 1.0;
+  // The weights are frequency weights, so the residual degrees of freedom
+  // are sum(wt) - p (n - p without weights), as for the expanded data;
+  // stats::glm divides by the number of rows minus p instead.
+  double df = wt_sum - p;
+  if (df <= 0) df = n - p;
+  double phi = (dist_code == 1) ? pearson_sum / df : 1.0;
 
   return XtWX_inv * phi;
 }

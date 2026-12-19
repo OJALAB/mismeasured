@@ -27,7 +27,10 @@ functions in \code{\link{estfun.mcglm}}: \eqn{(\hat I + \hat M)^{-1}} for
 probabilities only), each evaluated at that method's coefficients, and
 \eqn{\hat I^{-1}} at the naive estimate for \code{"naive"},
 \code{"bca"} and \code{"bcm"} (the drifting-regime variance; see
-\code{\link{estfun.mcglm}}).
+\code{\link{estfun.mcglm}}). For \code{"cs_akn"} it is the inverse of
+the corrected information, and for \code{"ec"}, \code{"il"} and
+\code{"onestep"} the inverse of the observed information of the induced
+likelihood (Louis' identity), with the gaussian scale profiled out.
 }
 \seealso{
 \code{\link{estfun.mcglm}}, \code{\link{vcov.mcglm}}

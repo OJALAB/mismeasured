@@ -26,7 +26,9 @@
 # Inference stacks theta = (psi, eta):
 #   Var(theta_hat) = A^{-1} B A^{-T},  A = sum_u w_u d g_u / d theta',
 # with B from .mc_meat() (validation rows merged into their main unit for
-# internal designs; stratum-centred for stratified external designs).
+# internal designs, with the two-phase variance of a fixed number of
+# audited units per stratum when the design weights are N_h / n_h;
+# stratum-centred for stratified external designs).
 # ---------------------------------------------------------------------------
 
 # Methods whose misclassification nuisance is estimated from a validation
@@ -327,11 +329,22 @@
                                                             est))),
     unname(est$eta))
   A <- rbind(cbind(A_pp, A_pe), cbind(matrix(0, q, p), est$A))
+  # Rows split into what a unit contributes whether audited or not (the
+  # corrected score, G_m) and what its audit adds (G_v: the true-category
+  # score replacing the corrected one, and the audit rows of the nuisance
+  # equations), so that an internal audit of fixed size per stratum gets
+  # its two-phase variance (.mc_meat(phase2 = TRUE)); the sum of the two
+  # parts is the unit's row either way.
   r <- est$rows(est$eta)
-  G_m <- cbind(psi_rows(psi, par0),
-               if (is.null(r$m)) matrix(0, n, q) else r$m)
-  G_v <- cbind(matrix(0, vb$n, p), r$v)
-  B <- .mc_add_prior_meat(.mc_meat(G_m, G_v, vb, wt_m, n), est, p)
+  U_all <- U_fun(psi, par0)
+  v_psi <- matrix(0, vb$n, p)
+  if (internal)
+    v_psi <- (if (beq == "yi") 1 else vb$d) *
+      (true_fun$U(psi) - U_all[idx, , drop = FALSE])
+  G_m <- cbind(U_all, if (is.null(r$m)) matrix(0, n, q) else r$m)
+  G_v <- cbind(v_psi, r$v)
+  B <- .mc_add_prior_meat(.mc_meat(G_m, G_v, vb, wt_m, n, phase2 = TRUE),
+                          est, p)
 
   V_psi <- .mc_sandwich_or_na(
     if (control$variance == "conditional") A_pp else A,

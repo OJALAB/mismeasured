@@ -30,7 +30,9 @@ diagonal only. If \code{FALSE} (default), distributed proportionally.}
 \item{max.iter}{maximum iterations for the series method.}
 }
 \value{
-A valid misclassification matrix.
+A valid misclassification matrix: column-stochastic, with a
+  generator whose off-diagonal entries are at least \code{tuning}, so
+  that \code{\link{check.mc.matrix}} accepts it.
 }
 \description{
 Estimates the nearest misclassification matrix that can be raised to

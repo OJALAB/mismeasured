@@ -52,7 +52,8 @@ refit.simex <- function(object, extrapolation = "quadratic",
     if (object$error.type == "me") {
       vcov_jk <- jackknife_variance_simex(
         object$theta, object$naive.model, lambda[-1], jk_method,
-        object$vcov.model
+        object$vcov.model, Var_naive = object$vcov.naive,
+        sim_scale = .simex_sim_scale(object$freq.weights)
       )
     } else {
       # Standard MC-SIMEX — build xi_hat for variance estimation
@@ -121,6 +122,11 @@ refit.simex <- function(object, extrapolation = "quadratic",
   }
   object$fitted.values <- object$family$linkinv(eta)
   object$residuals <- object$naive.model$y - object$fitted.values
+  # a fit on expanded frequency-weighted data reports one value per data row
+  if (!is.null(object$expanded)) {
+    object$fitted.values <- object$fitted.values[object$expanded$first]
+    object$residuals <- object$residuals[object$expanded$first]
+  }
 
   object$call$extrapolation <- extrapolation
   object

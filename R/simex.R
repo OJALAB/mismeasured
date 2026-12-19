@@ -23,9 +23,11 @@
 #'   \emph{added} to the observed data, so \code{0} is the observed data
 #'   itself. Default: \code{c(0.5, 1, 1.5, 2)} for SIMEX and standard
 #'   MC-SIMEX, and \code{0} for improved MC-SIMEX. For improved MC-SIMEX,
-#'   \code{"optimal"} picks the exponent with the smallest correction factor
-#'   (always \code{0}; see Details), and the exponent of Sevilimedu and Yu
-#'   (2026) is \code{1 + lambda}.
+#'   \code{"optimal"} picks the exponent with the smallest correction (the
+#'   factor \eqn{|c(\lambda)|} for two categories, the largest singular
+#'   value of the correction matrix for more; always \code{0}, see
+#'   Details), and the exponent of Sevilimedu and Yu (2026) is
+#'   \code{1 + lambda}.
 #' @param B integer number of simulation replicates. Default: 200, and 1
 #'   for improved MC-SIMEX.
 #' @param extrapolation extrapolation method: \code{"quadratic"} (default),
@@ -33,27 +35,45 @@
 #' @param jackknife logical: compute variance estimates? Default \code{TRUE}.
 #'   A jackknife variance that comes out negative is reported with a
 #'   warning and its standard error is \code{NA}.
-#' @param weights optional frequency weights (one positive value per row).
-#'   They enter every fit as \code{\link[stats]{glm}} prior weights, so the
-#'   point estimates are those of the expanded data (up to the simulation:
-#'   a weighted row gets one simulated error, its copies would get one
-#'   each). The MC-SIMEX variances count a row with weight \code{w} as
-#'   \code{w} independent units. The SIMEX variance for \code{me()} terms
-#'   uses the model-based \code{glm} covariance, whose gaussian dispersion
-#'   divides by the number of rows minus the number of coefficients, so
-#'   there the standard errors are not those of the expanded data. With a
-#'   \code{cbind(successes, failures)} response the trial counts are
-#'   handled separately from \code{weights}.
+#' @param weights optional frequency weights (one positive value per row):
+#'   a row with weight \code{w} stands for \code{w} independent units.
+#'   Whole-number weights give exactly the fit of the expanded data,
+#'   estimates and standard errors (for \code{me()} terms and standard
+#'   MC-SIMEX the rows are expanded internally, in the order
+#'   \code{rep(seq_len(n), weights)}, so that every unit gets its own
+#'   simulated error; the improved method needs no expansion).
+#'   Fractional weights, and weights that sum to more than
+#'   \code{getOption("mismeasured.simex_max_rows", 1e6)}, enter every fit
+#'   as \code{\link[stats]{glm}} prior weights with one simulated error per
+#'   row; their standard errors use the degrees of freedom of the expanded
+#'   data and rescale the simulation variance by
+#'   \eqn{\sum w / \sum w^2}, an approximation that is accurate when the
+#'   weights are unrelated to the error-prone variable. \code{fitted()} and
+#'   \code{residuals()} have one value per data row, and \code{nobs()} is
+#'   the sum of the weights. With a \code{cbind(successes, failures)}
+#'   response the trial counts are handled separately from \code{weights}.
 #' @param seed seed of the simulation step (default: 42), so that a call
 #'   is reproducible. The caller's random-number stream is not changed.
 #' @param mc_variance For \code{mc(z, estimate)} terms whose matrix is an
-#'   \code{\link{estimate_mc}} result: \code{"draws"} (default) propagates
-#'   the estimation uncertainty of \eqn{\Pi} by drawing the
-#'   misclassification parameters from their estimated sampling
-#'   distribution, \eqn{N(\hat\eta, \hat V_\eta)} (draws giving invalid
-#'   matrices are rejected), rerunning SIMEX for each draw with the same
-#'   simulation seed, and combining by Rubin's rule,
-#'   \eqn{\bar V + (1 + 1/M)\widehat{\mathrm{Var}}(\hat\theta^{(m)})};
+#'   \code{\link{estimate_mc}} result, how the estimation uncertainty of
+#'   \eqn{\Pi} enters the covariance. \code{"delta"}: the delta method,
+#'   \eqn{V + J V_\eta J^\top} with \eqn{J} the Jacobian of the coefficients
+#'   with respect to the parameters of the estimate and \eqn{V_\eta} their
+#'   covariance (which carries the audit's sampling design), plus the
+#'   covariance between the two parts when the audit is internal or the
+#'   estimate used the main study's proxies; available for the improved
+#'   method with \code{lambda = 0}, where the coefficients are a smooth
+#'   function of \eqn{\Pi}. \code{"draws"}: the misclassification
+#'   parameters are drawn from their estimated sampling distribution,
+#'   \eqn{N(\hat\eta, \hat V_\eta)} (draws giving invalid matrices are
+#'   rejected), SIMEX is rerun for each draw with the same simulation seed,
+#'   and the results are combined by Rubin's rule,
+#'   \eqn{\bar V + (1 + 1/M)\widehat{\mathrm{Var}}(\hat\theta^{(m)})}; it
+#'   treats the audit as independent of the main study, which is
+#'   conservative for an internal audit, and with the improved method a
+#'   few draws near a singular correction can dominate the covariance when
+#'   the audit is small. \code{"auto"} (default) uses \code{"delta"} where
+#'   it is available and \code{"draws"} otherwise.
 #'   \code{"conditional"} treats the estimate as known. Requires variance
 #'   estimates (\code{jackknife = TRUE} or the improved method).
 #' @param mc_draws Number of draws \eqn{M} for \code{mc_variance =
@@ -118,14 +138,17 @@
 #'     which cannot be simulated from the observed data. Over the available
 #'     range the correction factor never decreases in \code{lambda} (added
 #'     misclassification is a garbling of the proxy), so
-#'     \code{lambda = "optimal"}, which minimises it, returns \code{0}.
+#'     \code{lambda = "optimal"}, which minimises it (for more than two
+#'     categories: the largest singular value of the correction matrix),
+#'     returns \code{0}.
 #'
 #'     \emph{Variance.} The covariance of the improved method is the
 #'     sandwich of the influence functions of the corrected coefficients.
 #'     It includes the sampling error of the estimated latent prevalence
 #'     and cross-moments and, for \code{lambda > 0}, the resampling noise
-#'     left by the average over \code{B} and \code{lambda}; it treats
-#'     \eqn{\Pi} as known.
+#'     left by the average over \code{B} and \code{lambda}. A matrix given
+#'     as a number is treated as known; for an \code{\link{estimate_mc}}
+#'     result the estimation of \eqn{\Pi} is added (\code{mc_variance}).
 #'
 #'     With \code{method = "standard"}, the original Kuechenhoff et al.
 #'     (2006) extrapolation-based approach is used. A matrix given as a number
@@ -137,8 +160,10 @@
 #'     by the nearest valid one (\code{\link{build.mc.matrix}}) with a
 #'     warning; the improved method takes the latent prevalence from the
 #'     main study's proxies and the estimated matrix (not from the audit,
-#'     whose prevalence may differ); and \code{mc_variance = "draws"} adds
-#'     the estimation uncertainty of the matrix to the variance.
+#'     whose prevalence may differ); and the estimation uncertainty of the
+#'     matrix is added to the variance (\code{mc_variance}: the delta
+#'     method for the improved method with \code{lambda = 0}, draws
+#'     otherwise).
 #'
 #'     Formulas with \code{mc()} covariates need an intercept, and
 #'     \code{mc()} on the response needs a two-level response with
@@ -191,7 +216,7 @@ simex <- function(formula, family = gaussian(), data,
                   jackknife = TRUE,
                   weights = NULL,
                   seed = 42L,
-                  mc_variance = c("draws", "conditional"),
+                  mc_variance = c("auto", "delta", "draws", "conditional"),
                   mc_draws = 50L) {
 
   cl <- match.call()
@@ -271,6 +296,11 @@ simex <- function(formula, family = gaussian(), data,
     warning(sum(!complete), " row(s) with missing values in model ",
             "variables were dropped.", call. = FALSE)
     data <- data[complete, , drop = FALSE]
+    # a per-row me() sd follows the rows that are kept
+    parsed$me_terms <- lapply(parsed$me_terms, function(tm) {
+      if (length(tm$sd) == length(complete)) tm$sd <- tm$sd[complete]
+      tm
+    })
     if (!is.null(weights)) {
       if (length(weights) == length(complete)) {
         weights <- weights[complete]
@@ -297,8 +327,10 @@ simex <- function(formula, family = gaussian(), data,
     # defaults for me
     if (is.null(lambda)) lambda <- c(0.5, 1, 1.5, 2)
     if (is.null(B)) B <- 200L
-    result <- .simex_continuous(parsed, family, data, lambda, B,
-                                extrapolation, jackknife, weights, seed, cl)
+    ex <- .simex_expand(parsed, data, weights)
+    result <- .simex_continuous(ex$parsed, family, ex$data, lambda, B,
+                                extrapolation, jackknife, ex$weights, seed,
+                                cl)
   } else {
     # mc terms
     n_mc <- length(parsed$mc_terms)
@@ -348,17 +380,53 @@ simex <- function(formula, family = gaussian(), data,
     if (is.null(B)) {
       B <- if (method == "improved") 1L else 200L
     }
-    result <- .simex_discrete(parsed, family, data, method, lambda, B,
-                              extrapolation, jackknife, weights, seed, cl)
+    # The improved method has per-row influence functions that handle
+    # frequency weights; the simulated refits of the standard method share
+    # one resampled category per row, so whole-number weights are expanded.
+    ex <- if (method == "standard") .simex_expand(parsed, data, weights) else
+      list(parsed = parsed, data = data, weights = weights, expanded = NULL)
+    result <- .simex_discrete(ex$parsed, family, ex$data, method, lambda, B,
+                              extrapolation, jackknife, ex$weights, seed, cl)
+    influence <- result$influence
+    result$influence <- NULL
     estimates <- .simex_estimates(parsed)
     if (length(estimates)) {
+      # "delta" needs a coefficient that is a smooth function of Pi: the
+      # improved method without simulation (every lambda equal to 0)
+      smooth <- identical(result$method, "improved") &&
+        all(result$lambda == 0)
+      if (mc_variance == "auto")
+        mc_variance <- if (smooth) "delta" else "draws"
+      if (mc_variance == "delta" && !smooth)
+        stop("mc_variance = \"delta\" is available for the improved method ",
+             "with lambda = 0 only (the simulated refits are not a smooth ",
+             "function of the misclassification matrix); use ",
+             "mc_variance = \"draws\".", call. = FALSE)
       result$mc.estimate <- estimates
       result$mc.variance <- mc_variance
       if (mc_variance == "draws" && !is.null(result[["vcov"]]))
-        result <- .simex_mc_draws(result, parsed, family, data, method,
+        result <- .simex_mc_draws(result, ex$parsed, family, ex$data, method,
                                   lambda, B, extrapolation, jackknife,
-                                  weights, seed, cl, as.integer(mc_draws))
+                                  ex$weights, seed, cl, as.integer(mc_draws))
+      if (mc_variance == "delta" && !is.null(result[["vcov"]]))
+        result <- .simex_mc_delta(result, parsed, family, data, lambda, B,
+                                  extrapolation, weights, seed, cl,
+                                  influence)
     }
+  }
+
+  # --- frequency weights: one value per data row, n = sum of the weights ---
+  if (!is.null(weights)) {
+    if (!is.null(ex$expanded)) {
+      first <- ex$expanded$first
+      result$fitted.values <- result$fitted.values[first]
+      result$residuals <- result$residuals[first]
+      result$data <- result$data[first, , drop = FALSE]
+      rownames(result$data) <- rownames(data)
+      result$expanded <- ex$expanded
+    }
+    result$weights <- as.numeric(weights)
+    result$n <- sum(weights)
   }
 
   # --- attach common fields ---
@@ -490,12 +558,22 @@ simex <- function(formula, family = gaussian(), data,
   # Extrapolation
   extrap_result <- extrapolate_simex(all_lambda, all_estimates, extrapolation)
 
+  # Naive covariance. With (fractional) frequency weights the gaussian
+  # dispersion of glm() divides by rows - p; the expanded data divide by
+  # sum(weights) - p, as the C++ refits do.
+  vcov_naive <- vcov(naive_fit)
+  if (!is.null(weights) && family$family == "gaussian" &&
+      sum(wt) > p && n > p)
+    vcov_naive <- vcov_naive * (n - p) / (sum(wt) - p)
+
   # Jackknife variance
   vcov_jk <- NULL
   if (!isFALSE(jackknife)) {
     jk_method <- if (is.character(jackknife)) jackknife else extrapolation
     vcov_jk <- jackknife_variance_simex(theta_list, naive_fit, lambda,
-                                        jk_method, vcov_model_list)
+                                        jk_method, vcov_model_list,
+                                        Var_naive = vcov_naive,
+                                        sim_scale = .simex_sim_scale(weights))
     rownames(vcov_jk) <- colnames(vcov_jk) <- p_names
     .warn_negative_variance(vcov_jk)
   }
@@ -515,6 +593,8 @@ simex <- function(formula, family = gaussian(), data,
     SIMEX.estimates     = all_estimates,
     theta               = theta_list,
     vcov.model          = vcov_model_list,
+    vcov.naive          = vcov_naive,
+    freq.weights        = weights,
     extrapolation       = extrap_result$model,
     lambda              = all_lambda,
     B                   = B,
@@ -701,12 +781,7 @@ simex <- function(formula, family = gaussian(), data,
     pi_vec <- .estimate_pi_vec(z_hat, Pi, wt)
     pi_x <- if (K == 2L) pi_vec[2] else NULL
 
-    if (optimal_lambda) {
-      if (K != 2L)
-        stop("lambda = 'optimal' is currently only supported for binary ",
-             "improved MC-SIMEX.", call. = FALSE)
-      lambda <- .find_optimal_lambda(Pi, pi_x)
-    }
+    if (optimal_lambda) lambda <- .find_optimal_lambda(Pi, pi_vec)
     lambda <- sort(as.numeric(lambda))
     n_lambda <- length(lambda)
 
@@ -789,7 +864,8 @@ simex <- function(formula, family = gaussian(), data,
       xi.hat              = xi_hat,
       x.mat               = x_mat,
       z.levels            = z_levels_list,
-      freq.weights        = weights
+      freq.weights        = weights,
+      influence           = imp$influence
     ))
   }
 
@@ -1365,5 +1441,134 @@ confint.simex <- function(object, parm, level = 0.95, ...) {
   result$vcov.assumption <- paste0(
     "estimated Pi: Rubin's rule over ", length(draws),
     " draws from the estimate's sampling distribution")
+  result
+}
+
+
+# =========================================================================
+# Internal: frequency weights in the simulated refits
+# =========================================================================
+
+#' Expand whole-number frequency weights for the simulation step
+#'
+#' A row with frequency weight \code{w} stands for \code{w} units. In the
+#' simulation step each of them gets its own simulated error (or resampled
+#' category), which a single weighted row cannot represent: it shares one
+#' draw among its copies, and the between-replicate variance that the
+#' jackknife subtracts is then too large by about
+#' \eqn{\sum w^2 / \sum w}. Whole-number weights are therefore expanded
+#' into rows before fitting, which gives exactly the fit of the expanded
+#' data (same seed, rows in the order \code{rep(seq_len(n), weights)}).
+#' Fractional weights, and weights whose sum exceeds
+#' \code{getOption("mismeasured.simex_max_rows", 1e6)}, are left to the
+#' weighted algorithm.
+#' @param parsed parsed formula (a per-row \code{me()} sd is expanded too).
+#' @param data,weights data and frequency weights (or \code{NULL}).
+#' @return A list with \code{parsed}, \code{data}, \code{weights}
+#'   (\code{NULL} after expansion) and \code{expanded}: \code{NULL} or the
+#'   row \code{index} of the expanded data and the position of the
+#'   \code{first} copy of every data row.
+#' @keywords internal
+.simex_expand <- function(parsed, data, weights) {
+  out <- list(parsed = parsed, data = data, weights = weights,
+              expanded = NULL)
+  if (is.null(weights)) return(out)
+  w <- as.numeric(weights)
+  if (any(abs(w - round(w)) > 1e-8) || all(round(w) == 1)) return(out)
+  w <- round(w)
+  max_rows <- getOption("mismeasured.simex_max_rows", 1e6)
+  if (sum(w) > max_rows) {
+    warning("The frequency weights sum to ", format(sum(w)), ", more than ",
+            "getOption(\"mismeasured.simex_max_rows\") = ", format(max_rows),
+            " rows; the weighted algorithm is used, whose standard errors ",
+            "are an approximation to those of the expanded data.",
+            call. = FALSE)
+    return(out)
+  }
+  n <- nrow(data)
+  idx <- rep.int(seq_len(n), w)
+  out$parsed$me_terms <- lapply(parsed$me_terms, function(tm) {
+    if (length(tm$sd) == n && n > 1L) tm$sd <- tm$sd[idx]
+    tm
+  })
+  out$data <- data[idx, , drop = FALSE]
+  rownames(out$data) <- NULL
+  out["weights"] <- list(NULL)
+  out$expanded <- list(index = idx, first = match(seq_len(n), idx))
+  out
+}
+
+#' Delta-method covariance for an estimated misclassification matrix
+#'
+#' For the improved method without simulation the corrected coefficients
+#' are a smooth function \eqn{\hat\theta(\hat\eta)} of the parameters
+#' \eqn{\hat\eta} of the \code{\link{estimate_mc}} object. With \eqn{J} the
+#' (numerical) Jacobian, the covariance is
+#' \deqn{V_\theta + J V_\eta J^\top + C J^\top + J C^\top,}
+#' where \eqn{V_\theta} treats the matrix as known, \eqn{V_\eta} is the
+#' covariance of the estimate (with its sampling design) and \eqn{C} is the
+#' covariance of the two, from the per-unit influence functions. \eqn{C} is
+#' zero for an external audit and matters for an internal one, whose units
+#' are rows of the main study.
+#' @keywords internal
+.simex_mc_delta <- function(result, parsed, family, data, lambda, B,
+                            extrapolation, weights, seed, cl, influence) {
+  tm <- parsed$mc_terms[[1L]]
+  est <- tm$estimate
+  cond <- result[["vcov"]]
+  fallback <- function(why) {
+    warning("mc(", tm$variable, "): ", why, "; the covariance treats the ",
+            "estimated misclassification matrix as known.", call. = FALSE)
+    result$mc.variance <- "conditional"
+    result
+  }
+  V_eta <- est$vcov
+  if (is.null(V_eta) || any(!is.finite(V_eta)))
+    return(fallback("the estimate has no finite covariance"))
+  coef_at <- function(eta) {
+    Pi <- est$map(eta)$Pi
+    dimnames(Pi) <- list(est$levels, est$levels)
+    pm <- parsed
+    pm$mc_terms[[1L]]$mc_matrix <- Pi
+    suppressWarnings(
+      .simex_discrete(pm, family, data, "improved", lambda, B, extrapolation,
+                      FALSE, weights, seed, cl))$coefficients
+  }
+  J <- tryCatch(.mc_num_jacobian(coef_at, unname(est$eta), h = 1e-5),
+                error = function(e) NULL)
+  if (is.null(J) || any(!is.finite(J)))
+    return(fallback("the coefficients could not be differentiated with respect to the estimate"))
+  V <- cond + J %*% V_eta %*% t(J)
+
+  # Covariance between the main-study part and the estimate: the units of
+  # an internal audit (and the main rows of an estimate that uses the
+  # main-study proxies) contribute to both.
+  n <- if (is.null(influence)) 0L else nrow(influence)
+  r <- if (n && is.function(est$rows))
+    tryCatch(est$rows(est$eta), error = function(e) NULL)
+  vb <- est$validation
+  internal <- identical(vb$type, "internal")
+  if (!is.null(r) && (internal || !is.null(r$m))) {
+    G <- if (is.null(r$m)) matrix(0, n, length(est$eta)) else r$m
+    A_inv <- tryCatch(solve(est$A), error = function(e) NULL)
+    if (nrow(G) == n && !is.null(A_inv)) {
+      if (internal) G[vb$index, ] <- G[vb$index, , drop = FALSE] + r$v
+      freq <- if (is.null(weights)) rep(1, n) else as.numeric(weights)
+      cross <- crossprod(influence * freq, -G %*% t(A_inv)) %*% t(J)
+      if (all(is.finite(cross))) {
+        V_joint <- V + cross + t(cross)
+        # keep the joint covariance when it is a valid one
+        if (all(diag(V_joint) > 0)) V <- V_joint
+      }
+    }
+  }
+  dimnames(V) <- dimnames(cond)
+  dimnames(J) <- list(rownames(cond), names(est$eta))
+  result$vcov.conditional <- cond
+  result$vcov <- V
+  result$mc.jacobian <- J
+  result$vcov.assumption <- paste0(
+    "estimated Pi: delta method through the covariance of the ",
+    "estimate_mc() object")
   result
 }

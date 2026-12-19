@@ -229,7 +229,12 @@
 #' \eqn{(\partial\hat\Pi/\partial\log c)\,(d\log c / dC)} with
 #' \eqn{d\log c/dC = -(\partial s/\partial C)/(\partial s/\partial\log c)}
 #' from its score \eqn{s} (\code{.mc_shrink_score}); it is held fixed when
-#' given by the user or estimated at a bound. The pilot concentration of
+#' given by the user or estimated at a bound. With a given target matrix
+#' and the concentration at its upper bound the estimate is the target and
+#' does not vary with the audit at all: the derivative returned is then
+#' that of the unshrunk column proportions (\code{.mc_shrink_at_target}),
+#' so that the standard errors are those of the audit's own estimate
+#' rather than zero. The pilot concentration of
 #' \code{target = "main"} is held fixed. Derivatives are central
 #' differences of closed-form functions; cells without units do not matter
 #' (no unit contributes to them) and are skipped.
@@ -238,12 +243,19 @@
 #' @param control A \code{\link{control_mc}} object.
 #' @param P_main Weighted main-study proxy counts (length K) for
 #'   \code{target = "main"}.
+#' @param penalty_at Optional K x K matrix \eqn{\Pi}. When given, the
+#'   derivatives are those of the shrinkage penalty
+#'   \eqn{c(C)\{T(C) - \Pi\}} (free entries) at this fixed \eqn{\Pi}
+#'   instead of those of the estimate: the dependence on the audit of the
+#'   prior that the induced likelihood adds to its \eqn{\Pi} score.
 #' @return List with \code{JC} (K(K-1) x K^2) and \code{JP} (K(K-1) x K, or
 #'   \code{NULL}).
 #' @keywords internal
-.mc_shrink_influence <- function(C, shrink, control, P_main = NULL) {
+.mc_shrink_influence <- function(C, shrink, control, P_main = NULL,
+                                 penalty_at = NULL) {
   K <- nrow(C)
   main <- identical(control$target, "main")
+  at_target <- .mc_shrink_at_target(shrink)
   target_of <- function(Cm, Pm) {
     if (!main)
       return(.mc_shrink_target(Cm, control$target, control$groups,
@@ -255,6 +267,10 @@
   }
   free <- function(Cm, Pm, logc) {
     cc <- exp(logc)
+    if (!is.null(penalty_at))
+      return(as.numeric(cc * (target_of(Cm, Pm) - penalty_at)[-1L, ,
+                                                             drop = FALSE]))
+    if (at_target) cc <- 0
     Pi <- (Cm + cc * target_of(Cm, Pm)) / rep(colSums(Cm) + cc, each = K)
     as.numeric(Pi[-1L, , drop = FALSE])
   }
@@ -303,6 +319,21 @@
   list(JC = JC, JP = JP, c_estimated = est_c)
 }
 
+#' Whether an empirical-Bayes estimate is a given target matrix
+#'
+#' \code{TRUE} for \code{target = "matrix"} with the concentration
+#' estimated at its upper bound: the estimate then equals the target, which
+#' the audit could not tell from \eqn{\Pi}, and nothing in it varies with
+#' the audit. Standard errors of zero would state that \eqn{\Pi} is known;
+#' the covariances use the sampling variation of the unshrunk estimate
+#' instead (conservative when the target holds).
+#' @param shrink The \code{shrinkage} element of an \code{"mc_estimate"}
+#'   object, or \code{NULL}.
+#' @keywords internal
+.mc_shrink_at_target <- function(shrink)
+  !is.null(shrink) && identical(shrink$target, "matrix") &&
+    identical(shrink$c_boundary, "upper")
+
 #' Estimating-function rows of the empirical-Bayes estimate
 #'
 #' Rows whose influence \eqn{-A_{\Pi\Pi}^{-1} g_u} is that of the estimate
@@ -339,6 +370,56 @@
   if (main)
     m <- -(sweep(Hm, 2L, P_main / sum(wt_m)) %*% t(inf$JP)) %*% t(A_pp)
   list(v = v, m = m, c_estimated = inf$c_estimated)
+}
+
+#' Rows of the shrinkage prior in the induced likelihood
+#'
+#' \code{method = "il"} adds the penalty \eqn{c\{T - \Pi\}} of the
+#' Dirichlet prior to its \eqn{\Pi} score, with the concentration \eqn{c}
+#' and the target \eqn{T} of the \code{estimate_mc()} object. With
+#' \code{estimator = "eb"} both are functions of the audit's table of
+#' counts \eqn{C}, so each audited unit also contributes
+#' \eqn{(\partial\,c\{T - \Pi\} / \partial C)\,\tilde d_i(e_i - C/n_V)}
+#' to the equations (and, for \code{target = "main"}, each main-study unit
+#' the corresponding term in the proxy counts). These rows sum to zero, so
+#' the estimate is unchanged; in the sandwich they carry the sampling
+#' variation of the target and of the concentration, which the rows of a
+#' fixed prior leave out (the standard errors of \eqn{\Pi} then go to
+#' zero as \eqn{c} grows).
+#' @param est An \code{"mc_estimate"} object.
+#' @param Pi K x K matrix at which the penalty is evaluated (the fit's).
+#' @param z_hat,wt_m Main-study proxies (0-based) and frequency weights.
+#' @return \code{NULL} when nothing is estimated (no shrinkage,
+#'   \code{"dirichlet"}, or a given target with a given concentration),
+#'   otherwise a list with \code{v} (n_V x K(K-1), rows of the audited
+#'   units, to be weighted by their frequency weights) and \code{m}
+#'   (n x K(K-1) or \code{NULL}).
+#' @keywords internal
+.mc_shrink_penalty_rows <- function(est, Pi, z_hat = NULL, wt_m = NULL) {
+  sh <- est$shrinkage
+  if (is.null(sh) || !identical(sh$estimator, "eb")) return(NULL)
+  if (identical(sh$target, "matrix") && identical(sh$c_boundary, "fixed"))
+    return(NULL)
+  vb <- est$validation
+  control <- est$control
+  K <- est$K
+  d_pi <- vb$d * sum(vb$w_v) / sum(vb$d * vb$w_v)
+  Zv <- outer(vb$z, seq_len(K) - 1L, "==") * 1
+  Hv <- outer(vb$proxy, seq_len(K) - 1L, "==") * 1
+  C <- crossprod(Hv * (d_pi * vb$w_v), Zv)
+  main <- identical(control$target, "main")
+  P_main <- NULL
+  if (main) {
+    if (is.null(wt_m)) wt_m <- rep(1, length(z_hat))
+    Hm <- outer(z_hat, seq_len(K) - 1L, "==") * 1
+    P_main <- colSums(wt_m * Hm)
+  }
+  inf <- .mc_shrink_influence(C, sh, control, P_main, penalty_at = Pi)
+  U <- matrix(0, vb$n, K * K)
+  U[cbind(seq_len(vb$n), vb$proxy + 1L + K * vb$z)] <- 1
+  U <- d_pi * sweep(U, 2L, as.numeric(C) / sum(vb$w_v))
+  list(v = U %*% t(inf$JC),
+       m = if (main) sweep(Hm, 2L, P_main / sum(wt_m)) %*% t(inf$JP))
 }
 
 #' Shrinkage penalty in the estimating function of the free Pi entries

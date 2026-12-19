@@ -471,6 +471,7 @@
     logprior <- log(L) + log(u$P)
     pp <- .mcglm_ec_parts(u$theta, model, logprior, w = w, jac = jac)
     om_obs <- pp$omega                 # posterior classes given (y, z_hat)
+    U_obs <- if (internal) pp$U[vb$index, , drop = FALSE]
     if (internal) {
       model_v <- .mcglm_ec_subset(model, vb$index)
       pv <- .mcglm_ec_parts(u$theta, model_v, omega = omega_fix[vb$index, ],
@@ -515,7 +516,31 @@
       }
       G[, cols] <- G[, cols] * a_w
     }
-    list(G = G, G_pi = G_pi, loglik = pp$loglik, omega = om,
+    # Rows of the audited units of an internal audit as if they had not
+    # been audited (observed-data scores; no Pi score with il_feedback = 0,
+    # where only audited rows carry one): what the audit adds to a unit's
+    # row is G[index, ] - G_obs, for the two-phase meat.
+    G_obs <- NULL
+    if (internal) {
+      i <- vb$index
+      G_obs <- matrix(0, length(i), ncol(G))
+      G_obs[, seq_len(q)] <- U_obs
+      oi <- om_obs[i, , drop = FALSE]
+      if (!fb0) {
+        if (has_mis) {
+          G_obs[, q + seq_len(n_a)] <- .mc_mis_scores(
+            u$beta, V_main[i, , drop = FALSE], z_hat[i], oi, con, K)
+        } else {
+          for (l in seq_len(K))
+            G_obs[, q + (l - 1L) * s + seq_len(s)] <- oi[, l] *
+              (Hm[i, -1L, drop = FALSE] - rep(u$Pi[-1L, l], each = length(i)))
+        }
+      }
+      G_obs[, b_cols] <- prev_scores(
+        (oi - u$P[i, , drop = FALSE])[, -1L, drop = FALSE],
+        if (has_model) w_main[i, , drop = FALSE] else w_main)
+    }
+    list(G = G, G_pi = G_pi, G_obs = G_obs, loglik = pp$loglik, omega = om,
          omega_obs = om_obs, J = pp$J, u = u)
   }
   ext_rows <- function(th) {
@@ -782,11 +807,37 @@
   th <- sol$x
 
   A <- total_jac(th)
-  G_m <- main_parts(th)$G
+  # Meat: for an internal audit the rows are split into what a unit
+  # contributes whether audited or not and what its audit adds, so that an
+  # audit of fixed size per stratum gets its two-phase variance
+  # (.mc_meat(phase2 = TRUE)); G_m and G_v are the merged rows and zeros
+  # for the transport test, which uses the unit-level meat.
+  mp_fit <- main_parts(th)
+  G_m <- mp_fit$G
   G_v <- if (internal) matrix(0, vb$n, ncol(G_m)) else ext_rows(th)
   vb_meat <- vb
   if (!internal) vb_meat$w_v <- rep(1, vb$n)
-  B <- .mc_meat(G_m, G_v, vb_meat, w, n)
+  # estimator = "eb": the prior's target and concentration are estimated
+  # from the audit (and the main study's proxies for target = "main");
+  # their rows sum to zero and enter the meat only (.mc_shrink_penalty_rows)
+  sh_rows <- if (cc > 0 && !has_mis)
+    .mc_shrink_penalty_rows(est, unpack(th)$Pi, z_hat, w)
+  a_cols <- q + seq_len(n_a)
+  G_main <- G_m
+  if (!is.null(sh_rows$m)) G_main[, a_cols] <- G_main[, a_cols] + sh_rows$m
+  if (internal) {
+    G_add <- G_m[vb$index, , drop = FALSE] - mp_fit$G_obs
+    if (!is.null(sh_rows))
+      G_add[, a_cols] <- G_add[, a_cols] + sh_rows$v
+    G_main[vb$index, ] <- G_main[vb$index, , drop = FALSE] -
+      G_m[vb$index, , drop = FALSE] + mp_fit$G_obs
+    B <- .mc_meat(G_main, G_add, vb_meat, w, n, phase2 = TRUE)
+  } else {
+    G_ext <- G_v
+    if (!is.null(sh_rows))
+      G_ext[, a_cols] <- G_ext[, a_cols] + vb$w_v * sh_rows$v
+    B <- .mc_meat(G_main, G_ext, vb_meat, w, n)
+  }
   Q <- length(th)
   B_prior <- NULL
   if (!is.null(mprior)) {
@@ -795,13 +846,26 @@
       .mc_mis_prior_info(unpack(th)$beta, mprior, con, K, u_il^2)
     B <- B + B_prior
   }
+  # A given target matrix with the concentration at its upper bound: Pi is
+  # the target, and the prior's curvature (1e6 pseudo-units) would report
+  # it as known. The covariance leaves that curvature out of the bread,
+  # i.e. it is the one of the fit without the prior, at the target
+  # (.mc_shrink_at_target).
+  A_v <- A
+  if (cc > 0 && !has_mis && .mc_shrink_at_target(est$shrinkage)) {
+    Pi_fit <- unpack(th)$Pi
+    for (l in seq_len(K)) {
+      j <- q + (l - 1L) * s + seq_len(s)
+      A_v[j, j] <- A_v[j, j] - Pi_hess(Pi_fit[-1L, l], cc * sum(Tm[, l]))
+    }
+  }
   if (control$variance == "conditional") {
     V <- matrix(NA_real_, Q, Q)
     V[seq_len(q), seq_len(q)] <- .mc_sandwich_or_na(
-      A[seq_len(q), seq_len(q), drop = FALSE],
+      A_v[seq_len(q), seq_len(q), drop = FALSE],
       B[seq_len(q), seq_len(q), drop = FALSE], "IL")
   } else {
-    V <- .mc_sandwich_or_na(A, B, "IL")
+    V <- .mc_sandwich_or_na(A_v, B, "IL")
   }
 
   # Jacobian of the sum of the left-out Pi scores (main_parts()$G_pi)
@@ -838,9 +902,24 @@
     if (!is.null(mprior) && internal)
       u_il <- .mc_mis_prior_unit(vb$z, w[vb$index], vb$w_v, K)
     null_fit <- tryCatch({
+      # The restricted fit can sit at a zero of Pi (an error type that the
+      # audit did not see), where the joint likelihood's EM and Newton
+      # steps do not move: restart from a Pi pulled away from the boundary.
+      # A fit whose score is zero to solver precision is accepted whatever
+      # the solver's exit code (an estimate on the boundary of Pi ends with
+      # a step, not a function, criterion).
+      solved <- function(sol) sol$termcd <= 2 ||
+        (all(is.finite(sol$x)) &&
+           max(abs(total_score(sol$x))) < 1e-6 * sum(w))
       sol0 <- newton(th)
-      if (sol0$termcd > 2) sol0 <- newton(em_run(th, 1e-9)$th)
-      if (sol0$termcd > 2) stop("no convergence")
+      if (!solved(sol0)) sol0 <- newton(em_run(th, 1e-9)$th)
+      if (!solved(sol0) && !has_mis) {
+        th_s <- th
+        Pi_s <- unpack(th)$Pi + 0.01
+        th_s[a_cols] <- Pi_logits(sweep(Pi_s, 2, colSums(Pi_s), "/"))
+        sol0 <- newton(em_run(th_s, 1e-9)$th)
+      }
+      if (!solved(sol0)) stop("no convergence")
       th0 <- sol0$x
       G0 <- main_parts(th0)$G
       A0 <- total_jac(th0)

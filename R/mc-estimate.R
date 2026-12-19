@@ -44,7 +44,14 @@
 #'   truth only when the target is close to it. When the target holds
 #'   exactly the concentration is estimated at its upper bound about half
 #'   the time (the estimate is then the target) and the delta method is an
-#'   approximation.
+#'   approximation. With a given \code{target_matrix} and the
+#'   concentration at its upper bound nothing in the estimate varies with
+#'   the audit, which did not tell \eqn{\Pi} from the target; the
+#'   covariance reported is then that of the unshrunk estimate instead of
+#'   zero (conservative when the target holds), in \code{estimate_mc()}
+#'   and in every \code{mcglm()} method. \code{method = "il"} uses the
+#'   shrinkage prior as a penalty and adds the sampling variation of its
+#'   estimated target and concentration to its standard errors.
 #' @param target Shrinkage target for \code{"eb"}: \code{"pooled"} (one
 #'   accuracy for all classes, errors spread evenly), \code{"main"} (the
 #'   same with the accuracy averaged over the main study's class shares,
@@ -186,8 +193,11 @@
 #'   For an audit with unequal design weights or strata the draws are a
 #'   weighted Bayesian bootstrap with the same prior (each unit's Exp(1)
 #'   draw times its design weight, scaled to mean 1 within strata), so
-#'   their spread follows the design. \code{"il"}, \code{"bca"} and
-#'   \code{"bcm"} keep their delta-method covariance.
+#'   their spread follows the design; the prevalence of a weighted audit
+#'   without strata and with \code{estimator = "ht"} is drawn as the
+#'   weighted totals over the frame size, so that the draws are centred on
+#'   the Horvitz--Thompson estimate and have its variance. \code{"il"},
+#'   \code{"bca"} and \code{"bcm"} keep their delta-method covariance.
 #' @param beta_equation Regression estimating equation for an internal
 #'   validation sample. \code{"yi"}: validated rows contribute the score at
 #'   their true category instead of the corrected score (Yi et al., 2019,
@@ -335,11 +345,14 @@ control_mc <- function(estimator = c("mle", "eb", "dirichlet"),
 #' probabilities \eqn{1 / d_i} (Poisson sampling), for which the unit-level
 #' meat is exact; it is conservative if such weights describe fixed stratum
 #' sizes. The covariance propagated into \code{\link{mcglm}} for an
-#' internal audit uses the unit-level meat throughout. Horvitz--Thompson
+#' internal audit uses the same two-phase meat. Horvitz--Thompson
 #' standard errors of an external sample with unequal \code{weights}
-#' assume a fixed sample size (with-replacement approximation); if the
-#' sample size is random (Poisson sampling) they are too small, and the
-#' default Hajek estimator should be used.
+#' assume a fixed sample size (with-replacement approximation) by default;
+#' if the sample size was random (every frame unit drawn independently)
+#' they are too small unless the design is declared with
+#' \code{validation_sample(sampling = "poisson")}, which adds the
+#' variation of the realised size (the frame units that were not drawn).
+#' The default Hajek estimator needs no such declaration.
 #'
 #' @param validation A \code{\link{validation_sample}} or the list form
 #'   \code{list(z, z_hat)} / \code{list(z, index)}.
@@ -617,6 +630,12 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   N_tot <- vb$N
   if (is.null(N_tot) && !is.null(vb$N_h))
     N_tot <- sum(tapply(vb$N_h, vb$strata, `[`, 1L), na.rm = TRUE)
+  # Horvitz-Thompson prevalence of an external audit drawn by Poisson
+  # sampling (validation_sample(sampling = "poisson")): the frame's N units
+  # are the independent units, each contributing 1(drawn) d_i 1(Z_i = l) -
+  # pi_l; the N - n that were not drawn contribute -pi_l (see rows()).
+  poisson_ht <- !internal && identical(vb$sampling, "poisson") &&
+    vb$estimator == "ht" && prevalence == "validation"
 
   # Pi uses design weights normalised to the number of validation units, so
   # that a shrinkage prior is weighed against the actual audit size.
@@ -676,6 +695,8 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
         v[, pc] <- d * Zv[, -1L, drop = FALSE]
         m <- matrix(0, n_m, q)
         m[, pc] <- -rep(N_tot / sum(wt_m) * pr$pi[-1L], each = n_m)
+      } else if (poisson_ht) {
+        v[, pc] <- d * Zv[, -1L, drop = FALSE] - rep(pr$pi[-1L], each = vb$n)
       } else {
         v[, pc] <- d * Zv[, -1L, drop = FALSE] -
           rep(N_tot / vb$n * pr$pi[-1L], each = vb$n)
@@ -696,12 +717,22 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     if (!is.null(r$m)) out <- out + colSums(wt_m * r$m)
     out[seq_len(n_pi)] <- out[seq_len(n_pi)] +
       .mc_shrink_penalty(map(eta)$Pi, cc, Tm)
+    if (poisson_ht)    # the frame units that were not drawn
+      out[n_pi + seq_len(s)] <- out[n_pi + seq_len(s)] -
+        (N_tot - vb$n) * map(eta)$pi[-1L]
     out
   }
   A <- .mc_num_jacobian(total, eta)
   # rows for sandwiches; total() keeps the score rows
   rows_out <- .mc_shrink_wrap_rows(rows, eta, C, shrink, control, vb, d_pi,
                                    z_hat, wt_m, A, n_pi)
+  # meat of the N - n frame units that were not drawn (rows (0, -pi))
+  meat_frame <- NULL
+  if (poisson_ht) {
+    meat_frame <- matrix(0, q, q)
+    pc <- n_pi + seq_len(s)
+    meat_frame[pc, pc] <- max(N_tot - vb$n, 0) * tcrossprod(prev)
+  }
 
   pi_hat <- map(eta)$pi
   if (prevalence == "inverse" &&
@@ -713,6 +744,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
 
   r <- rows_out(eta)
   B <- .mc_meat(r$m, r$v, vb, wt_m, n_m, phase2 = TRUE)
+  if (!is.null(meat_frame)) B <- B + meat_frame
   V <- .mc_sandwich_or_na(A, B, "estimate_mc()")
 
   nms <- c(as.vector(outer(seq_len(s), 0:s,
@@ -722,7 +754,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   names(eta) <- nms
   dimnames(V) <- list(nms, nms)
   list(eta = eta, map = map, rows = rows_out, score = total, A = A, vcov = V,
-       shrinkage = shrink,
+       shrinkage = shrink, meat_prior = meat_frame,
        blocks = list(Pi = seq_len(n_pi), prevalence = n_pi + seq_len(s)),
        prevalence = list(method = prevalence, em = em_info,
                          boundary = !is.null(em_info) && em_info$boundary))

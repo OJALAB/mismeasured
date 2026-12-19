@@ -107,12 +107,13 @@ $c_2(x_i) = c_1(x_i) - p_{10}(x_i)\rho(x_i)$.
 Here $S_{i\ell}(\psi)$ is the complete-data score at $Z_i = \ell$ and
 $f(\cdot \mid \ell, x)$ the response density (Poisson, Bernoulli, or normal
 with an estimated $\sigma$). `weights` are frequencies. A binomial response
-may be 0/1 or, as in `glm()`, a proportion of successes with `weights` =
-trials: it is then fitted as the equivalent 0/1 rows (one row of successes
-and one of failures per group, with those counts as frequencies), so the
-estimates and standard errors of every method are those of the ungrouped
-data. `ec`, `il` and `onestep` also need a count response for Poisson. Rows
-with a missing response are dropped, as in `glm()`.
+may be 0/1 or, as in `glm()`, `cbind(successes, failures)` or a proportion
+of successes with `weights` = trials: it is then fitted as the equivalent
+0/1 rows (one row of successes and one of failures per group, with those
+counts as frequencies), so the estimates and standard errors of every
+method are those of the ungrouped data. `ec`, `il` and `onestep` also need
+a count response for Poisson. Rows with a missing value in the response,
+the `mc()` variable or a covariate are dropped, as in `glm()`.
 
 ### How they relate
 

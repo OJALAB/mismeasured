@@ -71,20 +71,35 @@ test_that("estfun() and bread() default to the method of coef()", {
   d <- .os_sim(800, "poisson", seed = 3)
   fit <- mcglm(y ~ mc(z, .os_Pi) + x1, d, "poisson",
                method = c("naive", "sub", "ec"))
-  # default method ec has no estfun(): the last fitted method that has one
-  # is used, and a message names it
-  expect_message(ef <- sandwich::estfun(fit),
-                 "'ec'.*has no estimating functions.*those of 'sub'")
-  expect_identical(ef, expect_no_message(sandwich::estfun(fit,
-                                                           method = "sub")))
-  expect_message(B0 <- sandwich::bread(fit), "those of 'sub'")
-  expect_identical(B0, sandwich::bread(fit, method = "sub"))
-  fit_il <- mcglm(y ~ mc(z, .os_Pi) + x1, d, "poisson", method = "il")
-  expect_error(sandwich::estfun(fit_il), "none was fitted")
+  # with known probabilities the default method ec has estimating
+  # functions of its own, and their sandwich is vcov()
+  expect_no_message(ef <- sandwich::estfun(fit))
+  expect_identical(ef, sandwich::estfun(fit, method = "ec"))
+  expect_equal(sandwich::sandwich(fit), vcov(fit), ignore_attr = TRUE)
   B <- sandwich::bread(fit, method = "sub")
   S <- crossprod(sandwich::estfun(fit, method = "sub")) / nrow(d)
   expect_equal(B %*% S %*% t(B) / nrow(d), vcov(fit, method = "sub"),
                ignore_attr = TRUE)
+
+  # with a validation sample ec has none: the last fitted method that has
+  # them is used, and a message names it
+  set.seed(5)
+  aud <- sort(sample(nrow(d), 250))
+  val <- list(z = rbinom(250, 1, ifelse(d$z[aud] == 1, .85, .1)), index = aud)
+  fit_v <- suppressWarnings(mcglm(y ~ mc(z) + x1, d, "poisson",
+                                  method = c("naive", "cs", "ec"),
+                                  validation = val))
+  expect_message(ef <- sandwich::estfun(fit_v),
+                 "'ec'.*has no estimating functions.*those of 'cs'")
+  expect_identical(ef, expect_no_message(sandwich::estfun(fit_v,
+                                                           method = "cs")))
+  expect_message(B0 <- sandwich::bread(fit_v), "those of 'cs'")
+  expect_identical(B0, sandwich::bread(fit_v, method = "cs"))
+  expect_error(sandwich::estfun(fit_v, method = "ec"),
+               "not available for method 'ec'.*validation sample")
+  fit_il <- suppressWarnings(mcglm(y ~ mc(z) + x1, d, "poisson",
+                                   method = "il", validation = val))
+  expect_error(sandwich::estfun(fit_il), "none was fitted")
 
   fit2 <- mcglm(y ~ mc(z, .os_Pi) + x1, d, "poisson",
                 method = c("naive", "cs", "sub"))

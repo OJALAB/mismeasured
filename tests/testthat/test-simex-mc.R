@@ -183,7 +183,7 @@ test_that("lambda='optimal' works for improved mc()", {
   expect_true(!is.null(fit$c.lambda))
 })
 
-test_that("lambda='optimal' errors for K-level improved mc()", {
+test_that("lambda='optimal' works for K-level improved mc()", {
   set.seed(42)
   n <- 200
   z <- factor(sample(c("A", "B", "C"), n, replace = TRUE))
@@ -195,10 +195,11 @@ test_that("lambda='optimal' errors for K-level improved mc()", {
   ), 3, 3)
   df <- data.frame(y = y, z = z)
 
-  expect_error(
-    simex(y ~ mc(z, Pi), data = df, lambda = "optimal"),
-    "binary"
-  )
+  # the search covers K > 2 (largest singular value of the correction
+  # matrix) and returns the observed proxy, lambda = 0
+  fit <- simex(y ~ mc(z, Pi), data = df, lambda = "optimal")
+  expect_equal(fit$lambda[-1], 0)
+  expect_equal(coef(fit), coef(simex(y ~ mc(z, Pi), data = df, lambda = 0)))
 })
 
 test_that("binary improved MC-SIMEX helper edge cases are explicit", {
@@ -233,7 +234,7 @@ test_that("binary improved MC-SIMEX helper edge cases are explicit", {
 
 test_that("the lambda search of improved MC-SIMEX rejects invalid grids", {
   expect_error(
-    mismeasured:::.find_optimal_lambda(matrix(0.5, 2, 2), pi_x = 0.4,
+    mismeasured:::.find_optimal_lambda(matrix(0.5, 2, 2), 0.4,
                                        grid = c(0.5, 1)),
     "Cannot find valid lambda"
   )

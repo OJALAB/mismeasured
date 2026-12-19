@@ -158,7 +158,14 @@ the target, and its error is that of the pooled accuracy, not zero.
 the table of counts to $\hat\Pi^{EB}$, target and concentration included
 (the concentration is held fixed where the search stops at a bound, where
 the estimator is not differentiable), and the regression methods inherit
-it through the stacked sandwich. The intervals are still centred on a
+it through the stacked sandwich. One case needs a convention: with a
+*given* target matrix and $\hat c$ at its upper bound the estimate is the
+target and nothing in it varies with the audit, so the delta method would
+report standard errors of zero, as if $\Pi$ were known. The audit only
+failed to tell $\Pi$ from the target, so the covariance reported is that
+of the unshrunk estimate (the audit's own precision). This is conservative
+when the target holds and keeps the intervals honest when it is slightly
+off. The intervals are still centred on a
 shrunken estimate: where the truth is far from the target they undercover
 because of the bias, not the variance. The induced likelihood (`"il"`), which estimates $\Pi$ jointly with
 the regression, maximises the penalised likelihood
@@ -167,10 +174,16 @@ $$
 \;+\; \sum_{j\ell} c\, T_{j\ell} \log \Pi_{j\ell},
 $$
 the posterior mode under the same prior; its M-step for $\Pi$ adds
-$c\,T$ to the expected counts. Its standard errors take $c$ and $T$ as
-given, so with a target and a concentration estimated from a small audit
-they are too small; prefer `"sub"` or `"ec"` there, or fix the target and
-the concentration.
+$c\,T$ to the expected counts. When $c$ and $T$ are estimated from the
+audit (`estimator = "eb"`), each audited unit also contributes the
+derivative of the penalty $c(T - \Pi)$ with respect to the table of
+counts to the meat of its sandwich. These rows sum to zero, so the
+estimate is unchanged, and they carry the sampling variation of the
+target and the concentration into the standard errors (without them the
+standard errors of $\Pi$ go to zero as $\hat c$ grows). With a given
+target matrix and $\hat c$ at its upper bound the prior's curvature is
+left out of the covariance, the same convention as above. A
+`"dirichlet"` prior is fixed and needs neither.
 
 ## Variance options
 
@@ -194,8 +207,11 @@ prevalence or prevalence-model coefficients).
   over `B` replicates.
 * `variance = "posterior"` (external audits, constant prevalence): draw
   $\Pi^{(b)}_{\cdot\ell} \sim \operatorname{Dirichlet}(C_{\cdot\ell} + c\,
-  T_{\cdot\ell})$ (Jeffreys $\tfrac12$ per cell without shrinkage) and
-  $\pi^{(b)}$ from its Dirichlet posterior (or by EM from the main study),
+  T_{\cdot\ell})$ (Jeffreys $\tfrac12$ per cell without shrinkage, and
+  for a given target matrix with $\hat c$ at its upper bound) and
+  $\pi^{(b)}$ from its Dirichlet posterior (or by EM from the main study;
+  for a weighted audit with `estimator = "ht"` as the weighted totals
+  over the frame size $N$),
   refit with $(\Pi^{(b)}, \pi^{(b)})$ treated as known, and combine
   (Rubin, 1987)
   $$

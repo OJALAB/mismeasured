@@ -209,7 +209,7 @@ test_that("cs, sub and cs_akn match an independent stacked sandwich", {
       cbind((a$z == 0) * (a$zh - p01) * V,
             (a$z == 1) * ((1 - a$zh) - p10) * V, (a$z - r) * V)
     }
-    U_rows <- function(meth, psi, th) {
+    U_rows <- function(meth, psi, th, audited = TRUE) {
       p01 <- plogis(drop(X %*% th[1:2]))
       p10 <- plogis(drop(X %*% th[3:4]))
       rho <- plogis(drop(X %*% th[5:6]))
@@ -235,7 +235,7 @@ test_that("cs, sub and cs_akn match an independent stacked sandwich", {
           s0 + zs * (s1 - s0)
         })
       # internal validation: the score at the true category ("yi")
-      if (type == "internal" && meth != "cs") {
+      if (type == "internal" && meth != "cs" && audited) {
         idx <- d$val$index
         xt <- cbind(a$z, X[idx, ])
         U[idx, ] <- xt * (y[idx] - exp(drop(xt %*% psi)))
@@ -256,7 +256,10 @@ test_that("cs, sub and cs_akn match an independent stacked sandwich", {
       G <- cbind(U_rows(meth, psi, th), matrix(0, n, 6))
       if (type == "internal") {
         G[d$val$index, 4:9] <- g_rows(th)
-        B <- crossprod(G)
+        # a simple random subsample of fixed size (two-phase meat)
+        B <- .ref_two_phase_meat(
+          G, cbind(U_rows(meth, psi, th, audited = FALSE), matrix(0, n, 6)),
+          d$val$index)
       } else {
         B <- crossprod(G) + crossprod(cbind(matrix(0, d$nv, 3), g_rows(th)))
       }

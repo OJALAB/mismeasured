@@ -349,8 +349,14 @@ An object of class \code{"mcglm"} with components:
       log-likelihood, full optimized parameter count, variance, and
       whether the mixture weights were fixed (when \code{onestep} is
       fit).}
-    \item{na.action}{Row numbers dropped for a missing response (absent
-      when there are none).}
+    \item{onestep_par}{The optimised parameter vector of
+      \code{"onestep"} (\code{theta}: coefficients, free mixture weights
+      if any, log residual scale for the gaussian family) and
+      \code{homoskedastic}; used by \code{estfun()} and
+      \code{bread()}.}
+    \item{na.action}{Row numbers dropped for a missing value in the
+      response, the proxy or a covariate (absent when there are
+      none).}
     \item{trials}{For a grouped binomial response: \code{n}, the number
       of rows of the data, and \code{row}, the data row of each 0/1 row
       of the fit.}
@@ -523,8 +529,10 @@ to supply parameters for methods you are not fitting.
 
 \code{weights} are frequencies: a row with weight \eqn{w} stands for
 \eqn{w} independent units with the same data. A binomial (or
-quasibinomial) response may also be given as in \code{glm()}, as the
-proportion of successes with \code{weights} = number of trials. It is
+quasibinomial) response may also be given as in \code{glm()}: as
+\code{cbind(successes, failures)} in a formula (frequency weights then
+multiply the counts), or as the proportion of successes with
+\code{weights} = number of trials. It is
 fitted as the equivalent 0/1 data -- for each row a row with \code{y =
 1} and frequency weight successes and a row with \code{y = 0} and
 frequency weight failures -- so every method, its standard errors and
@@ -538,25 +546,31 @@ small, as they are for the 0/1 rows. The stored \code{n}, \code{y}, \code{xi_hat
 (\code{trials$row} maps them to the rows of the data), while
 \code{fitted()} and \code{residuals()} have one value per row of the
 data; an internal \code{validation} unit is attached to both rows of
-its data row. A \code{cbind(successes, failures)} response is not
-supported. A response strictly between 0 and 1 for which
+its data row. A row of a \code{cbind()} response without trials
+contributes nothing and has \code{NA} fitted values and residuals. A
+response strictly between 0 and 1 for which
 \code{weights * y} is not a whole number of successes (or without
 weights) is a fractional response: the estimating-equation methods are
 then quasi-likelihood fits with weights read as frequencies (a warning
 says so when weights are given), \code{"onestep"} warns that it has no
 likelihood, and \code{"ec"} and \code{"il"} are an error.
 
-Rows whose response is \code{NA} are dropped, as \code{glm()} does
+Rows with a missing value (\code{NA}) in the response, in the
+\code{mc()} variable (\code{z_hat}) or in a covariate (\code{x}) are
+dropped, as \code{glm()} does
 under the default \code{na.action}, together with their \code{weights},
 their per-observation \code{p01}, \code{p10} and \code{pi_z} and their
 entry in an internal \code{validation} sample (whose \code{index} is
 renumbered); the fit is identical to one on the complete rows, and
-\code{na.action} in the result lists the dropped rows. The matrix
+\code{na.action} in the result lists the dropped rows (its attribute
+\code{"missing"} counts them by source) and \code{print()} reports
+them. The matrix
 interface says how many rows were dropped; \code{options(na.action =
 "na.fail")} makes them an error. An \code{estimate_mc()} object built
 on an internal validation sample cannot follow dropped rows and is an
-error in that case. Missing values in the proxy or the covariates
-remain an error.
+error in that case. Missing \code{weights}, missing values in the
+variables of \code{misclass_formula} or \code{prevalence_formula}, and
+missing values in \code{newdata} of \code{predict()} remain errors.
 
 \emph{Auto-derivations performed by} \code{mcglm}\emph{:}
 \itemize{

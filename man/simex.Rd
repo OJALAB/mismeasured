@@ -15,7 +15,7 @@ simex(
   jackknife = TRUE,
   weights = NULL,
   seed = 42L,
-  mc_variance = c("draws", "conditional"),
+  mc_variance = c("auto", "delta", "draws", "conditional"),
   mc_draws = 50L
 )
 }
@@ -37,9 +37,11 @@ Ignored for \code{me()} terms. See Details.}
 \emph{added} to the observed data, so \code{0} is the observed data
 itself. Default: \code{c(0.5, 1, 1.5, 2)} for SIMEX and standard
 MC-SIMEX, and \code{0} for improved MC-SIMEX. For improved MC-SIMEX,
-\code{"optimal"} picks the exponent with the smallest correction factor
-(always \code{0}; see Details), and the exponent of Sevilimedu and Yu
-(2026) is \code{1 + lambda}.}
+\code{"optimal"} picks the exponent with the smallest correction (the
+factor \eqn{|c(\lambda)|} for two categories, the largest singular
+value of the correction matrix for more; always \code{0}, see
+Details), and the exponent of Sevilimedu and Yu (2026) is
+\code{1 + lambda}.}
 
 \item{B}{integer number of simulation replicates. Default: 200, and 1
 for improved MC-SIMEX.}
@@ -51,29 +53,47 @@ for improved MC-SIMEX.}
 A jackknife variance that comes out negative is reported with a
 warning and its standard error is \code{NA}.}
 
-\item{weights}{optional frequency weights (one positive value per row).
-They enter every fit as \code{\link[stats]{glm}} prior weights, so the
-point estimates are those of the expanded data (up to the simulation:
-a weighted row gets one simulated error, its copies would get one
-each). The MC-SIMEX variances count a row with weight \code{w} as
-\code{w} independent units. The SIMEX variance for \code{me()} terms
-uses the model-based \code{glm} covariance, whose gaussian dispersion
-divides by the number of rows minus the number of coefficients, so
-there the standard errors are not those of the expanded data. With a
-\code{cbind(successes, failures)} response the trial counts are
-handled separately from \code{weights}.}
+\item{weights}{optional frequency weights (one positive value per row):
+a row with weight \code{w} stands for \code{w} independent units.
+Whole-number weights give exactly the fit of the expanded data,
+estimates and standard errors (for \code{me()} terms and standard
+MC-SIMEX the rows are expanded internally, in the order
+\code{rep(seq_len(n), weights)}, so that every unit gets its own
+simulated error; the improved method needs no expansion).
+Fractional weights, and weights that sum to more than
+\code{getOption("mismeasured.simex_max_rows", 1e6)}, enter every fit
+as \code{\link[stats]{glm}} prior weights with one simulated error per
+row; their standard errors use the degrees of freedom of the expanded
+data and rescale the simulation variance by
+\eqn{\sum w / \sum w^2}, an approximation that is accurate when the
+weights are unrelated to the error-prone variable. \code{fitted()} and
+\code{residuals()} have one value per data row, and \code{nobs()} is
+the sum of the weights. With a \code{cbind(successes, failures)}
+response the trial counts are handled separately from \code{weights}.}
 
 \item{seed}{seed of the simulation step (default: 42), so that a call
 is reproducible. The caller's random-number stream is not changed.}
 
 \item{mc_variance}{For \code{mc(z, estimate)} terms whose matrix is an
-\code{\link{estimate_mc}} result: \code{"draws"} (default) propagates
-the estimation uncertainty of \eqn{\Pi} by drawing the
-misclassification parameters from their estimated sampling
-distribution, \eqn{N(\hat\eta, \hat V_\eta)} (draws giving invalid
-matrices are rejected), rerunning SIMEX for each draw with the same
-simulation seed, and combining by Rubin's rule,
-\eqn{\bar V + (1 + 1/M)\widehat{\mathrm{Var}}(\hat\theta^{(m)})};
+\code{\link{estimate_mc}} result, how the estimation uncertainty of
+\eqn{\Pi} enters the covariance. \code{"delta"}: the delta method,
+\eqn{V + J V_\eta J^\top} with \eqn{J} the Jacobian of the coefficients
+with respect to the parameters of the estimate and \eqn{V_\eta} their
+covariance (which carries the audit's sampling design), plus the
+covariance between the two parts when the audit is internal or the
+estimate used the main study's proxies; available for the improved
+method with \code{lambda = 0}, where the coefficients are a smooth
+function of \eqn{\Pi}. \code{"draws"}: the misclassification
+parameters are drawn from their estimated sampling distribution,
+\eqn{N(\hat\eta, \hat V_\eta)} (draws giving invalid matrices are
+rejected), SIMEX is rerun for each draw with the same simulation seed,
+and the results are combined by Rubin's rule,
+\eqn{\bar V + (1 + 1/M)\widehat{\mathrm{Var}}(\hat\theta^{(m)})}; it
+treats the audit as independent of the main study, which is
+conservative for an internal audit, and with the improved method a
+few draws near a singular correction can dominate the covariance when
+the audit is small. \code{"auto"} (default) uses \code{"delta"} where
+it is available and \code{"draws"} otherwise.
 \code{"conditional"} treats the estimate as known. Requires variance
 estimates (\code{jackknife = TRUE} or the improved method).}
 
@@ -147,14 +167,17 @@ The function auto-detects the error type from the formula:
     which cannot be simulated from the observed data. Over the available
     range the correction factor never decreases in \code{lambda} (added
     misclassification is a garbling of the proxy), so
-    \code{lambda = "optimal"}, which minimises it, returns \code{0}.
+    \code{lambda = "optimal"}, which minimises it (for more than two
+    categories: the largest singular value of the correction matrix),
+    returns \code{0}.
 
     \emph{Variance.} The covariance of the improved method is the
     sandwich of the influence functions of the corrected coefficients.
     It includes the sampling error of the estimated latent prevalence
     and cross-moments and, for \code{lambda > 0}, the resampling noise
-    left by the average over \code{B} and \code{lambda}; it treats
-    \eqn{\Pi} as known.
+    left by the average over \code{B} and \code{lambda}. A matrix given
+    as a number is treated as known; for an \code{\link{estimate_mc}}
+    result the estimation of \eqn{\Pi} is added (\code{mc_variance}).
 
     With \code{method = "standard"}, the original Kuechenhoff et al.
     (2006) extrapolation-based approach is used. A matrix given as a number
@@ -166,8 +189,10 @@ The function auto-detects the error type from the formula:
     by the nearest valid one (\code{\link{build.mc.matrix}}) with a
     warning; the improved method takes the latent prevalence from the
     main study's proxies and the estimated matrix (not from the audit,
-    whose prevalence may differ); and \code{mc_variance = "draws"} adds
-    the estimation uncertainty of the matrix to the variance.
+    whose prevalence may differ); and the estimation uncertainty of the
+    matrix is added to the variance (\code{mc_variance}: the delta
+    method for the improved method with \code{lambda = 0}, draws
+    otherwise).
 
     Formulas with \code{mc()} covariates need an intercept, and
     \code{mc()} on the response needs a two-level response with

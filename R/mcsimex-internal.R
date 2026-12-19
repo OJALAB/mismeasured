@@ -420,28 +420,43 @@
 
   all_theta <- do.call(rbind, theta_list)
   V <- NULL
+  psi <- NULL
   if (vcov) {
     psi <- psi_sum / (n_lambda * B)
     V <- crossprod(psi * sqrt(freq))
     if (N > p) V <- V * N / (N - p)
   }
   list(coefficients = colMeans(all_theta), vcov = V, theta = theta_list,
-       transform = transform_list, n_failed = n_failed)
+       transform = transform_list, n_failed = n_failed, influence = psi)
 }
 
-#' Find the lambda that minimizes |c_lambda|
+#' Find the lambda with the smallest correction
 #'
 #' \code{lambda} counts the misclassification \emph{added} to the observed
 #' proxy, so the grid starts at 0 (the observed proxy itself; \eqn{\lambda =
-#' 1} in the notation of Sevilimedu and Yu, 2026). Added misclassification
-#' is a garbling of the proxy, which cannot raise its covariance with the
-#' true category relative to its variance, so \eqn{c(\lambda)} is
-#' non-decreasing and the minimum is at 0 for every valid matrix; the
+#' 1} in the notation of Sevilimedu and Yu, 2026). The criterion is the size
+#' of the correction that maps the naive dummy coefficients to the true
+#' ones: \eqn{|c(\lambda)|} for two categories and, for \eqn{K > 2}, the
+#' largest singular value of the correction matrix \eqn{C(\lambda)} of
+#' \code{.compute_k_correction} (which is \eqn{|c(\lambda)|} when
+#' \eqn{K = 2}). Added misclassification is a garbling of the proxy, which
+#' cannot raise its covariance with the true category relative to its
+#' variance, so the criterion is smallest at 0 for every valid matrix; the
 #' search is kept so that the criterion is evaluated rather than assumed.
+#' @param Pi misclassification matrix.
+#' @param pi_vec latent prevalence (a scalar \eqn{P(X = 1)} is accepted for
+#'   two categories).
+#' @param grid candidate exponents.
 #' @keywords internal
-.find_optimal_lambda <- function(Pi, pi_x, grid = seq(0, 3, by = 0.01)) {
-  c_values <- .compute_c_lambda(Pi, pi_x, grid)
-  valid <- !is.na(c_values) & is.finite(c_values)
+.find_optimal_lambda <- function(Pi, pi_vec, grid = seq(0, 3, by = 0.01)) {
+  if (length(pi_vec) == 1L) pi_vec <- c(1 - pi_vec, pi_vec)
+  crit <- vapply(grid, function(lam) {
+    C <- tryCatch(.compute_k_correction(Pi, pi_vec, lam)[[1L]]$C,
+                  error = function(e) NULL)
+    if (is.null(C) || any(!is.finite(C))) return(NA_real_)
+    max(svd(C, nu = 0L, nv = 0L)$d)
+  }, numeric(1))
+  valid <- is.finite(crit)
   if (!any(valid)) stop("Cannot find valid lambda for the improved method")
-  grid[valid][which.min(abs(c_values[valid]))]
+  grid[valid][which.min(crit[valid])]
 }

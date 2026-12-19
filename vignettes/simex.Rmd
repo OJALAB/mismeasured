@@ -223,7 +223,9 @@ simulated from the observed data.
 
 Added misclassification is a garbling of the proxy, so the correction
 factor never decreases in `lambda`, and neither does the variance.
-`lambda = "optimal"` minimises the factor and therefore returns 0:
+`lambda = "optimal"` minimises the factor (for more than two categories,
+the largest singular value of the correction matrix) and therefore returns
+0:
 
 ```{r mc-optimal}
 fit4_opt <- simex(y ~ mc(z, Pi), data = df3, lambda = "optimal")
@@ -388,14 +390,20 @@ summary(fit9)
 
 ## Example 10: Frequency weights
 
-The `weights` argument takes frequency weights, passed to every fit as
-`glm()` prior weights. Point estimates are those of the expanded data, up
-to the simulation (a weighted row receives one simulated error; its copies
-would each receive their own). The MC-SIMEX variances count a row with
-weight $w$ as $w$ independent units. The SIMEX variance for `me()` terms is
-the model-based `glm()` covariance, whose gaussian dispersion divides by
-the number of rows minus the number of coefficients, so its standard errors
-are not those of the expanded data. Trial counts of a
+The `weights` argument takes frequency weights: a row with weight $w$
+stands for $w$ independent units. Whole-number weights give exactly the fit
+of the expanded data, estimates and standard errors. For `me()` terms and
+standard MC-SIMEX the rows are expanded internally (in the order
+`rep(seq_len(n), weights)`), because each unit needs its own simulated
+error: one error shared by the $w$ copies of a row makes the
+between-replicate variance too large by about $\sum w^2 / \sum w$. The
+improved method needs no expansion. Fractional weights, and weights that
+sum to more than `getOption("mismeasured.simex_max_rows", 1e6)`, enter the
+fits as `glm()` prior weights; their standard errors use the degrees of
+freedom of the expanded data and rescale the simulation variance by
+$\sum w / \sum w^2$, which is accurate when the weights are unrelated to
+the error-prone variable. `fitted()` and `residuals()` have one value per
+data row and `nobs()` is the sum of the weights. Trial counts of a
 `cbind(successes, failures)` response are handled separately from
 `weights`.
 
@@ -408,6 +416,13 @@ df10_agg <- data.frame(
 fit10 <- simex(y ~ me(x, 0.3), data = df10_agg, weights = df10_agg$freq,
                B = 100, seed = 42)
 coef(fit10)
+
+# the same fit as the expanded data
+df10_long <- df10_agg[rep(1:4, df10_agg$freq), ]
+fit10_long <- simex(y ~ me(x, 0.3), data = df10_long, B = 100, seed = 42)
+all.equal(coef(fit10), coef(fit10_long))
+all.equal(vcov(fit10), vcov(fit10_long))
+c(nobs = nobs(fit10), fitted = length(fitted(fit10)))
 ```
 
 ## Utility functions
@@ -415,7 +430,8 @@ coef(fit10)
 ### Building misclassification matrices
 
 `build.mc.matrix()` finds the nearest valid misclassification matrix (one
-that can be raised to fractional powers without negative probabilities):
+that can be raised to fractional powers without negative probabilities).
+Its result is column-stochastic and passes `check.mc.matrix()`:
 
 ```{r build-mc}
 Pi_empirical <- matrix(c(0.85, 0.10, 0.05,
@@ -473,8 +489,18 @@ The improved MC-SIMEX refits (one, by default) use `glm.fit()` in R.
   replicates and their outer products summed. The variance thus includes
   the sampling error of the estimated prevalence and, for $\lambda > 0$,
   the resampling noise that the average over $B$ and the lambda grid
-  leaves. It treats $\Pi$ as known; pass an `estimate_mc()` result in
-  `mc()` to add the uncertainty of an estimated matrix.
+  leaves. A numeric $\Pi$ is treated as known.
+- **Estimated $\Pi$.** With an `estimate_mc()` result in `mc()`, the
+  uncertainty of the matrix is added (`mc_variance`). For the improved
+  method with $\lambda = 0$ the coefficients are a smooth function of the
+  estimate $\hat\eta$, and the delta method gives
+  $V + J V_\eta J^\top + C J^\top + J C^\top$: $J$ is the Jacobian of the
+  coefficients with respect to $\hat\eta$, $V_\eta$ the covariance of the
+  estimate with its sampling design, and $C$ the covariance between the
+  main-study part and the estimate, which is zero for an external audit and
+  not for an internal one. Standard MC-SIMEX, whose simulated refits are
+  not smooth in $\Pi$, reruns the fit for draws of $\hat\eta$ and combines
+  them by Rubin's rule (`mc_variance = "draws"`).
 
 ## When to use what
 
