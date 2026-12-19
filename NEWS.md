@@ -1,4 +1,4 @@
-# mismeasured (development version)
+# mismeasured 0.8.0
 
 ## Breaking changes
 
