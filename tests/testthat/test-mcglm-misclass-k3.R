@@ -460,8 +460,12 @@ test_that("il with shared slopes and an external audit (K = 3)", {
   skip_on_cran()
   d <- .k3_data(n = 1500L, nv = 800L, seed = 8L, type = "external",
                 prev_x = FALSE)
-  f <- mcglm(y ~ mc(zh) + x1, data = d$df, validation = d$val, K = 3L,
-             misclass_formula = ~ x1, method = c("naive", "il"))
+  # Z does not depend on x1 here, so the constant prevalence is right, but
+  # mcglm() cannot know that and warns
+  expect_warning(
+    f <- mcglm(y ~ mc(zh) + x1, data = d$df, validation = d$val, K = 3L,
+               misclass_formula = ~ x1, method = c("naive", "il")),
+    "prevalence_formula")
   X <- cbind(1, d$df$x1)
   a <- d$audit
   nll <- function(th) {

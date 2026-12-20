@@ -313,8 +313,14 @@ covariates, estimated from \code{validation} (see
 validation unit shows are fixed at probability 0, with a warning (see
 \code{\link{estimate_mc}}); \code{control_mc(misclass_prior = 1)}
 keeps the fit finite when an error type is absent at one level of a
-covariate or a level has no audited unit of a class. \code{NULL}
-(default) estimates one misclassification matrix.}
+covariate or a level has no audited unit of a class. A variable of
+\code{misclass_formula} that \code{prevalence_formula} lacks gives a
+warning when a method that uses the prevalence (all but
+\code{"cs_akn"}) is requested: \eqn{\Pr(Z \mid \hat Z, v)} then
+uses a prevalence that ignores \eqn{v}, which biases those methods
+when the true category depends on \eqn{v}; add the variable to
+\code{prevalence_formula}. \code{NULL} (default) estimates one
+misclassification matrix.}
 
 \item{prevalence_formula}{Optional one-sided formula for a prevalence
 \eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
@@ -364,7 +370,14 @@ An object of class \code{"mcglm"} with components:
       iteratively solved methods (\code{converged}, \code{iterations}
       and, for the root-finding methods, the solver code
       \code{termcd}); \code{"bca"} and \code{"bcm"} have an entry when
-      \code{iterate = TRUE}.}
+      \code{iterate = TRUE}. \code{status = "boundary"} marks a
+      solution on the boundary of the parameter space: a bounded refit
+      (\code{control_mc(on_no_root = "bound")}), or an \code{"ec"} or
+      \code{"il"} fit with a binomial or Poisson outcome whose class
+      contrast exceeds 15 in absolute value (a class mean numerically at
+      0 or 1, no finite root), which is reported with
+      \code{converged = FALSE}, a warning and \code{NA} standard
+      errors.}
     \item{call, formula}{The matched call and the formula
       (\code{NULL} if the matrix interface was used).}
     \item{covariate_tests}{With an internal validation sample, the

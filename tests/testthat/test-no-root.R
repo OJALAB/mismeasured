@@ -27,10 +27,11 @@ test_that("sub, cs and cs_akn without a root give NA and a range test", {
   g <- .nr_data(c(0.3, 0.01, 0.6), shift = -0.02)
   Pi <- g$Pi
   ctl <- control_mc(on_ill = "none")
-  expect_warning(
+  expect_warning(expect_warning(
     f <- mcglm(y ~ mc(z, Pi), data = g$d, family = binomial(),
                method = c("sub", "cs", "cs_akn", "ec"), mc_control = ctl),
-    "'sub', 'cs', 'cs_akn' found no root.*class '1' .*below 0 beyond sampling noise")
+    "'sub', 'cs', 'cs_akn' found no root.*class '1' .*below 0 beyond sampling noise"),
+    "boundary of the parameter space")
   for (m in c("sub", "cs", "cs_akn")) {
     expect_true(all(is.na(coef(f, method = m))), label = m)
     expect_true(all(is.na(f$se[[m]])), label = m)
@@ -82,8 +83,9 @@ test_that("on_no_root = 'bound' holds the class means in [0, 1], close to ec", {
     method = c("sub", "cs", "cs_akn", "ec"),
     mc_control = control_mc(on_ill = "none", on_no_root = "bound",
                             bound_solver = solver))
-  expect_warning(f <- fit("lbfgsb"),
-                 "'sub', 'cs', 'cs_akn' were refitted with the class means held in \\[0, 1\\] \\('1' at 0\\)")
+  expect_warning(expect_warning(f <- fit("lbfgsb"),
+                 "'sub', 'cs', 'cs_akn' were refitted with the class means held in \\[0, 1\\] \\('1' at 0\\)"),
+                 "boundary of the parameter space")
   means <- function(f, m) {
     b <- coef(f, method = m)
     plogis(c(b[3], b[3] + b[1:2]))
@@ -179,10 +181,11 @@ test_that("on_no_root = 'bound' with covariates holds the class on every row", {
   g$d$x1 <- rnorm(nrow(g$d))
   Pi <- g$Pi
   ctl <- control_mc(on_ill = "none", on_no_root = "bound")
-  expect_warning(
+  expect_warning(expect_warning(
     f <- mcglm(y ~ mc(z, Pi) + x1, data = g$d, family = binomial(),
                method = c("sub", "cs", "cs_akn", "ec"), mc_control = ctl),
-    "were refitted with the class means held in \\[0, 1\\] \\('1' at 0\\)")
+    "were refitted with the class means held in \\[0, 1\\] \\('1' at 0\\)"),
+    "boundary of the parameter space")
   b_ec <- coef(f, method = "ec")
   for (m in c("sub", "cs", "cs_akn")) {
     cv <- f$convergence[[m]]

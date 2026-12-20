@@ -195,8 +195,11 @@ for (K in 4:5) {
   test_that(paste0("K = ", K, ": il maximises the joint likelihood"), {
     d <- .kk_data(K, n = 1200L, nv = 1200L, seed = 30L + K,
                   type = "external", prev_x = FALSE)
-    f <- mcglm(y ~ mc(zh) + x1, data = d$df, validation = d$val, K = K,
-               misclass_formula = ~ x1, method = c("naive", "il"))
+    # constant prevalence (Z does not depend on x1): mcglm() warns anyway
+    expect_warning(
+      f <- mcglm(y ~ mc(zh) + x1, data = d$df, validation = d$val, K = K,
+                 misclass_formula = ~ x1, method = c("naive", "il")),
+      "prevalence_formula")
     s <- K - 1L
     X <- cbind(1, d$df$x1)
     a <- d$audit

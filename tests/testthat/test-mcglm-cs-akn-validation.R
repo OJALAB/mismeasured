@@ -113,10 +113,12 @@ test_that("cs_akn stays consistent when Z depends on x; sub does not", {
 test_that("ill-conditioned Q is flagged for known and estimated Pi", {
   d <- .akv_data(n = 300L, seed = 630L)
   weak <- matrix(c(0.51, 0.49, 0.48, 0.52), 2L)
+  # (pi_z given: cs_akn does not use it, and the proxies contradict weak Pi)
   expect_warning(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "cs_akn",
-                       Pi = weak), "cs_akn: \\|1 - p01 - p10\\|")
+                       Pi = weak, pi_z = 0.5), "cs_akn: \\|1 - p01 - p10\\|")
   expect_error(mcglm(d$y, z_hat = d$z_hat, x = d$x, method = "cs_akn",
-                     Pi = weak, mc_control = control_mc(on_ill = "error")),
+                     Pi = weak, pi_z = 0.5,
+                     mc_control = control_mc(on_ill = "error")),
                "unstable")
   # columns 2 and 3 nearly equal: kappa(Q) is about 104
   Pi3 <- matrix(c(0.8, 0.1, 0.1, 0.3, 0.4, 0.3, 0.3, 0.395, 0.305), 3L)

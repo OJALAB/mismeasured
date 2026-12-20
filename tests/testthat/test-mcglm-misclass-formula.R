@@ -387,7 +387,9 @@ test_that("mclm, the matrix interface and bootstrap accept the formulas", {
 
 test_that("misclass_formula and prevalence_formula input errors", {
   d <- .mf_data(n = 400L, nv = 150L, seed = 91L)
-  fit <- function(...) mcglm(y ~ mc(zh) + x1, data = d$df, ...)
+  fit <- function(..., prevalence_formula = ~ x1)
+    mcglm(y ~ mc(zh) + x1, data = d$df, prevalence_formula = prevalence_formula,
+          ...)
   expect_error(fit(method = "cs", misclass_formula = ~ x1),
                "estimated from a validation sample")
   expect_error(fit(method = "cs", validation = d$val, misclass_formula = y ~ x1),
@@ -575,6 +577,6 @@ test_that("cs_akn stops when estimated 1 - p01(x) - p10(x) nears zero", {
            mc_control = control_mc(on_ill = "none", covariate_check = "none"))
   expect_true(is.finite(coef(f, method = "cs_akn")[1]))
   # the other methods are unaffected
-  expect_silent(fit(method = c("naive", "sub"),
+  expect_silent(fit(method = c("naive", "sub"), prevalence_formula = ~ x1,
                     mc_control = control_mc(covariate_check = "none")))
 })

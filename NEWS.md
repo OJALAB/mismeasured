@@ -1,3 +1,41 @@
+# mismeasured (development version)
+
+## Bug fixes
+
+* `mcglm()` warns when `misclass_formula` uses a variable that
+  `prevalence_formula` lacks and a method that uses the prevalence (`"sub"`,
+  `"ec"`, `"il"`, `"bca"`, `"bcm"`, `"cs"`) is requested. Those methods
+  then compute `P(Z | Z_hat, v)` with a prevalence that ignores `v` and are
+  biased when the true category depends on `v` (`"sub"` +0.39 in a
+  simulation); `"cs_akn"` does not use the prevalence (#32).
+* `il` no longer reports non-convergence at a root. With an error cell
+  that the audit did not see, `nleqslv` can stop on its step criterion
+  (termination code 4 or 5) with the score just above its tolerance; 11% of
+  such fits were reported as not converged. A fit is now accepted whatever
+  the termination code when its score per unit is below 1e-6 and a further
+  Newton step would move no regression coefficient by more than 0.1% of its
+  standard error, which still rejects fits stopped on a likelihood ridge
+  towards a boundary solution (#35).
+* The constant-prevalence EM (`control_mc(prevalence = "em")` and the
+  prevalence estimated from proxy frequencies) now finishes on the boundary
+  of the simplex with the face solver used for cell prevalences. When the
+  maximum-likelihood prevalence has a zero class, EM converges very slowly
+  and used to stop at a small positive value with `converged = FALSE`,
+  `boundary = FALSE` and no warning. The class is now exactly 0, the
+  Karush-Kuhn-Tucker conditions decide `converged`, the boundary is flagged
+  (with the diagnostics' warning), and `estimate_mc()` warns when the EM
+  does not converge (#33).
+* `ec` and `il` with a binomial or Poisson outcome no longer report a
+  diverged solution as converged. When a class contrast exceeds 15 in
+  absolute value (a class mean numerically at 0 or 1, so the estimating
+  equation has no finite root), the fit gets `converged = FALSE`,
+  `status = "boundary"`, `NA` standard errors and a warning; the boundary
+  solution itself is kept. In a simulation of Yi et al.'s (2019) designs,
+  209 of 12 000 `ec` fits were reported as converged with |gamma| > 10 or a
+  standard error above 10 (|gamma| up to 1.5e5, standard errors from 0 to
+  4e11), 27 of them without any warning; 139 had |gamma| > 15. The warm start of `ec` with a validation sample no
+  longer raises its own "EC solver did not converge" warning (#31).
+
 # mismeasured 0.8.0
 
 ## Breaking changes

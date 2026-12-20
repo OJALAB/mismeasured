@@ -25,8 +25,11 @@ test_that("onestep uses a supplied Pi by default (fixed weights, equal to il)", 
   expect_true(fit$fix_omega)
   expect_equal(coef(fit, "onestep"), coef(fit, "il"), tolerance = 1e-4)
   # a different Pi changes the estimate (it was ignored before)
-  other <- mcglm(y ~ mc(z, matrix(c(.6, .4, .45, .55), 2, 2)) + x1, d,
-                 "binomial", method = "onestep")
+  # (the proxies contradict this Pi: the prevalence is on the boundary and
+  # the class contrast is not identified, which mcglm() reports)
+  other <- suppressWarnings(
+    mcglm(y ~ mc(z, matrix(c(.6, .4, .45, .55), 2, 2)) + x1, d, "binomial",
+          method = "onestep"))
   expect_gt(max(abs(coef(other) - coef(fit, "onestep"))), 0.05)
 })
 
