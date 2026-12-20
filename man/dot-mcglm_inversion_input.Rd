@@ -19,6 +19,9 @@ List with \code{ok} and either \code{mu}, \code{V} or
 From the bounded refit when the method had no root; otherwise from the
 coefficients and their covariance by the delta method (the estimating
 equations are linear in the class means, so this is the sandwich of
-\eqn{\tilde\mu}).
+\eqn{\tilde\mu}). With \code{control_mc(variance = "bootstrap")} or
+\code{"posterior"} the covariance is that of the replicates' unconstrained
+class means, which stay finite when a replicate's class mean is beyond a
+bound (the replicate covariance of the coefficients does not).
 }
 \keyword{internal}

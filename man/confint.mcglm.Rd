@@ -53,8 +53,16 @@ Confidence intervals for an \code{mcglm} fit
   \code{NA} when no class means in the range are compatible with the
   data (\eqn{\Pi} does not fit the study; see \code{\link{diagnose_mc}}).
   \code{type = "percentile"} takes quantiles of the bootstrap replicates
-  (\code{control_mc(variance = "bootstrap")}); replicates refitted at a
-  bound are kept with \code{on_no_root = "bound"}. \code{type = "auto"}
+  (\code{control_mc(variance = "bootstrap")}; posterior draws are
+  refused, as they carry only the uncertainty of the misclassification
+  probabilities). All replicates are used: one without a root is
+  refitted with the class means held in the range of the outcome, and a
+  coefficient of a class held where its link is infinite is
+  \eqn{\pm\infty} there, so the interval gets an infinite end when more
+  than \eqn{(1 - level)/2} of the replicates are on that side; a
+  replicate whose coefficient is unknown counts as lying beyond either
+  limit. The limits need about 1000 replicates (\code{control_mc(B =
+  1000)}) for a small Monte Carlo error; fewer give a warning. \code{type = "auto"}
   uses \code{"inversion"} whenever it is available (\code{sub},
   \code{cs} or \code{cs_akn}, the \code{mc()} term as the only
   covariate, a family whose mean has a bound) and \code{"wald"}

@@ -148,7 +148,8 @@ test_that("percentile intervals use the bootstrap replicates", {
     mc_control = control_mc(on_ill = "none", variance = "bootstrap", B = 30,
                             seed = 3)))
   R <- f$replicates$coefficients$sub
-  ci <- confint(f, method = "sub", type = "percentile")
+  expect_warning(ci <- confint(f, method = "sub", type = "percentile"),
+                 "30 bootstrap replicates")
   expect_identical(attr(ci, "type"), "percentile")
   expect_equal(unname(ci[, 1L]),
                unname(apply(R, 2, stats::quantile, 0.025, na.rm = TRUE)))

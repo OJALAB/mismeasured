@@ -14,6 +14,27 @@
   stops `variance = "bootstrap"` or `"posterior"`. Unweighted fits draw as
   before.
 
+* **Bootstrap replicates without a root** (#30). A replicate or posterior
+  draw in which `"sub"`, `"cs"` or `"cs_akn"` had no root was dropped
+  silently (`$replicates$failed` stayed 0), so the bootstrap covariance and
+  the percentile limits came from a selected subset; with `on_no_root =
+  "bound"` the coefficient 1e-12 inside the bound (about -27 on the logit
+  scale) entered both instead. Such a replicate is now refitted with the
+  class means held in the range of the outcome, counted in
+  `$replicates$no_root` and reported in a warning; a coefficient of a class
+  held where its link is infinite is `-Inf` or `Inf` in that replicate,
+  so its bootstrap standard error is `NA` and the percentile interval has
+  an infinite end where the inversion interval has one. Inversion
+  intervals with a bootstrap or posterior covariance use the replicates'
+  unconstrained class means: the class-mean interval of the audit's
+  example is [0, 0.031] (delta method [0, 0.030]) where it was [0, 0.176].
+
+* **Percentile intervals** (#30). `confint(type = "percentile")` refuses
+  posterior draws, which carry only the uncertainty of the
+  misclassification probabilities, and warns when it has fewer than 1000
+  replicates (the default `B` is 200). A replicate with an unknown
+  coefficient counts as lying beyond either limit.
+
 # mismeasured 0.8.0
 
 ## Breaking changes

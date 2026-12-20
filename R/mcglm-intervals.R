@@ -132,7 +132,10 @@
 #' From the bounded refit when the method had no root; otherwise from the
 #' coefficients and their covariance by the delta method (the estimating
 #' equations are linear in the class means, so this is the sandwich of
-#' \eqn{\tilde\mu}).
+#' \eqn{\tilde\mu}). With \code{control_mc(variance = "bootstrap")} or
+#' \code{"posterior"} the covariance is that of the replicates' unconstrained
+#' class means, which stay finite when a replicate's class mean is beyond a
+#' bound (the replicate covariance of the coefficients does not).
 #' @param object An \code{mcglm} fit.
 #' @param method Method name.
 #' @return List with \code{ok} and either \code{mu}, \code{V} or
@@ -151,17 +154,24 @@
   if (all(is.infinite(.mc_mean_range(fam))))
     return(fail("the mean of this family has no bound"))
   b <- object$bound[[method]]
+  V_rep <- object$replicates$vcov_means[[method]]
+  if (!is.null(V_rep) && !all(is.finite(V_rep)))
+    return(fail(paste0("the ", object$replicates$type, " covariance of the ",
+                       "unconstrained class means is not available")))
   if (!is.null(b)) {
-    if (!all(is.finite(b$vcov_free)))
+    if (is.null(V_rep) && !all(is.finite(b$vcov_free)))
       return(fail("the covariance of the unconstrained class means is not available"))
-    return(list(ok = TRUE, mu = b$mu_free, V = b$vcov_free))
+    return(list(ok = TRUE, mu = b$mu_free,
+                V = if (is.null(V_rep)) b$vcov_free else V_rep))
   }
   psi <- coef(object, method = method)
   V <- object$vcov[[method]]
   K <- object$K
-  if (anyNA(psi) || is.null(V) || !all(is.finite(V)))
+  if (anyNA(psi) || (is.null(V_rep) && (is.null(V) || !all(is.finite(V)))))
     return(fail(paste0("method '", method, "' has no estimate or covariance")))
   eta <- c(psi[K], psi[K] + psi[seq_len(K - 1L)])
+  if (!is.null(V_rep))
+    return(list(ok = TRUE, mu = fam$linkinv(eta), V = V_rep))
   d <- fam$mu.eta(eta)
   G <- matrix(0, K, K)   # d mu / d psi, psi = (gamma_1..gamma_{K-1}, alpha)
   G[, K] <- d

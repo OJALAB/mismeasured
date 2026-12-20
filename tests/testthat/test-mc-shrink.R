@@ -300,6 +300,10 @@ test_that("fractional random weights keep a rare class in every replicate", {
   expect_gt(boot("resample")$replicates$failed, 0L)
   f <- boot("frw")
   expect_identical(f$replicates$failed, 0L)
-  expect_true(all(is.finite(f$se$sub)))
+  # with two audited units of class 1, class 1 has no root in some
+  # replicates: its coefficient is -Inf there and has no bootstrap SE
+  expect_gt(f$replicates$no_root[["sub"]], 0L)
+  expect_true(is.na(f$se$sub[["gamma"]]))
+  expect_true(all(is.finite(f$se$sub[c("(Intercept)", "x1")])))
   expect_error(control_mc(bootstrap = "x"), "should be one of")
 })

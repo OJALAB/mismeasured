@@ -567,6 +567,18 @@
 #'       design weights (an audit stratified on \eqn{\hat Z} keeps the
 #'       misclassification test valid) and are skipped when the audit has
 #'       user-supplied design weights.}
+#'     \item{replicates}{With \code{control_mc(variance = "bootstrap")} or
+#'       \code{"posterior"}: \code{type}, \code{B}, \code{failed} (refits
+#'       that stopped with an error and were left out), \code{no_root}
+#'       (per method, the replicates in which it had no root and was
+#'       refitted with the class means held in the range of the outcome),
+#'       \code{coefficients} (per method, a \code{B} x p matrix; a
+#'       coefficient of a class held where its link is infinite is
+#'       \eqn{\pm}\code{Inf}, an unknown one \code{NA}), \code{class_means}
+#'       and \code{vcov_means} (per method that has inversion intervals,
+#'       the replicates' unconstrained class means and their covariance)
+#'       and \code{delta_kept} (methods that keep their delta-method
+#'       covariance).}
 #'   }
 #'   See \code{\link{summary.mcglm}}, \code{\link{vcov.mcglm}},
 #'   \code{\link{confint.mcglm}}, \code{\link{predict.mcglm}}, and
@@ -2570,8 +2582,16 @@ se.mcglm <- function(object, method = NULL) {
 #'   \code{NA} when no class means in the range are compatible with the
 #'   data (\eqn{\Pi} does not fit the study; see \code{\link{diagnose_mc}}).
 #'   \code{type = "percentile"} takes quantiles of the bootstrap replicates
-#'   (\code{control_mc(variance = "bootstrap")}); replicates refitted at a
-#'   bound are kept with \code{on_no_root = "bound"}. \code{type = "auto"}
+#'   (\code{control_mc(variance = "bootstrap")}; posterior draws are
+#'   refused, as they carry only the uncertainty of the misclassification
+#'   probabilities). All replicates are used: one without a root is
+#'   refitted with the class means held in the range of the outcome, and a
+#'   coefficient of a class held where its link is infinite is
+#'   \eqn{\pm\infty} there, so the interval gets an infinite end when more
+#'   than \eqn{(1 - level)/2} of the replicates are on that side; a
+#'   replicate whose coefficient is unknown counts as lying beyond either
+#'   limit. The limits need about 1000 replicates (\code{control_mc(B =
+#'   1000)}) for a small Monte Carlo error; fewer give a warning. \code{type = "auto"}
 #'   uses \code{"inversion"} whenever it is available (\code{sub},
 #'   \code{cs} or \code{cs_akn}, the \code{mc()} term as the only
 #'   covariate, a family whose mean has a bound) and \code{"wald"}
@@ -2625,17 +2645,33 @@ confint.mcglm <- function(object, parm, level = 0.95, method = NULL,
               "misclassification model does not fit this study (see ",
               "diagnose_mc()).", call. = FALSE)
   } else if (type == "percentile") {
+    if (identical(object$replicates$type, "posterior"))
+      stop("confint(type = \"percentile\") needs bootstrap replicates: ",
+           "posterior draws (variance = \"posterior\") carry only the ",
+           "uncertainty of the misclassification probabilities. Use type = ",
+           "\"wald\" (Rubin's rule) or \"inversion\".", call. = FALSE)
     R <- object$replicates$coefficients[[method]]
     if (is.null(R))
       stop("confint(type = \"percentile\") needs bootstrap replicates ",
            "of method '", method, "' (control_mc(variance = ",
            "\"bootstrap\")).", call. = FALSE)
-    ok <- stats::complete.cases(R)
-    if (sum(ok) < 2L)
+    if (sum(stats::complete.cases(R)) < 2L)
       stop("Fewer than 2 bootstrap replicates of method '", method,
            "' have estimates.", call. = FALSE)
-    ci <- t(apply(R[ok, , drop = FALSE], 2L, stats::quantile,
-                  probs = c(alpha, 1 - alpha), names = FALSE))
+    if (nrow(R) < 1000L)
+      warning("confint(type = \"percentile\"): the limits come from ",
+              nrow(R), " bootstrap replicates; their Monte Carlo error is ",
+              "several percent of the interval width below about 1000 ",
+              "(set control_mc(B = 1000)).", call. = FALSE)
+    # a replicate with an unknown coefficient (NA) counts as lying beyond
+    # either limit; a coefficient held at a bound is +-Inf
+    lim <- function(v, p, beyond) {
+      v[is.na(v)] <- beyond
+      q <- stats::quantile(v, p, names = FALSE)
+      if (is.nan(q)) beyond else q
+    }
+    ci <- cbind(apply(R, 2L, lim, alpha, -Inf),
+                apply(R, 2L, lim, 1 - alpha, Inf))
   } else {
     V <- vcov(object, method = method)
     if (is.null(V))
