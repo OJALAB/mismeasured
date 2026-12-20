@@ -558,7 +558,14 @@
 #'       iteratively solved methods (\code{converged}, \code{iterations}
 #'       and, for the root-finding methods, the solver code
 #'       \code{termcd}); \code{"bca"} and \code{"bcm"} have an entry when
-#'       \code{iterate = TRUE}.}
+#'       \code{iterate = TRUE}. \code{status = "boundary"} marks a
+#'       solution on the boundary of the parameter space: a bounded refit
+#'       (\code{control_mc(on_no_root = "bound")}), or an \code{"ec"} or
+#'       \code{"il"} fit with a binomial or Poisson outcome whose class
+#'       contrast exceeds 15 in absolute value (a class mean numerically at
+#'       0 or 1, no finite root), which is reported with
+#'       \code{converged = FALSE}, a warning and \code{NA} standard
+#'       errors.}
 #'     \item{call, formula}{The matched call and the formula
 #'       (\code{NULL} if the matrix interface was used).}
 #'     \item{covariate_tests}{With an internal validation sample, the
@@ -2103,9 +2110,26 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     }
     for (m in ec_il) {
       f <- fits[[m]]
+      # A class contrast that ran off to infinity: report the boundary
+      # solution as not converged, without standard errors
+      g_max <- if (isTRUE(f$converged))
+        .mcglm_ec_boundary(f$coefficients, K, family)
+      if (!is.null(g_max)) {
+        warning(m, ": the solution is on the boundary of the parameter ",
+                "space (|gamma| = ", signif(g_max, 3), ", a class mean ",
+                "numerically at 0 or 1). The estimating equation has no ",
+                "finite root: the estimates are a boundary solution and their ",
+                "standard errors are set to NA. Usual causes are a ",
+                "misclassification matrix that the data contradict, a weak ",
+                "proxy or a small audit; see diagnose_mc().", call. = FALSE)
+        f$converged <- FALSE
+        f$status <- "boundary"
+        f$vcov[] <- NA_real_
+      }
       results[[m]]     <- f$coefficients
       extra_vcov[[m]]  <- f$vcov
-      convergence[[m]] <- f[c("converged", "termcd", "iterations")]
+      convergence[[m]] <- f[intersect(c("converged", "termcd", "iterations",
+                                        "status"), names(f))]
       nu <- f$nuisance
       if (is.null(nu) && !is.null(f$sigma)) nu <- list(sigma = f$sigma)
       if (!is.null(nu)) nuisance[[m]] <- nu

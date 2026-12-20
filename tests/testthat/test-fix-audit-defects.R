@@ -94,3 +94,42 @@ test_that("the constant-prevalence EM ends exactly on the boundary (#33)", {
   expect_equal(em$pi, c(0.5, 0.3, 0.2), tolerance = 1e-10)
 })
 
+.collect_warnings <- function(expr) {
+  w <- character()
+  value <- withCallingHandlers(expr, warning = function(e) {
+    w <<- c(w, conditionMessage(e))
+    invokeRestart("muffleWarning")
+  })
+  list(value = value, warnings = w)
+}
+
+test_that("ec on the boundary of the parameter space is not reported as converged (#31)", {
+  set.seed(4210010)
+  n <- 1000
+  m <- 100
+  z <- rnorm(n)
+  X <- rbinom(n, 1, plogis(1 + 0.5 * z))
+  y <- rbinom(n, 1, plogis(log(1.2) + log(2) * X + log(1.2) * z))
+  u <- runif(n)
+  zv <- rnorm(m)
+  Xv <- rbinom(m, 1, plogis(1 + 0.5 * zv))
+  uv <- runif(m)
+  proxy <- function(X, u) as.integer(ifelse(X == 1, u < 0.6, u < 0.4))
+  d <- data.frame(y = y, xs = proxy(X, u), zc = z)
+  val <- validation_sample(z = Xv, z_hat = proxy(Xv, uv),
+                           data = data.frame(zc = zv))
+  res <- .collect_warnings(
+    mcglm(y ~ mc(xs) + zc, data = d, family = binomial(),
+          method = c("sub", "ec"), validation = val,
+          prevalence_formula = ~ zc))
+  f <- res$value
+  # one warning, and none from the warm start
+  expect_length(res$warnings, 1L)
+  expect_match(res$warnings, "^ec: the solution is on the boundary")
+  expect_false(f$convergence$ec$converged)
+  expect_identical(f$convergence$ec$status, "boundary")
+  expect_gt(abs(coef(f, method = "ec")[1]), 15)
+  expect_true(all(is.na(f$se$ec)))
+  expect_true(f$convergence$sub$converged)
+  expect_true(all(is.finite(f$se$sub)))
+})

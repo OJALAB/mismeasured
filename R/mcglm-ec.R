@@ -53,6 +53,30 @@
   model
 }
 
+#' Is an ec / il solution on the boundary of the parameter space?
+#'
+#' With a binomial or Poisson outcome the class contrasts \eqn{\gamma} are
+#' log odds or log rate ratios. A contrast beyond \code{bound} (a ratio
+#' above \eqn{e^{15} \approx 3 \times 10^6}) means that the estimating
+#' equation has no finite root: the solver followed a class mean towards 0
+#' or 1 (0 for counts) until the score fell below its tolerance, and the
+#' sandwich at that point is meaningless (standard errors from 0 to
+#' \eqn{10^{11}} in a simulation). Gaussian contrasts are on the outcome's
+#' scale and are not checked.
+#' @param coefficients Coefficients, the \eqn{K - 1} contrasts first.
+#' @param K Number of categories.
+#' @param family A family object.
+#' @param bound Largest absolute contrast accepted as finite.
+#' @return The largest absolute contrast if it exceeds \code{bound}, else
+#'   \code{NULL}.
+#' @keywords internal
+.mcglm_ec_boundary <- function(coefficients, K, family, bound = 15) {
+  if (!family$family %in% c("binomial", "poisson")) return(NULL)
+  g <- abs(unname(coefficients[seq_len(K - 1L)]))
+  if (!length(g) || all(is.finite(g) & g <= bound)) return(NULL)
+  max(g, na.rm = TRUE)
+}
+
 #' Per-class linear predictors, means and log densities
 #' @keywords internal
 .mcglm_ec_classes <- function(theta, model) {
@@ -208,7 +232,7 @@
 #'   (psi block), \code{sigma}, convergence fields.
 #' @keywords internal
 .mcglm_fit_ec <- function(psi_naive, y, xi_hat, z_hat, x, K, family, W,
-                          wt = NULL, label = "EC", Wi = NULL) {
+                          wt = NULL, label = "EC", Wi = NULL, warn = TRUE) {
   model <- .mcglm_ec_model(y, x, K, family)
   w <- if (is.null(wt)) rep(1, length(y)) else wt
   if (is.null(Wi)) Wi <- W[z_hat + 1L, , drop = FALSE]
@@ -217,7 +241,7 @@
   theta <- sol$x
   parts <- .mcglm_ec_parts(theta, model, prior = Wi, w = w, jac = TRUE)
   V <- .mc_sandwich_or_na(parts$J, crossprod(parts$U * w, parts$U), label)
-  if (sol$termcd > 2)
+  if (warn && sol$termcd > 2)
     warning(label, " solver did not converge (termcd = ", sol$termcd, ")")
   list(coefficients = theta[seq_len(model$p)], theta = theta,
        vcov = V[seq_len(model$p), seq_len(model$p), drop = FALSE],
@@ -266,10 +290,11 @@
   model <- .mcglm_ec_model(y, x, K, family)
   vb <- est$validation
   p <- model$p
-  # Warm start: the known-probability solution at the estimated W.
+  # Warm start: the known-probability solution at the estimated W (its
+  # convergence is reported by the validated fit, not here).
   par0 <- .mc_with_rows(est$map(est$eta), z_hat, est)
   start <- .mcglm_fit_ec(psi_naive, y, xi_hat, z_hat, x, K, family, NULL,
-                         wt = wt, Wi = par0$Wi)$theta
+                         wt = wt, Wi = par0$Wi, warn = FALSE)$theta
   U_fun <- function(theta, par)
     .mcglm_ec_parts(theta, model, prior = par$Wi)$U
   J_fun <- function(theta, par, w)

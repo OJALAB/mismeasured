@@ -15,7 +15,8 @@
   W,
   wt = NULL,
   label = "EC",
-  Wi = NULL
+  Wi = NULL,
+  warn = TRUE
 )
 }
 \arguments{

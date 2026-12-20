@@ -25,6 +25,16 @@
   Karush-Kuhn-Tucker conditions decide `converged`, the boundary is flagged
   (with the diagnostics' warning), and `estimate_mc()` warns when the EM
   does not converge (#33).
+* `ec` and `il` with a binomial or Poisson outcome no longer report a
+  diverged solution as converged. When a class contrast exceeds 15 in
+  absolute value (a class mean numerically at 0 or 1, so the estimating
+  equation has no finite root), the fit gets `converged = FALSE`,
+  `status = "boundary"`, `NA` standard errors and a warning; the boundary
+  solution itself is kept. In a simulation of Yi et al.'s (2019) designs,
+  209 of 12 000 `ec` fits were reported as converged with |gamma| > 10 or a
+  standard error above 10 (|gamma| up to 1.5e5, standard errors from 0 to
+  4e11), 27 of them without any warning; 139 had |gamma| > 15. The warm start of `ec` with a validation sample no
+  longer raises its own "EC solver did not converge" warning (#31).
 
 # mismeasured 0.8.0
 
