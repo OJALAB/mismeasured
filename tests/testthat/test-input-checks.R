@@ -345,6 +345,7 @@ test_that("posterior variance: errors, em prevalence, shrinkage and K = 3", {
   ext <- validation_sample(d$z[d$idx], d$zh[d$idx], data = d$df[d$idx, ])
   expect_error(mcglm(y ~ mc(zh) + x1, data = d$df, method = "sub",
                      validation = ext, misclass_formula = ~ x1,
+                     prevalence_formula = ~ x1,
                      mc_control = control_mc(variance = "posterior")),
                "constant misclassification")
   post <- function(...) control_mc(variance = "posterior", B = 5, seed = 1,

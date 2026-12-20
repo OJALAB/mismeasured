@@ -497,8 +497,14 @@
 #'   validation unit shows are fixed at probability 0, with a warning (see
 #'   \code{\link{estimate_mc}}); \code{control_mc(misclass_prior = 1)}
 #'   keeps the fit finite when an error type is absent at one level of a
-#'   covariate or a level has no audited unit of a class. \code{NULL}
-#'   (default) estimates one misclassification matrix.
+#'   covariate or a level has no audited unit of a class. A variable of
+#'   \code{misclass_formula} that \code{prevalence_formula} lacks gives a
+#'   warning when a method that uses the prevalence (all but
+#'   \code{"cs_akn"}) is requested: \eqn{\Pr(Z \mid \hat Z, v)} then
+#'   uses a prevalence that ignores \eqn{v}, which biases those methods
+#'   when the true category depends on \eqn{v}; add the variable to
+#'   \code{prevalence_formula}. \code{NULL} (default) estimates one
+#'   misclassification matrix.
 #' @param prevalence_formula Optional one-sided formula for a prevalence
 #'   \eqn{\Pr(Z = \ell \mid x)} that depends on covariates, estimated from
 #'   \code{validation} (with \code{control_mc(prevalence = "validation")},
@@ -881,6 +887,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
              "probabilities and prevalence; with misclass_formula or ",
              "prevalence_formula use 'sub', 'ec', 'cs', 'bca', 'bcm' or ",
              "'cs_akn'.", call. = FALSE)
+      .mcglm_check_prevalence_vars(validation, method)
       validation <- .mc_complete_designs(validation, data, length(z_hat))
       .mcglm_check_estimate(validation, as.integer(z_hat), validation$K,
                             weights)

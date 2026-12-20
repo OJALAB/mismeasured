@@ -1,3 +1,14 @@
+# mismeasured (development version)
+
+## Bug fixes
+
+* `mcglm()` warns when `misclass_formula` uses a variable that
+  `prevalence_formula` lacks and a method that uses the prevalence (`"sub"`,
+  `"ec"`, `"il"`, `"bca"`, `"bcm"`, `"cs"`) is requested. Those methods
+  then compute `P(Z | Z_hat, v)` with a prevalence that ignores `v` and are
+  biased when the true category depends on `v` (`"sub"` +0.39 in a
+  simulation); `"cs_akn"` does not use the prevalence (#32).
+
 # mismeasured 0.8.0
 
 ## Breaking changes
