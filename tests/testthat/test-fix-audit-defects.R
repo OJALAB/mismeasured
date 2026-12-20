@@ -55,3 +55,42 @@ test_that("il accepts a root that nleqslv stops at on its step criterion (#35)",
   expect_true(all(is.finite(f$se$il)))
 })
 
+test_that("the constant-prevalence EM ends exactly on the boundary (#33)", {
+  cnt <- matrix(c(85, 10, 5, 8, 80, 12, 4, 11, 85), 3, 3)  # [z_hat, z]
+  val <- validation_sample(rep(rep(0:2, each = 3), as.vector(cnt)),
+                           z_hat = rep(rep(0:2, 3), as.vector(cnt)))
+  expect_warning(
+    est <- estimate_mc(val, z_hat = rep(0:2, c(542, 380, 78)),
+                       control = control_mc(prevalence = "em")),
+    "prevalence on the boundary")
+  expect_true(est$prevalence$em$converged)
+  expect_true(est$prevalence$boundary)
+  expect_identical(unname(est$pi[3]), 0)
+  # the exact MLE on the face {0, 1}
+  Pi <- unname(est$Pi)
+  p <- c(542, 380, 78) / 1000
+  score <- function(t)
+    sum(p * (Pi[, 1] - Pi[, 2]) / (Pi[, 1] * t + Pi[, 2] * (1 - t)))
+  t0 <- uniroot(score, c(0.01, 0.99), tol = 1e-14)$root
+  expect_equal(unname(est$pi[1:2]), c(t0, 1 - t0), tolerance = 1e-8)
+
+  # Pi^{-1} p slightly negative: EM alone is slow here
+  P3 <- matrix(c(0.8, 0.15, 0.05, 0.1, 0.8, 0.1, 0.05, 0.15, 0.8), 3, 3)
+  for (neg in c(5e-4, 2e-3, 1e-2)) {
+    p3 <- drop(P3 %*% c(0.6 + neg, 0.4, -neg))
+    em <- mismeasured:::.mc_prevalence_em(p3, P3)
+    expect_true(em$converged)
+    expect_true(em$boundary)
+    expect_identical(em$pi[3], 0)
+    g <- colSums(p3 * P3 / drop(P3 %*% em$pi))   # KKT: 1 on the support
+    expect_equal(g[1:2], c(1, 1), tolerance = 1e-8)
+    expect_lte(g[3], 1 + 1e-8)
+  }
+  # an interior solution is still Pi^{-1} p
+  p_in <- drop(P3 %*% c(0.5, 0.3, 0.2))
+  em <- mismeasured:::.mc_prevalence_em(p_in, P3)
+  expect_true(em$converged)
+  expect_false(em$boundary)
+  expect_equal(em$pi, c(0.5, 0.3, 0.2), tolerance = 1e-10)
+})
+

@@ -19,12 +19,20 @@
 #' @param boundary_tol Prevalences below this are reported as boundary.
 #' @return List with \code{pi}, \code{converged}, \code{iterations} and
 #'   \code{boundary}.
+#' @details When \eqn{\Pi^{-1} p} is not inside the simplex the MLE can
+#'   have zero classes, where EM converges at rate \eqn{1 - \lambda}
+#'   (\eqn{\lambda} the Karush-Kuhn-Tucker multiplier), slowly when
+#'   \eqn{\Pi^{-1} p} is only slightly negative. The EM result is then
+#'   finished by the face solver of \code{.mc_cell_em()} (rows \eqn{\Pi},
+#'   weights \eqn{p}), which returns exact zeros, and \code{converged}
+#'   reports the KKT conditions.
 #' @keywords internal
 .mc_prevalence_em <- function(p, Pi, maxit = 1000L, tol = 1e-10,
                               boundary_tol = 1e-6) {
   K <- nrow(Pi)
   inv <- tryCatch(as.numeric(solve(Pi, p)), error = function(e) NULL)
-  if (!is.null(inv) && all(is.finite(inv)) && all(inv > 0)) {
+  interior <- !is.null(inv) && all(is.finite(inv)) && all(inv > 0)
+  if (interior) {
     pi <- inv / sum(inv)
   } else {
     start <- if (is.null(inv) || any(!is.finite(inv))) rep(1 / K, K) else
@@ -45,6 +53,19 @@
       break
     }
     pi <- pi_new
+  }
+  if (!interior) {
+    pos <- p > 0
+    loglik <- function(q) sum(p[pos] * log(drop(Pi %*% q)[pos]))
+    face <- tryCatch(.mc_cell_em(Pi, p, boundary_tol), error = function(e) NULL)
+    if (!is.null(face) && all(is.finite(face)) &&
+        is.finite(loglik(face)) && loglik(face) >= loglik(pi) - 1e-12)
+      pi <- face
+    # KKT: gradient 1 on the support, at most 1 off it
+    g <- colSums(p[pos] * Pi[pos, , drop = FALSE] / drop(Pi %*% pi)[pos])
+    S <- pi > 0
+    converged <- all(is.finite(g)) && all(abs(g[S] - 1) < 1e-7) &&
+      all(g[!S] <= 1 + 1e-7)
   }
   list(pi = pi, converged = converged, iterations = it,
        boundary = any(pi < boundary_tol))

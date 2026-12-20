@@ -653,6 +653,11 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
     p_main <- colSums(wt_m * Hm) / sum(wt_m)
     em_info <- .mc_prevalence_em(p_main, Pi_hat, maxit = control$em_maxit,
                                  tol = control$em_tol)
+    if (!em_info$converged)
+      warning("The prevalence EM did not converge in ", em_info$iterations,
+              " iterations (control_mc(em_maxit = )); the prevalence (",
+              paste(signif(em_info$pi, 4), collapse = ", "),
+              ") may not be the maximum-likelihood estimate.", call. = FALSE)
     prev <- em_info$pi[-1L]
   } else {
     prev <- (colSums(wt_m * Hm) / sum(wt_m))[-1L]

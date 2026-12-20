@@ -16,6 +16,15 @@
   Newton step would move no regression coefficient by more than 0.1% of its
   standard error, which still rejects fits stopped on a likelihood ridge
   towards a boundary solution (#35).
+* The constant-prevalence EM (`control_mc(prevalence = "em")` and the
+  prevalence estimated from proxy frequencies) now finishes on the boundary
+  of the simplex with the face solver used for cell prevalences. When the
+  maximum-likelihood prevalence has a zero class, EM converges very slowly
+  and used to stop at a small positive value with `converged = FALSE`,
+  `boundary = FALSE` and no warning. The class is now exactly 0, the
+  Karush-Kuhn-Tucker conditions decide `converged`, the boundary is flagged
+  (with the diagnostics' warning), and `estimate_mc()` warns when the EM
+  does not converge (#33).
 
 # mismeasured 0.8.0
 
