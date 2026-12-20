@@ -39,6 +39,19 @@
     </div>
 
     <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="mismeasured-development-version">mismeasured (development version)<a class="anchor" aria-label="anchor" href="#mismeasured-development-version"></a></h2>
+<div class="section level3">
+<h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/mcglm.html">mcglm()</a></code> warns when <code>misclass_formula</code> uses a variable that <code>prevalence_formula</code> lacks and a method that uses the prevalence (<code>"sub"</code>, <code>"ec"</code>, <code>"il"</code>, <code>"bca"</code>, <code>"bcm"</code>, <code>"cs"</code>) is requested. Those methods then compute <code>P(Z | Z_hat, v)</code> with a prevalence that ignores <code>v</code> and are biased when the true category depends on <code>v</code> (<code>"sub"</code> +0.39 in a simulation); <code>"cs_akn"</code> does not use the prevalence (<a href="https://github.com/OJALAB/mismeasured/issues/32" class="external-link">#32</a>).</li>
+<li>
+<code>il</code> no longer reports non-convergence at a root. With an error cell that the audit did not see, <code>nleqslv</code> can stop on its step criterion (termination code 4 or 5) with the score just above its tolerance; 11% of such fits were reported as not converged. A fit is now accepted whatever the termination code when its score per unit is below 1e-6 and a further Newton step would move no regression coefficient by more than 0.1% of its standard error, which still rejects fits stopped on a likelihood ridge towards a boundary solution (<a href="https://github.com/OJALAB/mismeasured/issues/35" class="external-link">#35</a>).</li>
+<li>The constant-prevalence EM (<code>control_mc(prevalence = "em")</code> and the prevalence estimated from proxy frequencies) now finishes on the boundary of the simplex with the face solver used for cell prevalences. When the maximum-likelihood prevalence has a zero class, EM converges very slowly and used to stop at a small positive value with <code>converged = FALSE</code>, <code>boundary = FALSE</code> and no warning. The class is now exactly 0, the Karush-Kuhn-Tucker conditions decide <code>converged</code>, the boundary is flagged (with the diagnostics’ warning), and <code><a href="../reference/estimate_mc.html">estimate_mc()</a></code> warns when the EM does not converge (<a href="https://github.com/OJALAB/mismeasured/issues/33" class="external-link">#33</a>).</li>
+<li>
+<code>ec</code> and <code>il</code> with a binomial or Poisson outcome no longer report a diverged solution as converged. When a class contrast exceeds 15 in absolute value (a class mean numerically at 0 or 1, so the estimating equation has no finite root), the fit gets <code>converged = FALSE</code>, <code>status = "boundary"</code>, <code>NA</code> standard errors and a warning; the boundary solution itself is kept. In a simulation of Yi et al.’s (2019) designs, 209 of 12 000 <code>ec</code> fits were reported as converged with |gamma| &gt; 10 or a standard error above 10 (|gamma| up to 1.5e5, standard errors from 0 to 4e11), 27 of them without any warning; 139 had |gamma| &gt; 15. The warm start of <code>ec</code> with a validation sample no longer raises its own “EC solver did not converge” warning (<a href="https://github.com/OJALAB/mismeasured/issues/31" class="external-link">#31</a>).</li>
+</ul></div>
+</div>
+    <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.8.0" id="mismeasured-080">mismeasured 0.8.0<a class="anchor" aria-label="anchor" href="#mismeasured-080"></a></h2>
 <div class="section level3">
 <h3 id="breaking-changes-0-8-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-0-8-0"></a></h3>

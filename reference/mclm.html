@@ -413,8 +413,14 @@ covariates, estimated from <code>validation</code> (see
 validation unit shows are fixed at probability 0, with a warning (see
 <code><a href="estimate_mc.html">estimate_mc</a></code>); <code>control_mc(misclass_prior = 1)</code>
 keeps the fit finite when an error type is absent at one level of a
-covariate or a level has no audited unit of a class. <code>NULL</code>
-(default) estimates one misclassification matrix.</p></dd>
+covariate or a level has no audited unit of a class. A variable of
+<code>misclass_formula</code> that <code>prevalence_formula</code> lacks gives a
+warning when a method that uses the prevalence (all but
+<code>"cs_akn"</code>) is requested: \(\Pr(Z \mid \hat Z, v)\) then
+uses a prevalence that ignores \(v\), which biases those methods
+when the true category depends on \(v\); add the variable to
+<code>prevalence_formula</code>. <code>NULL</code> (default) estimates one
+misclassification matrix.</p></dd>
 
 
 <dt id="arg-prevalence-formula">prevalence_formula<a class="anchor" aria-label="anchor" href="#arg-prevalence-formula"></a></dt>
@@ -489,7 +495,14 @@ are kept and only <code>variance</code>, <code>beta_equation</code> and
       iteratively solved methods (<code>converged</code>, <code>iterations</code>
       and, for the root-finding methods, the solver code
       <code>termcd</code>); <code>"bca"</code> and <code>"bcm"</code> have an entry when
-      <code>iterate = TRUE</code>.</p></dd>
+      <code>iterate = TRUE</code>. <code>status = "boundary"</code> marks a
+      solution on the boundary of the parameter space: a bounded refit
+      (<code>control_mc(on_no_root = "bound")</code>), or an <code>"ec"</code> or
+      <code>"il"</code> fit with a binomial or Poisson outcome whose class
+      contrast exceeds 15 in absolute value (a class mean numerically at
+      0 or 1, no finite root), which is reported with
+      <code>converged = FALSE</code>, a warning and <code>NA</code> standard
+      errors.</p></dd>
 
     <dt>call, formula</dt>
 <dd><p>The matched call and the formula

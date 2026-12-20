@@ -74,6 +74,16 @@ absolute change in the prevalence).</p></dd>
     <p>List with <code>pi</code>, <code>converged</code>, <code>iterations</code> and
   <code>boundary</code>.</p>
     </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>When \(\Pi^{-1} p\) is not inside the simplex the MLE can
+  have zero classes, where EM converges at rate \(1 - \lambda\)
+  (\(\lambda\) the Karush-Kuhn-Tucker multiplier), slowly when
+  \(\Pi^{-1} p\) is only slightly negative. The EM result is then
+  finished by the face solver of <code><a href="dot-mc_cell_em.html">.mc_cell_em()</a></code> (rows \(\Pi\),
+  weights \(p\)), which returns exact zeros, and <code>converged</code>
+  reports the KKT conditions.</p>
+    </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

@@ -139,6 +139,7 @@
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_build_xi_hat.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_cbind_response.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_check_estimate.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_check_prevalence_vars.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_check_response.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_check_z_hat.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_class_eval.html</loc></url>
@@ -160,6 +161,7 @@
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_default_method.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_drift_par.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_dropped_note.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_ec_boundary.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_ec_classes.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_ec_model.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_ec_mstep.html</loc></url>

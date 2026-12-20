@@ -364,7 +364,12 @@ mclm(
   [`estimate_mc`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md));
   `control_mc(misclass_prior = 1)` keeps the fit finite when an error
   type is absent at one level of a covariate or a level has no audited
-  unit of a class. `NULL` (default) estimates one misclassification
+  unit of a class. A variable of `misclass_formula` that
+  `prevalence_formula` lacks gives a warning when a method that uses the
+  prevalence (all but `"cs_akn"`) is requested: \\\Pr(Z \mid \hat Z,
+  v)\\ then uses a prevalence that ignores \\v\\, which biases those
+  methods when the true category depends on \\v\\; add the variable to
+  `prevalence_formula`. `NULL` (default) estimates one misclassification
   matrix.
 
 - prevalence_formula:
@@ -443,7 +448,13 @@ An object of class `"mcglm"` with components:
   Named list with the convergence record of the iteratively solved
   methods (`converged`, `iterations` and, for the root-finding methods,
   the solver code `termcd`); `"bca"` and `"bcm"` have an entry when
-  `iterate = TRUE`.
+  `iterate = TRUE`. `status = "boundary"` marks a solution on the
+  boundary of the parameter space: a bounded refit
+  (`control_mc(on_no_root = "bound")`), or an `"ec"` or `"il"` fit with
+  a binomial or Poisson outcome whose class contrast exceeds 15 in
+  absolute value (a class mean numerically at 0 or 1, no finite root),
+  which is reported with `converged = FALSE`, a warning and `NA`
+  standard errors.
 
 - call, formula:
 

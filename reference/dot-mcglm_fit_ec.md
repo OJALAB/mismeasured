@@ -20,7 +20,8 @@ probabilities are known.
   W,
   wt = NULL,
   label = "EC",
-  Wi = NULL
+  Wi = NULL,
+  warn = TRUE
 )
 ```
 
