@@ -29,6 +29,10 @@ test_that("a misclass_formula variable missing from prevalence_formula warns (#3
   expect_warning(mcglm(y ~ mc(zh), data = d, family = "gaussian",
                        method = "sub", validation = est),
                  "prevalence_formula")
+  # several missing variables are all named
+  d$w <- factor(rbinom(n, 1, 0.5))
+  expect_warning(fit(method = "sub", misclass_formula = ~ v + w),
+                 "uses 'v', 'w' but .* ignores them and are biased if the true category depends on them")
 })
 
 test_that("il accepts a root that nleqslv stops at on its step criterion (#35)", {
@@ -53,6 +57,30 @@ test_that("il accepts a root that nleqslv stops at on its step criterion (#35)",
   expect_true(cv$converged)
   expect_gt(cv$termcd, 2)              # nleqslv's own code is still reported
   expect_true(all(is.finite(f$se$il)))
+})
+
+test_that("il still reports a fit that stops away from a root (#35)", {
+  # weak proxy (sensitivity = specificity = 0.6), audit of 100: nleqslv
+  # stops with termcd 4 and max |score| / N about 7e-5
+  set.seed(41)
+  n <- 1000
+  m <- 100
+  z <- rnorm(n)
+  X <- rbinom(n, 1, plogis(1 + 0.5 * z))
+  y <- rbinom(n, 1, plogis(log(1.2) + log(2) * X + log(1.2) * z))
+  u <- runif(n)
+  zv <- rnorm(m)
+  Xv <- rbinom(m, 1, plogis(1 + 0.5 * zv))
+  uv <- runif(m)
+  proxy <- function(X, u) as.integer(ifelse(X == 1, u < 0.6, u < 0.4))
+  d <- data.frame(y = y, xs = proxy(X, u), zc = z)
+  val <- validation_sample(z = Xv, z_hat = proxy(Xv, uv),
+                           data = data.frame(zc = zv))
+  expect_warning(
+    f <- mcglm(y ~ mc(xs) + zc, data = d, family = binomial(), method = "il",
+               validation = val, prevalence_formula = ~ zc),
+    "IL solver did not converge \\(termcd = 4, max \\|score\\| / N = ")
+  expect_false(f$convergence$il$converged)
 })
 
 test_that("the constant-prevalence EM ends exactly on the boundary (#33)", {
@@ -86,6 +114,13 @@ test_that("the constant-prevalence EM ends exactly on the boundary (#33)", {
     expect_equal(g[1:2], c(1, 1), tolerance = 1e-8)
     expect_lte(g[3], 1 + 1e-8)
   }
+  # estimate_mc() says when the EM stops at em_maxit (em_tol = 0 cannot be met)
+  expect_warning(
+    est0 <- estimate_mc(val, z_hat = rep(0:2, c(500, 300, 200)),
+                        control = control_mc(prevalence = "em", em_maxit = 3,
+                                             em_tol = 0)),
+    "prevalence EM did not converge in 3 iterations")
+  expect_false(est0$prevalence$em$converged)
   # an interior solution is still Pi^{-1} p
   p_in <- drop(P3 %*% c(0.5, 0.3, 0.2))
   em <- mismeasured:::.mc_prevalence_em(p_in, P3)
