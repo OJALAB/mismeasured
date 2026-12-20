@@ -792,18 +792,42 @@
     nleqslv::nleqslv(th, function(t) total_score(t) / sum(w),
                      jac = function(t) total_jac(t) / sum(w),
                      control = list(maxit = 100, ftol = 1e-10))
+  # With an error cell that the audit did not see, Pi sits near the
+  # boundary and nleqslv can stop on its step criterion (termcd 4 or 5) at
+  # a root, with max |score| / N just above ftol. Such a fit is accepted
+  # when the score is small and a further Newton step would move no
+  # regression coefficient by more than 0.1% of its standard error (from
+  # the inverse information): at such roots the step is 1e-12 to 2e-4
+  # standard errors, while on a likelihood ridge towards a boundary
+  # solution, where the score is small too, it is 0.4 to 1.
+  solved <- function(sol) {
+    if (sol$termcd <= 2) return(TRUE)
+    if (!all(is.finite(sol$x)) || !all(is.finite(sol$fvec)) ||
+        max(abs(sol$fvec)) >= 1e-6)
+      return(FALSE)
+    Ji <- tryCatch(solve(total_jac(sol$x)), error = function(e) NULL)
+    if (is.null(Ji)) return(FALSE)
+    cf <- seq_len(p)
+    step <- drop(Ji %*% total_score(sol$x))[cf]
+    v <- -diag(Ji)[cf]
+    all(is.finite(step)) && all(is.finite(v) & v > 0) &&
+      max(abs(step) / sqrt(v)) < 1e-3
+  }
   # EM to a moderate tolerance, then Newton with the analytic Jacobian; if
   # Newton fails, EM to a tight tolerance and Newton again
   em <- em_run(th, 1e-6)
   sol <- newton(em$th)
   it <- em$it
-  if (sol$termcd > 2) {
+  if (!solved(sol)) {
     em <- em_run(em$th, 1e-11)
     it <- it + em$it
     sol <- newton(em$th)
   }
-  if (sol$termcd > 2)
-    warning("IL solver did not converge (termcd = ", sol$termcd, ")")
+  il_converged <- solved(sol)
+  if (!il_converged)
+    warning("IL solver did not converge (termcd = ", sol$termcd,
+            ", max |score| / N = ", signif(max(abs(sol$fvec)), 2), ")",
+            call. = FALSE)
   th <- sol$x
 
   A <- total_jac(th)
@@ -1007,7 +1031,7 @@
   list(coefficients = th[seq_len(p)],
        vcov = V[seq_len(p), seq_len(p), drop = FALSE],
        sigma = if (model$has_sigma) exp(th[p + 1L]) else NULL,
-       converged = sol$termcd <= 2, termcd = sol$termcd,
+       converged = il_converged, termcd = sol$termcd,
        iterations = sol$iter, em_iterations = it,
        transport_test = transport,
        nuisance = list(Pi = Pi, pi_z = pi, W = W,
