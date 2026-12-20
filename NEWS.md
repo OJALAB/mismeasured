@@ -1,3 +1,19 @@
+# mismeasured (development version)
+
+## Bug fixes
+
+* **Bootstrap replicates count frequency weights as units** (#29). A row
+  with frequency weight `w`, including the 0/1 rows of a grouped binomial
+  response, was one unit in the replicates of `control_mc(variance =
+  "bootstrap")`. Its fractional random weight (`bootstrap = "frw"`) is now a
+  Gamma(`w`) draw, and `bootstrap = "resample"` draws `N = sum(w)` units
+  (Multinomial counts). Before, the same data gave a bootstrap SE of 0.144
+  as unit rows and 1.67 as aggregated rows (up to 6e14 for `"ec"`); the
+  four layouts (unit rows, aggregated rows, proportions with trial weights,
+  `cbind()`) now agree. A `cbind(successes, failures)` response no longer
+  stops `variance = "bootstrap"` or `"posterior"`. Unweighted fits draw as
+  before.
+
 # mismeasured 0.8.0
 
 ## Breaking changes

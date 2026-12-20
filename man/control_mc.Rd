@@ -272,7 +272,11 @@ audit within its strata; \code{"frw"} (fractional random weights)
 keeps every unit and multiplies its weight by an Exp(1) draw scaled to
 mean 1 (within each stratum of an external audit), so that no
 replicate loses a rare class. Not available for an internal audit
-with design weights.}
+with design weights. A row with frequency weight \eqn{w} (also a 0/1
+row of a grouped binomial response) counts as \eqn{w} units: its
+fractional weight is a Gamma(\eqn{w}) draw, and \code{"resample"}
+draws \eqn{N = \sum w} units, i.e. Multinomial(\eqn{N, w/N}) counts
+for the rows.}
 }
 \value{
 An object of class \code{"mc_control"}.

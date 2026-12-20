@@ -2,14 +2,18 @@
 # Replication-based variances for estimated misclassification probabilities
 # (control_mc(variance = "bootstrap" / "posterior")).
 #
-# bootstrap: resample the regression rows with replacement (an internal
+# bootstrap: resample the regression units with replacement (an internal
 #   audit's membership travels with its rows, i.e. Poisson sampling of the
 #   audit within the main study) and an external audit within its strata;
 #   re-estimate the probabilities and refit every corrected method.
 #   bootstrap = "frw" (fractional random weights) multiplies the weights
-#   instead: Exp(1) draws with mean 1 for the regression rows (an internal
+#   instead: Exp(1) draws with mean 1 for the regression units (an internal
 #   audit's units carry theirs) and within each stratum of an external
 #   audit, so that no replicate loses a class or a stratum.
+#   A row with frequency weight w (also a 0/1 row of a grouped binomial
+#   response) is w units: its FRW draw is Gamma(w), the sum of w Exp(1)
+#   draws, and resampling draws N = sum(w) units, i.e. counts
+#   Multinomial(N, w / N) for the rows.
 # posterior: for an external audit with a constant prevalence, draw each
 #   column of Pi from its Dirichlet posterior (prior c T under shrinkage,
 #   Jeffreys 0.5 otherwise) and the prevalence likewise (or by EM / inversion
@@ -117,9 +121,11 @@
   methods <- setdiff(names(out$coefficients), "naive")
   supplied <- !vapply(args[c("Pi", "pi_z", "p01", "p10", "c1", "c2")],
                       is.null, logical(1))
-  if (!is.null(out$formula) &&
-      !is.null(.mcglm_parse_formula(out$formula, args$data,
-                                    environment(out$formula))$Pi))
+  # args hold the rows of the fit: a cbind() response is already its 0/1
+  # column there
+  if (inherits(args$formula, "formula") &&
+      !is.null(.mcglm_parse_formula(args$formula, args$data,
+                                    environment(args$formula))$Pi))
     supplied["Pi"] <- TRUE
   if (any(supplied))
     stop("variance = '", type, "' re-estimates the probabilities; do not ",
@@ -167,16 +173,30 @@
     stop("control_mc(bootstrap = \"frw\") does not support an internal ",
          "audit with design weights; use bootstrap = \"resample\".",
          call. = FALSE)
+  # frequency weights of the rows; unit rows keep the draws of 0.8.0
+  fw <- args$weights
+  unit <- is.null(fw) || all(fw == 1)
   draws <- .mc_with_seed(ctrl$seed, lapply(seq_len(B), function(b) {
     a <- base
     if (frw) {
-      g <- stats::rexp(n)
-      g <- g / mean(g)
-      a$weights <- if (is.null(args$weights)) g else args$weights * g
+      if (unit) {
+        g <- stats::rexp(n)
+        g <- g / mean(g)
+        a$weights <- if (is.null(fw)) g else fw * g
+      } else {
+        g <- stats::rgamma(n, shape = fw)
+        a$weights <- g * (sum(fw) / sum(g))
+      }
       if (val$type == "external")
         a$validation <- .mc_frw_validation(val, est$validation)
     } else if (type == "bootstrap") {
-      idx <- sample.int(n, n, replace = TRUE)
+      cnt <- NULL
+      if (unit) {
+        idx <- sample.int(n, n, replace = TRUE)
+      } else {
+        cnt <- drop(stats::rmultinom(1L, max(1, round(sum(fw))), fw))
+        idx <- which(cnt > 0)
+      }
       if (formula_fit) {
         a$data <- args$data[idx, , drop = FALSE]
       } else {
@@ -184,7 +204,7 @@
         a$z_hat <- args$z_hat[idx]
         a$x <- as.matrix(args$x)[idx, , drop = FALSE]
       }
-      if (!is.null(args$weights)) a$weights <- args$weights[idx]
+      a$weights <- if (!is.null(cnt)) cnt[idx] else if (!is.null(fw)) fw[idx]
       a$validation <- .mc_resample_validation(val, idx)
     } else {
       pr <- .mc_posterior_draw(est, out)
