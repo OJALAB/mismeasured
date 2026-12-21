@@ -81,6 +81,15 @@
   as `glm()` and several `mc()` terms do: `z1`, not `1` (#1). Code that
   selected `coef(fit)["1"]` must use `coef(fit)["z1"]`.
 
+* `simex()` with a misclassification matrix given as a number that has no
+  valid fractional powers (`check.mc.matrix()`), which the simulation needs
+  for `lambda > 0`, uses the nearest valid matrix from `build.mc.matrix()`
+  with a warning that gives the largest change, as it already did for an
+  `estimate_mc()` result (#18). It stopped with "Powered misclassification
+  matrix contains negative probabilities" from the C++ code; an estimated
+  K = 10 matrix with 100 audited units per class typically has no valid
+  powers.
+
 # mismeasured 0.8.0
 
 ## Breaking changes

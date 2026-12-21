@@ -158,7 +158,8 @@
 #'     main study's proxies must come from the same rows; a matrix without
 #'     valid fractional powers (\code{\link{check.mc.matrix}}) is replaced
 #'     by the nearest valid one (\code{\link{build.mc.matrix}}) with a
-#'     warning; the improved method takes the latent prevalence from the
+#'     warning (so is a matrix given as a number when the simulation needs
+#'     its powers, \code{lambda > 0}); the improved method takes the latent prevalence from the
 #'     main study's proxies and the estimated matrix (not from the audit,
 #'     whose prevalence may differ); and the estimation uncertainty of the
 #'     matrix is added to the variance (\code{mc_variance}: the delta
@@ -376,6 +377,19 @@ simex <- function(formula, family = gaussian(), data,
       # the notation of Sevilimedu & Yu 2026, their recommended choice);
       # it has the smallest correction factor and needs no simulation.
       lambda <- if (method == "improved") 0 else c(0.5, 1, 1.5, 2)
+    }
+    # The simulation adds misclassification through fractional powers of
+    # the matrix (lambda > 0, or lambda = "optimal"): a matrix given as a
+    # number without valid ones would stop in the C++ code.
+    if (is.character(lambda) || any(lambda > 0)) {
+      valid <- function(tm) {
+        if (is.null(tm$estimate))
+          tm$mc_matrix <- .simex_valid_power(tm$mc_matrix, tm$variable,
+                                             given = TRUE)
+        tm
+      }
+      parsed$mc_terms <- lapply(parsed$mc_terms, valid)
+      if (has_response_mc) parsed$response_mc <- valid(parsed$response_mc)
     }
     if (is.null(B)) {
       B <- if (method == "improved") 1L else 200L
@@ -1314,17 +1328,30 @@ confint.simex <- function(object, parm, level = 0.95, ...) {
 
 #' Make a misclassification matrix valid for fractional powers
 #' @keywords internal
-.simex_valid_power <- function(Pi, label, warn = TRUE) {
+.simex_valid_power <- function(Pi, label, warn = TRUE, given = FALSE) {
   if (isTRUE(tryCatch(check.mc.matrix(list(Pi)), error = function(e) FALSE)))
     return(Pi)
-  if (warn)
-    warning("mc(", label, "): the estimated misclassification matrix has ",
-            "no valid fractional powers (check.mc.matrix()); using the ",
-            "nearest valid matrix from build.mc.matrix().", call. = FALSE)
+  what <- if (given) "matrix" else "estimate"
   fixed <- tryCatch(build.mc.matrix(Pi), error = function(e)
     tryCatch(build.mc.matrix(Pi, method = "jlt"), error = function(e2)
-      stop("mc(", label, "): no valid misclassification matrix close to the ",
-           "estimate could be built (build.mc.matrix()).", call. = FALSE)))
+      stop("mc(", label, "): the misclassification ", what, " has no valid ",
+           "fractional powers (check.mc.matrix()), which the simulation ",
+           "needs, and no valid matrix close to it could be built ",
+           "(build.mc.matrix()).", call. = FALSE)))
+  if (warn) {
+    if (given)
+      warning("mc(", label, "): the misclassification matrix has no valid ",
+              "fractional powers (check.mc.matrix()), which the simulation ",
+              "needs for lambda > 0; using the nearest valid matrix from ",
+              "build.mc.matrix() (largest change ",
+              signif(max(abs(fixed - Pi)), 2), "). Give build.mc.matrix(Pi) ",
+              "to use it without this warning, or the estimate_mc() result ",
+              "if Pi was estimated.", call. = FALSE)
+    else
+      warning("mc(", label, "): the estimated misclassification matrix has ",
+              "no valid fractional powers (check.mc.matrix()); using the ",
+              "nearest valid matrix from build.mc.matrix().", call. = FALSE)
+  }
   dimnames(fixed) <- dimnames(Pi)
   fixed
 }

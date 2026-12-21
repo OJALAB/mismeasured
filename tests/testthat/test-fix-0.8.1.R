@@ -69,3 +69,30 @@ test_that("cs_akn flags a near-singular Q and stops on a singular one (#9)", {
   Pis <- matrix(c(0.8, 0.1, 0.1, 0.3, 0.4, 0.3, 0.3, 0.4, 0.3), 3L)
   expect_error(fit(Pis, "none"), "Q matrix .* is singular")
 })
+
+test_that("simex() repairs a numeric Pi without valid fractional powers (#18)", {
+  set.seed(18)
+  K <- 10
+  Pi <- matrix(0.02, K, K)
+  diag(Pi) <- 0.82
+  # an estimate from 100 audited units per class has no valid powers
+  cnt <- sapply(seq_len(K), function(l) rmultinom(1, 100, Pi[, l]))
+  Ph <- sweep(cnt, 2, colSums(cnt), "/")
+  expect_false(check.mc.matrix(list(Ph)))
+  n <- 3000
+  z <- sample(0:(K - 1), n, TRUE)
+  zh <- sapply(z, function(k) sample(0:(K - 1), 1, prob = Pi[, k + 1]))
+  df <- data.frame(y = rpois(n, exp(0.2 + 0.1 * (z %% 3))),
+                   z = factor(zh, 0:(K - 1)))
+  fit <- function(P, ...)
+    simex(y ~ mc(z, P), family = poisson(), data = df, B = 3,
+          jackknife = FALSE, seed = 1, ...)
+  # 0.8.0: "Powered misclassification matrix contains negative probabilities"
+  expect_warning(f1 <- fit(Ph, method = "standard"),
+                 "no valid fractional powers .* build.mc.matrix\\(\\)")
+  expect_silent(f2 <- fit(build.mc.matrix(Ph), method = "standard"))
+  expect_equal(coef(f1), coef(f2))
+  # no powers are taken by the improved method with lambda = 0
+  expect_no_warning(simex(y ~ mc(z, Ph), data = df, method = "improved",
+                          lambda = 0, jackknife = FALSE))
+})
