@@ -100,7 +100,7 @@ test_that("predict works when newdata has only one factor level", {
 
   # Compare with manual computation: the z=1 dummy should be 1
   cf <- coef(fit)
-  expected <- cf["(Intercept)"] + cf["1"] * 1 + cf["x"] * c(0.5, -0.5)
+  expected <- cf["(Intercept)"] + cf["z1"] * 1 + cf["x"] * c(0.5, -0.5)
   expect_equal(unname(pred), unname(expected), tolerance = 1e-10)
 })
 

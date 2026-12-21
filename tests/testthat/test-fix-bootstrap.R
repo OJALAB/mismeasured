@@ -134,3 +134,77 @@ test_that("percentile intervals refuse posterior draws (#30)", {
                "posterior draws .* carry only the uncertainty")
   expect_true(all(is.finite(confint(fp, method = "sub", type = "wald")[-1L, ])))
 })
+
+test_that("a held class whose link is finite leaves the replicate as is (#30)", {
+  psi <- c(gamma_1 = 0.2, gamma_2 = 1, "(Intercept)" = 0.5)
+  # a level that is not a class of the model
+  expect_identical(.mc_replicate_at_bound(psi, c(zz = 0), c("a", "b", "c"),
+                                          3L, binomial()), psi)
+})
+
+test_that("Rubin's rule needs the conditional covariance of every draw (#30)", {
+  skip_on_cran()
+  g <- .b30_data()
+  # the draws refit with known probabilities; without their sandwich there
+  # is no mean conditional covariance
+  local_mocked_bindings(.mcglm_vcov_sub = function(...) NULL)
+  fp <- suppressWarnings(mcglm(
+    y ~ mc(z), data = g$d, family = binomial(), method = "sub",
+    validation = g$val,
+    mc_control = control_mc(on_ill = "none", variance = "posterior", B = 5,
+                            seed = 1)))
+  expect_true(all(is.na(vcov(fp, method = "sub"))))
+})
+
+test_that("replicates without class means give no inversion covariance (#30)", {
+  skip_on_cran()
+  g <- .b30_data()
+  # replicates whose class means are unavailable: a held one keeps its
+  # unconstrained means, the others are NA rows
+  fb <- with_mocked_bindings(
+    suppressWarnings(mcglm(
+      y ~ mc(z), data = g$d, family = binomial(), method = "sub",
+      validation = g$val,
+      mc_control = control_mc(on_ill = "none", variance = "bootstrap",
+                              B = 40, seed = 1))),
+    .mcglm_inversion_input = function(...) list(ok = FALSE, reason = "mock"))
+  M <- fb$replicates$class_means$sub
+  held <- fb$replicates$coefficients$sub[, "gamma_1"] == -Inf
+  expect_true(any(held))
+  expect_true(all(is.finite(M[held, ])))
+  expect_true(all(is.na(M[!held, ])))
+  expect_true(all(is.na(fb$replicates$vcov_means$sub)))
+  expect_error(confint(fb, method = "sub", type = "inversion"),
+               "bootstrap covariance of the unconstrained class means")
+  # a percentile limit between a replicate beyond it (NA) and one at +Inf
+  fb$replicates$coefficients$sub[, "gamma_2"] <- c(NA, rep(Inf, 39))
+  pc <- suppressWarnings(confint(fb, method = "sub", type = "percentile"))
+  expect_identical(unname(pc["gamma_2", ]), c(-Inf, Inf))
+})
+
+test_that("a fit held at the bound takes the replicates' class-mean covariance (#30)", {
+  skip_on_cran()
+  Pi <- matrix(c(.92, .04, .04, .04, .92, .04, .04, .04, .92), 3, 3)
+  set.seed(2)
+  N <- 3000; m <- 200; mu <- c(0.3, 0, 0.6)
+  z <- sample(0:2, N, TRUE, rep(1 / 3, 3))
+  zh <- vapply(z, function(l) sample.int(3, 1, prob = Pi[, l + 1]) - 1L, 1L)
+  y <- rbinom(N, 1, mu[z + 1])
+  za <- rep(0:2, each = m)
+  zha <- vapply(za, function(l) sample.int(3, 1, prob = Pi[, l + 1]) - 1L, 1L)
+  d <- data.frame(y = y, z = factor(zh, levels = 0:2))
+  val <- validation_sample(factor(za, levels = 0:2),
+                           z_hat = factor(zha, levels = 0:2))
+  fb <- suppressWarnings(mcglm(
+    y ~ mc(z), data = d, family = binomial(), method = "sub",
+    validation = val,
+    mc_control = control_mc(on_ill = "none", on_no_root = "bound",
+                            variance = "bootstrap", B = 40, seed = 1)))
+  expect_false(is.null(fb$bound$sub))
+  ii <- .mcglm_inversion_input(fb, "sub")
+  expect_true(ii$ok)
+  expect_identical(ii$mu, fb$bound$sub$mu_free)
+  expect_identical(ii$V, fb$replicates$vcov_means$sub)
+  cm <- attr(confint(fb, method = "sub", type = "inversion"), "class_means")
+  expect_equal(cm["1", 1L], 0)
+})

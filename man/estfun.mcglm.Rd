@@ -73,6 +73,16 @@ covariance of the maximum likelihood estimate, whereas \code{vcov()}
 is the inverse Hessian; the two agree asymptotically when the model is
 correct.
 
+With a known misclassification matrix and no \code{pi_z},
+\code{mcglm()} estimates the prevalence from the proxies, and the rows
+of \code{"sub"}, \code{"cs"}, \code{"ec"}, \code{"il"} and
+\code{"onestep"} include its effect: \eqn{U_i + D h_i}, with \eqn{D}
+the derivative of the mean estimating function in the prevalence and
+\eqn{h_i = \Pi^{-1}(e_{\hat Z_i} - \hat p)} the influence of unit
+\eqn{i} on \eqn{\hat\pi = \Pi^{-1}\hat p}. Their sandwich then
+includes the variance of \eqn{\hat\pi}, as \code{vcov()} does, and
+clustered sandwiches (\code{sandwich::vcovCL()}) cluster it too.
+
 Together with \code{\link{bread.mcglm}} this makes \code{mcglm} fits work
 with the \pkg{sandwich} ecosystem (\code{meat()},
 \code{lmtest::coeftest(vcov. = )}, bootstrap tools, ...).

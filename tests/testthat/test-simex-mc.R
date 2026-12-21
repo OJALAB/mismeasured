@@ -76,7 +76,7 @@ test_that("standard MC-SIMEX C++ path handles complex-eigen Pi", {
 
   expect_true(all(is.finite(fit$SIMEX.estimates)))
   expect_true(all(is.finite(coef(fit))))
-  expect_gt(abs(fit$SIMEX.estimates["lambda_0.5", "1"]), 0.05)
+  expect_gt(abs(fit$SIMEX.estimates["lambda_0.5", "z1"]), 0.05)
 })
 
 test_that("improved MC-SIMEX handles K=4 estimated Pi without crashing", {
@@ -145,7 +145,7 @@ test_that("simex with K-level mc() improved corrects dummy attenuation", {
   expect_length(fit$pi.vec, 3)
   expect_equal(dim(fit$correction.matrix$lambda_0), c(2L, 2L))
 
-  truth <- c(B = 1.5, C = -1.0)
+  truth <- c(zB = 1.5, zC = -1.0)
   # Absolute-error bound to truth (observed error ~0.06; naive bias ~0.4)
   expect_lt(max(abs(coef(fit)[names(truth)] - truth)), 0.15)
 })

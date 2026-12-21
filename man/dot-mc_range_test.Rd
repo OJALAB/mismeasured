@@ -13,7 +13,8 @@
   family,
   w = NULL,
   est = NULL,
-  levels = NULL
+  levels = NULL,
+  pi_em = FALSE
 )
 }
 \arguments{

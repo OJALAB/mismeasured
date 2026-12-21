@@ -4,7 +4,7 @@
 \alias{.simex_valid_power}
 \title{Make a misclassification matrix valid for fractional powers}
 \usage{
-.simex_valid_power(Pi, label, warn = TRUE)
+.simex_valid_power(Pi, label, warn = TRUE, given = FALSE)
 }
 \description{
 Make a misclassification matrix valid for fractional powers

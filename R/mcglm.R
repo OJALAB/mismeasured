@@ -78,8 +78,11 @@
 #'     CS subtracts the conditional expectation of the naive score given
 #'     \eqn{x_i}, whereas SUB subtracts it given \eqn{(\hat Z_i, x_i)};
 #'     both have the same Jacobian and SUB has the smaller middle matrix,
-#'     so SUB is at least as efficient as CS (Yi et al., 2019, Section
-#'     3.2).}
+#'     so SUB is at least as efficient as CS when the probabilities are
+#'     known. (This comparison is the package's: Yi et al., 2019, Section
+#'     3.5, compare SUB with their corrected score, which is CS_AKN, and
+#'     find SUB the more efficient in a logistic model with known
+#'     probabilities.)}
 #'   \item{EC:}{solves \eqn{\sum_i \sum_\ell \omega_{i\ell}(\psi)\,
 #'     S_{i\ell}(\psi) = 0}, the posterior mean of the complete-data score
 #'     \eqn{S_{i\ell}} at \eqn{Z_i = \ell}, with weights
@@ -92,7 +95,12 @@
 #'     f(Y_i \mid Z = \ell, x_i; \psi)}. Its score is the EC estimating
 #'     function, so with known probabilities EC and IL coincide (and equal
 #'     one-step with \code{fix_omega = TRUE}); they are the efficient
-#'     estimators for a correctly specified response distribution. With a
+#'     estimators for a correctly specified response distribution. They
+#'     assume that distribution within every class (one \eqn{\sigma} for
+#'     all classes in the Gaussian case) and are inconsistent when it is
+#'     wrong, e.g. for overdispersed counts fitted as Poisson or skewed or
+#'     heteroscedastic errors; SUB and CS_AKN need only the mean model.
+#'     With a
 #'     validation sample, EC plugs in the estimated probabilities while IL
 #'     estimates them jointly with \eqn{\psi} from the main study and the
 #'     validation sample (Yi et al., 2019, Section 4.1).}
@@ -319,7 +327,15 @@
 #'   \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
 #'   \code{Pi} by maximum likelihood (EM; equal to
 #'   \eqn{\Pi^{-1} \hat\pi_{\text{obs}}} when that is a valid probability
-#'   vector, the boundary estimate with a warning otherwise).
+#'   vector, the boundary estimate with a warning otherwise). The
+#'   standard errors of \code{"sub"}, \code{"cs"}, \code{"ec"},
+#'   \code{"il"} and \code{"onestep"} (fixed mixture weights) and of the
+#'   range test then include its sampling variance; a boundary estimate
+#'   is treated as known. \code{"cs_akn"} does not use the prevalence, and
+#'   \code{"bca"} and \code{"bcm"} keep their drifting-regime variance.
+#'   With a known \code{Pi}, \code{"ec"} and \code{"il"} are the same
+#'   two-step estimator: the prevalence from the proxies, then the
+#'   induced likelihood given it.
 #' @param Pi The \eqn{K \times K} misclassification matrix
 #'   \eqn{\Pi_{j\ell} = \Pr(\hat Z = j - 1 \mid Z = \ell - 1)}; columns
 #'   must sum to 1. Extracted automatically from the \code{mc()} term
@@ -942,6 +958,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   }
 
   # --- Estimate pi_z from observed data + Pi if not supplied ---
+  pi_em <- FALSE
   if (is.null(pi_z) && !is.null(Pi) && !is.null(z_hat)) {
     .mcglm_check_z_hat(z_hat)
     # invalid weights are reported by .mcglm_fit(); use only valid ones here
@@ -949,6 +966,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                 all(is.finite(weights)) && all(weights > 0))
       as.numeric(weights)
     pi_z <- .mcglm_estimate_pi_z(as.integer(z_hat), Pi, w = w_pi)
+    pi_em <- TRUE
   }
 
   # --- Derive c1/c2 from (p01, p10, pi_z) ---
@@ -971,7 +989,7 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                     optim_control = optim_control,
                     z_levels = z_levels, x_names = x_names,
                     validation = validation, mc_control = mc_control,
-                    check_labels = check_labels)
+                    check_labels = check_labels, pi_em = pi_em)
   out$call     <- cl
   out$formula  <- formula_obj
   out$z_levels <- z_levels
@@ -1504,7 +1522,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
                        x_names = NULL, validation = NULL,
                        mc_control = control_mc(),
                        check_labels = list(z = "z_hat",
-                                           covariates = NULL)) {
+                                           covariates = NULL),
+                       pi_em = FALSE) {
 
   # --- input validation ---
   .mcglm_check_response(y)
@@ -1957,7 +1976,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
   if (length(no_root)) {
     rt <- tryCatch(
       .mcglm_range_test(y, z_hat, K, family, wt, est, Pi, pi_z, p01, p10,
-                        .mcglm_model_levels(z_levels, K)),
+                        .mcglm_model_levels(z_levels, K),
+                        pi_em = isTRUE(pi_em) && is.null(vd)),
       error = function(e) NULL)
     codes <- vapply(convergence[no_root], function(cv) as.numeric(cv$termcd),
                     numeric(1))
@@ -2256,6 +2276,46 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     vcov_list$onestep <- onestep_vcov
   }
 
+  # --- known Pi without pi_z: the prevalence came from the proxies ---
+  # Add its variance to the methods that use it (cs_akn does not; bca and
+  # bcm keep their drifting-regime variance).
+  pi_em <- isTRUE(pi_em) && is.null(vd) && !is_multinomial && !is.null(Pi)
+  if (pi_em) {
+    w_em <- if (is.null(wt)) rep(1, n) else wt
+    h_em <- .mcglm_pi_em_if(z_hat, as.matrix(Pi), w_em)
+    pi_vec <- if (K == 2L) c(1 - pi_z, pi_z) else pi_z
+    gauss <- identical(.normalize_family(family)$family, "gaussian")
+    em_methods <- intersect(c("sub", "cs", "ec", "il", "onestep"),
+                            names(vcov_list))
+    if ("onestep" %in% em_methods &&
+        (!isTRUE(fix_omega) || (gauss && !homoskedastic)))
+      em_methods <- setdiff(em_methods, "onestep")
+    for (nm in if (is.null(h_em)) character(0) else em_methods) {
+      V <- vcov_list[[nm]]
+      if (is.null(V) || !all(is.finite(V)) || nm %in% names(bounded)) next
+      theta <- unname(results[[nm]])
+      if (gauss && nm %in% c("ec", "il", "onestep"))
+        theta <- c(theta, if (nm == "onestep") onestep_theta[p_total + 1L]
+                   else log(nuisance[[nm]]$sigma))
+      ex <- tryCatch(
+        .mcglm_pi_em_extra(theta,
+                           .mcglm_pi_em_rows(nm, y, xi_hat, z_hat, x, K,
+                                             family, as.matrix(Pi), p01, p10),
+                           pi_vec, h_em, w_em),
+        error = function(e) NULL)
+      if (is.null(ex) || !all(is.finite(ex$V))) {
+        warning("mcglm(): the variance of the prevalence estimated from ",
+                "the proxies could not be added to that of method '", nm,
+                "'; its standard errors treat the prevalence as known.",
+                call. = FALSE)
+        next
+      }
+      i <- seq_len(p_total)
+      vcov_list[[nm]] <- V + ex$V[i, i, drop = FALSE]
+      if (nm == "onestep") onestep_vcov <- vcov_list[[nm]]
+    }
+  }
+
   se_list <- lapply(vcov_list, function(V) {
     if (is.null(V)) return(NULL)
     s <- sqrt(pmax(diag(V), 0))
@@ -2280,6 +2340,8 @@ mcglm <- function(formula, data = NULL, family = "poisson",
     is_multinomial = is_multinomial,
     misclass     = list(c1 = c1, c2 = c2, p01 = p01, p10 = p10,
                         pi_z = pi_z, Pi = Pi,
+                        # pi_z estimated from the proxies with a known Pi
+                        pi_em = pi_em,
                         # per-row probabilities of K > 2 formula models,
                         # which bca/bcm/cs used (Pi and pi_z are averages)
                         Pi_rows = if (length(dim(Pi_fit)) == 3L) Pi_fit,

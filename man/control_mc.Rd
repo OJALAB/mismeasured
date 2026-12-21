@@ -78,12 +78,16 @@ each cell, and classes with prevalence 0 in a cell are fixed there;
 every class and cell an interval, one-sided for those at 0.}
 
 \item{variance}{\code{"delta"} (default) propagates the estimation of
-the misclassification probabilities into the regression covariance
-through the stacked sandwich; \code{"conditional"} treats them as
-known; \code{"bootstrap"} resamples the regression rows (keeping
+the misclassification probabilities and the prevalence into the
+regression covariance through the stacked sandwich;
+\code{"conditional"} treats everything \code{estimate_mc()} estimated
+as known: the misclassification probabilities and, for the methods
+that use it (all but \code{"cs_akn"}), the prevalence; \code{"bootstrap"} resamples the regression rows (keeping
 internal-audit membership) and an external audit (within strata) and
 refits everything \code{B} times; \code{"posterior"} (external audits,
-constant prevalence) draws \eqn{\Pi} from its Dirichlet posterior,
+constant prevalence) draws \eqn{\Pi} from its Dirichlet posterior
+(with \code{prevalence = "em"} or \code{"inverse"} also the
+main-study proxy shares, from theirs),
 refits with the draws treated as known and combines the conditional
 covariance and the between-draw spread as
 \eqn{\bar V + (1 + 1/B)\,\widehat{\mathrm{Var}}(\hat\psi^{(b)})}.
@@ -225,7 +229,10 @@ rough (the test then rejects somewhat too often); both are noted in
 the printed test.}
 
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
-prevalence.}
+prevalence: for a constant prevalence, on the largest change in
+\eqn{\pi}; for a \code{prevalence_formula}, on the relative change in
+the log-likelihood of the EM that starts the joint solve (its
+convergence is in \code{$prevalence$em}).}
 
 \item{covariate_check}{What to do when the covariate checks of
 \code{\link{mcglm}} reject a constant-probability assumption in an

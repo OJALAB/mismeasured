@@ -114,7 +114,15 @@ matched, as for \code{Pi}). If
 \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
 \code{Pi} by maximum likelihood (EM; equal to
 \eqn{\Pi^{-1} \hat\pi_{\text{obs}}} when that is a valid probability
-vector, the boundary estimate with a warning otherwise).}
+vector, the boundary estimate with a warning otherwise). The
+standard errors of \code{"sub"}, \code{"cs"}, \code{"ec"},
+\code{"il"} and \code{"onestep"} (fixed mixture weights) and of the
+range test then include its sampling variance; a boundary estimate
+is treated as known. \code{"cs_akn"} does not use the prevalence, and
+\code{"bca"} and \code{"bcm"} keep their drifting-regime variance.
+With a known \code{Pi}, \code{"ec"} and \code{"il"} are the same
+two-step estimator: the prevalence from the proxies, then the
+induced likelihood given it.}
 
 \item{Pi}{The \eqn{K \times K} misclassification matrix
 \eqn{\Pi_{j\ell} = \Pr(\hat Z = j - 1 \mid Z = \ell - 1)}; columns
@@ -489,8 +497,11 @@ and \eqn{\hat M(\psi) = \partial \hat m / \partial \psi^\top}. Then:
     CS subtracts the conditional expectation of the naive score given
     \eqn{x_i}, whereas SUB subtracts it given \eqn{(\hat Z_i, x_i)};
     both have the same Jacobian and SUB has the smaller middle matrix,
-    so SUB is at least as efficient as CS (Yi et al., 2019, Section
-    3.2).}
+    so SUB is at least as efficient as CS when the probabilities are
+    known. (This comparison is the package's: Yi et al., 2019, Section
+    3.5, compare SUB with their corrected score, which is CS_AKN, and
+    find SUB the more efficient in a logistic model with known
+    probabilities.)}
   \item{EC:}{solves \eqn{\sum_i \sum_\ell \omega_{i\ell}(\psi)\,
     S_{i\ell}(\psi) = 0}, the posterior mean of the complete-data score
     \eqn{S_{i\ell}} at \eqn{Z_i = \ell}, with weights
@@ -503,7 +514,12 @@ and \eqn{\hat M(\psi) = \partial \hat m / \partial \psi^\top}. Then:
     f(Y_i \mid Z = \ell, x_i; \psi)}. Its score is the EC estimating
     function, so with known probabilities EC and IL coincide (and equal
     one-step with \code{fix_omega = TRUE}); they are the efficient
-    estimators for a correctly specified response distribution. With a
+    estimators for a correctly specified response distribution. They
+    assume that distribution within every class (one \eqn{\sigma} for
+    all classes in the Gaussian case) and are inconsistent when it is
+    wrong, e.g. for overdispersed counts fitted as Poisson or skewed or
+    heteroscedastic errors; SUB and CS_AKN need only the mean model.
+    With a
     validation sample, EC plugs in the estimated probabilities while IL
     estimates them jointly with \eqn{\psi} from the main study and the
     validation sample (Yi et al., 2019, Section 4.1).}

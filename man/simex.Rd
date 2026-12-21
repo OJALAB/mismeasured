@@ -187,7 +187,8 @@ The function auto-detects the error type from the formula:
     main study's proxies must come from the same rows; a matrix without
     valid fractional powers (\code{\link{check.mc.matrix}}) is replaced
     by the nearest valid one (\code{\link{build.mc.matrix}}) with a
-    warning; the improved method takes the latent prevalence from the
+    warning (so is a matrix given as a number when the simulation needs
+    its powers, \code{lambda > 0}); the improved method takes the latent prevalence from the
     main study's proxies and the estimated matrix (not from the audit,
     whose prevalence may differ); and the estimation uncertainty of the
     matrix is added to the variance (\code{mc_variance}: the delta
