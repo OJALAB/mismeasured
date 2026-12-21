@@ -45,3 +45,27 @@ test_that("MC-SIMEX names the mc() dummies by variable and level (#1)", {
   expect_identical(names(coef(fit))[1L],
                    colnames(model.matrix(~ z, df))[2L])
 })
+
+test_that("cs_akn flags a near-singular Q and stops on a singular one (#9)", {
+  set.seed(9)
+  n <- 600
+  z <- sample(0:2, n, TRUE)
+  x <- rnorm(n)
+  # columns 2 and 3 nearly equal: kappa(Q) is about 104 (kappa_max = 100)
+  Pi3 <- matrix(c(0.8, 0.1, 0.1, 0.3, 0.4, 0.3, 0.3, 0.395, 0.305), 3L)
+  zh <- sapply(z, function(k) sample(0:2, 1, prob = Pi3[, k + 1]))
+  d <- data.frame(y = c(0, 1, -1)[z + 1] + 0.5 * x + rnorm(n), x = x,
+                  zh = factor(zh, 0:2))
+  # pi_z is given: cs_akn does not use the prevalence
+  fit <- function(Pi, on_ill = "warn")
+    mcglm(y ~ mc(zh, Pi) + x, data = d, family = "gaussian",
+          method = "cs_akn", pi_z = rep(1 / 3, 3),
+          mc_control = control_mc(on_ill = on_ill))
+  expect_warning(fit(Pi3), "cs_akn: the condition number of Q is 104")
+  expect_error(fit(Pi3, "error"), "condition number of Q .* unstable")
+  expect_silent(f <- fit(Pi3, "none"))
+  expect_true(all(is.finite(coef(f, method = "cs_akn"))))
+  # columns 2 and 3 equal: Q is singular and the surrogate is not identified
+  Pis <- matrix(c(0.8, 0.1, 0.1, 0.3, 0.4, 0.3, 0.3, 0.4, 0.3), 3L)
+  expect_error(fit(Pis, "none"), "Q matrix .* is singular")
+})
