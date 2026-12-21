@@ -143,12 +143,12 @@ summary(fit_mc)
 #> -6.9372 -1.1856 -0.1909  0.9679  8.4095 
 #> 
 #> Naive coefficients:
-#>           1 (Intercept)           x 
+#>          z1 (Intercept)           x 
 #>      0.6257      0.5556      0.3022 
 #> 
 #> MC-SIMEX corrected coefficients:
 #>             Estimate Std. Error t value Pr(>|t|)    
-#> 1            0.82262    0.04275   19.24   <2e-16 ***
+#> z1           0.82262    0.04275   19.24   <2e-16 ***
 #> (Intercept)  0.44074    0.03191   13.81   <2e-16 ***
 #> x            0.29552    0.01788   16.53   <2e-16 ***
 #> ---
