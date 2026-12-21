@@ -392,6 +392,18 @@ An object of class \code{"mcglm"} with components:
       design weights (an audit stratified on \eqn{\hat Z} keeps the
       misclassification test valid) and are skipped when the audit has
       user-supplied design weights.}
+    \item{replicates}{With \code{control_mc(variance = "bootstrap")} or
+      \code{"posterior"}: \code{type}, \code{B}, \code{failed} (refits
+      that stopped with an error and were left out), \code{no_root}
+      (per method, the replicates in which it had no root and was
+      refitted with the class means held in the range of the outcome),
+      \code{coefficients} (per method, a \code{B} x p matrix; a
+      coefficient of a class held where its link is infinite is
+      \eqn{\pm}\code{Inf}, an unknown one \code{NA}), \code{class_means}
+      and \code{vcov_means} (per method that has inversion intervals,
+      the replicates' unconstrained class means and their covariance)
+      and \code{delta_kept} (methods that keep their delta-method
+      covariance).}
   }
   See \code{\link{summary.mcglm}}, \code{\link{vcov.mcglm}},
   \code{\link{confint.mcglm}}, \code{\link{predict.mcglm}}, and

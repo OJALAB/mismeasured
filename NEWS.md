@@ -36,6 +36,39 @@
   4e11), 27 of them without any warning; 139 had |gamma| > 15. The warm start of `ec` with a validation sample no
   longer raises its own "EC solver did not converge" warning (#31).
 
+* **Bootstrap replicates count frequency weights as units** (#29). A row
+  with frequency weight `w`, including the 0/1 rows of a grouped binomial
+  response, was one unit in the replicates of `control_mc(variance =
+  "bootstrap")`. Its fractional random weight (`bootstrap = "frw"`) is now a
+  Gamma(`w`) draw, and `bootstrap = "resample"` draws `N = sum(w)` units
+  (Multinomial counts). Before, the same data gave a bootstrap SE of 0.144
+  as unit rows and 1.67 as aggregated rows (up to 6e14 for `"ec"`); the
+  four layouts (unit rows, aggregated rows, proportions with trial weights,
+  `cbind()`) now agree. A `cbind(successes, failures)` response no longer
+  stops `variance = "bootstrap"` or `"posterior"`. Unweighted fits draw as
+  before.
+
+* **Bootstrap replicates without a root** (#30). A replicate or posterior
+  draw in which `"sub"`, `"cs"` or `"cs_akn"` had no root was dropped
+  silently (`$replicates$failed` stayed 0), so the bootstrap covariance and
+  the percentile limits came from a selected subset; with `on_no_root =
+  "bound"` the coefficient 1e-12 inside the bound (about -27 on the logit
+  scale) entered both instead. Such a replicate is now refitted with the
+  class means held in the range of the outcome, counted in
+  `$replicates$no_root` and reported in a warning; a coefficient of a class
+  held where its link is infinite is `-Inf` or `Inf` in that replicate,
+  so its bootstrap standard error is `NA` and the percentile interval has
+  an infinite end where the inversion interval has one. Inversion
+  intervals with a bootstrap or posterior covariance use the replicates'
+  unconstrained class means: the class-mean interval of the audit's
+  example is [0, 0.031] (delta method [0, 0.030]) where it was [0, 0.176].
+
+* **Percentile intervals** (#30). `confint(type = "percentile")` refuses
+  posterior draws, which carry only the uncertainty of the
+  misclassification probabilities, and warns when it has fewer than 1000
+  replicates (the default `B` is 200). A replicate with an unknown
+  coefficient counts as lying beyond either limit.
+
 # mismeasured 0.8.0
 
 ## Breaking changes

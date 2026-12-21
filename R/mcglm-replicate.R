@@ -2,14 +2,22 @@
 # Replication-based variances for estimated misclassification probabilities
 # (control_mc(variance = "bootstrap" / "posterior")).
 #
-# bootstrap: resample the regression rows with replacement (an internal
+# bootstrap: resample the regression units with replacement (an internal
 #   audit's membership travels with its rows, i.e. Poisson sampling of the
 #   audit within the main study) and an external audit within its strata;
 #   re-estimate the probabilities and refit every corrected method.
 #   bootstrap = "frw" (fractional random weights) multiplies the weights
-#   instead: Exp(1) draws with mean 1 for the regression rows (an internal
+#   instead: Exp(1) draws with mean 1 for the regression units (an internal
 #   audit's units carry theirs) and within each stratum of an external
 #   audit, so that no replicate loses a class or a stratum.
+#   A row with frequency weight w (also a 0/1 row of a grouped binomial
+#   response) is w units: its FRW draw is Gamma(w), the sum of w Exp(1)
+#   draws, and resampling draws N = sum(w) units, i.e. counts
+#   Multinomial(N, w / N) for the rows.
+#   A replicate in which sub, cs or cs_akn has no root is refitted with the
+#   class means held in the range of the outcome (on_no_root = "bound"); a
+#   coefficient of a class held where its link is infinite is +-Inf in that
+#   replicate, not the coefficient 1e-12 inside the bound.
 # posterior: for an external audit with a constant prevalence, draw each
 #   column of Pi from its Dirichlet posterior (prior c T under shrinkage,
 #   Jeffreys 0.5 otherwise) and the prevalence likewise (or by EM / inversion
@@ -117,9 +125,11 @@
   methods <- setdiff(names(out$coefficients), "naive")
   supplied <- !vapply(args[c("Pi", "pi_z", "p01", "p10", "c1", "c2")],
                       is.null, logical(1))
-  if (!is.null(out$formula) &&
-      !is.null(.mcglm_parse_formula(out$formula, args$data,
-                                    environment(out$formula))$Pi))
+  # args hold the rows of the fit: a cbind() response is already its 0/1
+  # column there
+  if (inherits(args$formula, "formula") &&
+      !is.null(.mcglm_parse_formula(args$formula, args$data,
+                                    environment(args$formula))$Pi))
     supplied["Pi"] <- TRUE
   if (any(supplied))
     stop("variance = '", type, "' re-estimates the probabilities; do not ",
@@ -147,7 +157,8 @@
   delta_only <- c("il", "bca", "bcm")
   if (type == "posterior" && !length(setdiff(methods, delta_only))) {
     out$replicates <- list(type = type, B = 0L, failed = 0L,
-                           coefficients = list(), delta_kept = methods)
+                           no_root = integer(), coefficients = list(),
+                           delta_kept = methods)
     return(out)
   }
   formula_fit <- !is.null(out$formula)
@@ -155,8 +166,9 @@
   base <- args
   base$mc_control$variance <- "conditional"
   base$mc_control$on_ill <- "none"
-  if (!identical(base$mc_control$on_no_root, "bound"))
-    base$mc_control$on_no_root <- "warn"
+  # a replicate without a root is held at the bound, so that the side on
+  # which its coefficients lie is known
+  base$mc_control$on_no_root <- "bound"
   base$mc_control$covariate_check <- "none"
   refit <- function(a) tryCatch(suppressWarnings(do.call(mcglm, a)),
                                 error = function(e) NULL)
@@ -167,16 +179,34 @@
     stop("control_mc(bootstrap = \"frw\") does not support an internal ",
          "audit with design weights; use bootstrap = \"resample\".",
          call. = FALSE)
+  # frequency weights of the rows; unit rows keep the draws of 0.8.0
+  fw <- args$weights
+  unit <- is.null(fw) || all(fw == 1)
+  K <- out$K
+  lv <- .mcglm_model_levels(out$z_levels, K)
+  if (is.null(lv)) lv <- as.character(seq_len(K) - 1L)
+  inv_methods <- intersect(c("sub", "cs", "cs_akn"), methods)
   draws <- .mc_with_seed(ctrl$seed, lapply(seq_len(B), function(b) {
     a <- base
     if (frw) {
-      g <- stats::rexp(n)
-      g <- g / mean(g)
-      a$weights <- if (is.null(args$weights)) g else args$weights * g
+      if (unit) {
+        g <- stats::rexp(n)
+        g <- g / mean(g)
+        a$weights <- if (is.null(fw)) g else fw * g
+      } else {
+        g <- stats::rgamma(n, shape = fw)
+        a$weights <- g * (sum(fw) / sum(g))
+      }
       if (val$type == "external")
         a$validation <- .mc_frw_validation(val, est$validation)
     } else if (type == "bootstrap") {
-      idx <- sample.int(n, n, replace = TRUE)
+      cnt <- NULL
+      if (unit) {
+        idx <- sample.int(n, n, replace = TRUE)
+      } else {
+        cnt <- drop(stats::rmultinom(1L, max(1, round(sum(fw))), fw))
+        idx <- which(cnt > 0)
+      }
       if (formula_fit) {
         a$data <- args$data[idx, , drop = FALSE]
       } else {
@@ -184,7 +214,7 @@
         a$z_hat <- args$z_hat[idx]
         a$x <- as.matrix(args$x)[idx, , drop = FALSE]
       }
-      if (!is.null(args$weights)) a$weights <- args$weights[idx]
+      a$weights <- if (!is.null(cnt)) cnt[idx] else if (!is.null(fw)) fw[idx]
       a$validation <- .mc_resample_validation(val, idx)
     } else {
       pr <- .mc_posterior_draw(est, out)
@@ -195,7 +225,22 @@
     }
     fit <- refit(a)
     if (is.null(fit)) return(NULL)
-    list(coef = fit$coefficients, vcov = fit$vcov)
+    coef <- fit$coefficients
+    held <- stats::setNames(logical(length(coef)), names(coef))
+    for (m in intersect(names(coef), c("sub", "cs", "cs_akn"))) {
+      at <- fit$convergence[[m]]$at_bound
+      held[[m]] <- length(at) > 0L
+      if (held[[m]])
+        coef[[m]] <- .mc_replicate_at_bound(coef[[m]], at, lv, K, out$family)
+    }
+    # unconstrained class means (and their conditional covariance) for
+    # confint(type = "inversion")
+    means <- stats::setNames(lapply(inv_methods, function(m) {
+      ii <- .mcglm_inversion_input(fit, m)
+      if (isTRUE(ii$ok)) ii[c("mu", "V")] else
+        if (!is.null(fit$bound[[m]])) list(mu = fit$bound[[m]]$mu_free)
+    }), inv_methods)
+    list(coef = coef, vcov = fit$vcov, held = held, means = means)
   }))
   ok <- !vapply(draws, is.null, logical(1))
   if (sum(ok) < 2L)
@@ -205,29 +250,99 @@
   if (type == "posterior")   # see delta_only above
     keep_methods <- setdiff(methods, delta_only)
   reps <- list()
-  # a method without a root in the fit keeps NA; replicates in which it
-  # has no root (NA coefficients) are left out of its covariance
+  reps_means <- list()
+  vcov_means <- list()
+  no_root <- integer()
+  nb <- length(draws)
+  # Rubin's rule adds the mean conditional covariance
+  rubin <- function(V, Vs) {
+    if (type != "posterior") return(V)
+    if (any(vapply(Vs, is.null, NA))) return(V * NA_real_)
+    Reduce(`+`, Vs) / nb + (1 + 1 / nb) * V
+  }
+  # a method without a root in the fit keeps NA
   keep_methods <- keep_methods[!vapply(keep_methods, function(m)
     anyNA(out$coefficients[[m]]), NA)]
   for (m in keep_methods) {
     coefs <- do.call(rbind, lapply(draws, function(d) d$coef[[m]]))
-    ok_m <- stats::complete.cases(coefs)
     reps[[m]] <- coefs
-    V <- if (sum(ok_m) >= 2L) stats::cov(coefs[ok_m, , drop = FALSE]) else
-      matrix(NA_real_, ncol(coefs), ncol(coefs))
-    if (type == "posterior") {
-      Vb <- Reduce(`+`, lapply(draws[ok_m], function(d) d$vcov[[m]])) /
-        sum(ok_m)
-      V <- Vb + (1 + 1 / sum(ok_m)) * V
-    }
+    held <- vapply(draws, function(d) isTRUE(d$held[[m]]), NA)
+    no_root[[m]] <- sum(held | !stats::complete.cases(coefs))
+    # a coefficient that is infinite or unknown in a replicate has no
+    # replicate variance
+    fin <- apply(coefs, 2L, function(v) all(is.finite(v)))
+    V <- matrix(NA_real_, ncol(coefs), ncol(coefs))
+    if (any(fin))
+      V[fin, fin] <- stats::cov(coefs[, fin, drop = FALSE])
+    V <- rubin(V, lapply(draws, function(d) d$vcov[[m]]))
     dimnames(V) <- dimnames(out$vcov[[m]])
     out$vcov[[m]] <- V
     out$se[[m]] <- stats::setNames(sqrt(pmax(diag(V), 0)), rownames(V))
+    if (m %in% inv_methods) {
+      mm <- lapply(draws, function(d) d$means[[m]])
+      if (all(vapply(mm, is.null, NA))) next
+      M <- do.call(rbind, lapply(mm, function(x)
+        if (is.null(x)) rep(NA_real_, K) else x$mu))
+      reps_means[[m]] <- M
+      vcov_means[[m]] <- if (anyNA(M)) matrix(NA_real_, K, K) else
+        rubin(stats::cov(M), lapply(mm, `[[`, "V"))
+    }
   }
   out$replicates <- list(type = type, B = B, failed = sum(!ok),
-                         coefficients = reps,
+                         no_root = no_root, coefficients = reps,
+                         class_means = reps_means, vcov_means = vcov_means,
                          delta_kept = setdiff(methods, keep_methods))
+  nr <- no_root[no_root > 0L]
+  if (length(nr)) {
+    what <- if (type == "posterior") "draws" else "replicates"
+    warning("variance = \"", type, "\": ",
+            paste0("'", names(nr), "' has no root in ", nr, " of ", nb,
+                   collapse = ", "), " ", what, ". They were refitted with ",
+            "the class means held in the range of the outcome; a ",
+            "coefficient of a class held at a bound is infinite there and ",
+            "gets no standard error (NA). confint(type = \"inversion\") ",
+            "uses the class means of all ", what,
+            if (type == "bootstrap")
+              ", and type = \"percentile\" all their coefficients",
+            " (see $replicates$no_root).", call. = FALSE)
+  }
   out
+}
+
+#' Coefficients of a replicate refitted at the bound
+#'
+#' A class held at a bound where its link is infinite sits 1e-12 inside the
+#' bound in the bounded fit (\code{.mcglm_bound_fit()}); in a replicate its
+#' coefficient \eqn{\gamma_\ell} is the limit, \eqn{\pm\infty}, so that the
+#' floor enters neither percentile limits nor variances. When the reference
+#' class is held, the intercept and every \eqn{\gamma_\ell} of a class not
+#' held at the same bound are infinite, and a class held at the same bound
+#' has an undefined contrast (\code{NA}).
+#' @param psi Coefficients of the replicate (\eqn{\gamma_1, \ldots,
+#'   \gamma_{K-1}, \alpha}, then any other covariates).
+#' @param at_bound The bound of each held class, named by its level
+#'   (\code{convergence[[method]]$at_bound}).
+#' @param lv Levels of the classes in model order.
+#' @param K Number of classes.
+#' @param family Family of the outcome model.
+#' @keywords internal
+.mc_replicate_at_bound <- function(psi, at_bound, lv, K, family) {
+  fam <- .normalize_family(family)
+  cls <- match(names(at_bound), lv)
+  inf <- !is.na(cls) & !is.finite(fam$linkfun(unname(at_bound)))
+  if (!any(inf)) return(psi)
+  bnd <- stats::setNames(unname(at_bound)[inf], cls[inf])
+  to_inf <- function(v) ifelse(v == 0, NA_real_, sign(v) * Inf)
+  if ("1" %in% names(bnd)) {
+    psi[K] <- to_inf(psi[K])
+    for (l in seq_len(K - 1L)) {
+      same <- isTRUE(bnd[as.character(l + 1L)] == bnd[["1"]])
+      psi[l] <- if (same) NA_real_ else to_inf(psi[l])
+    }
+  }
+  for (c in setdiff(as.integer(names(bnd)), 1L))
+    if (!is.na(psi[c - 1L])) psi[c - 1L] <- to_inf(psi[c - 1L])
+  psi
 }
 
 #' One draw of (Pi, pi) from the posterior of an external audit

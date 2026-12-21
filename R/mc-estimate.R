@@ -71,7 +71,10 @@
 #'   \code{"eb"}, or \code{"ml"} (default) to maximise the
 #'   Dirichlet-multinomial marginal likelihood.
 #' @param alpha Pseudo-count per cell for \code{estimator = "dirichlet"}.
-#' @param B Number of bootstrap replicates or posterior draws.
+#' @param B Number of bootstrap replicates or posterior draws. 200 is
+#'   enough for standard errors; percentile intervals
+#'   (\code{confint(type = "percentile")}) need about 1000 for a small
+#'   Monte Carlo error in their limits and warn below that.
 #' @param seed Optional seed for \code{variance = "bootstrap"} or
 #'   \code{"posterior"}; the global random-number state is restored
 #'   afterwards.
@@ -82,7 +85,11 @@
 #'   keeps every unit and multiplies its weight by an Exp(1) draw scaled to
 #'   mean 1 (within each stratum of an external audit), so that no
 #'   replicate loses a rare class. Not available for an internal audit
-#'   with design weights.
+#'   with design weights. A row with frequency weight \eqn{w} (also a 0/1
+#'   row of a grouped binomial response) counts as \eqn{w} units: its
+#'   fractional weight is a Gamma(\eqn{w}) draw, and \code{"resample"}
+#'   draws \eqn{N = \sum w} units, i.e. Multinomial(\eqn{N, w/N}) counts
+#'   for the rows.
 #' @param prevalence Source of the latent prevalence \eqn{\pi}:
 #'   \code{"validation"} (proportions of the true category in the
 #'   validation sample; Hajek or Horvitz--Thompson as set in
@@ -198,6 +205,12 @@
 #'   weighted totals over the frame size, so that the draws are centred on
 #'   the Horvitz--Thompson estimate and have its variance. \code{"il"},
 #'   \code{"bca"} and \code{"bcm"} keep their delta-method covariance.
+#'   A replicate or draw in which \code{"sub"}, \code{"cs"} or
+#'   \code{"cs_akn"} has no root is refitted with the class means held in
+#'   the range of the outcome (whatever \code{on_no_root} says for the fit
+#'   itself) and counted in \code{$replicates$no_root}, with a warning; a
+#'   coefficient of a class held there is infinite in that replicate, so
+#'   its replicate standard error is \code{NA}.
 #' @param beta_equation Regression estimating equation for an internal
 #'   validation sample. \code{"yi"}: validated rows contribute the score at
 #'   their true category instead of the corrected score (Yi et al., 2019,
