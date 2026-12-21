@@ -84,6 +84,19 @@ covariance of the maximum likelihood estimate, whereas
 [`vcov()`](https://rdrr.io/r/stats/vcov.html) is the inverse Hessian;
 the two agree asymptotically when the model is correct.
 
+With a known misclassification matrix and no `pi_z`,
+[`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+estimates the prevalence from the proxies, and the rows of `"sub"`,
+`"cs"`, `"ec"`, `"il"` and `"onestep"` include its effect: \\U_i + D
+h_i\\, with \\D\\ the derivative of the mean estimating function in the
+prevalence and \\h_i = \Pi^{-1}(e\_{\hat Z_i} - \hat p)\\ the influence
+of unit \\i\\ on \\\hat\pi = \Pi^{-1}\hat p\\. Their sandwich then
+includes the variance of \\\hat\pi\\, as
+[`vcov()`](https://rdrr.io/r/stats/vcov.html) does, and clustered
+sandwiches
+([`sandwich::vcovCL()`](https://zeileis.codeberg.page/sandwich/reference/vcovCL.html))
+cluster it too.
+
 Together with
 [`bread.mcglm`](https://ojalab.github.io/mismeasured/reference/bread.mcglm.md)
 this makes `mcglm` fits work with the sandwich ecosystem (`meat()`,

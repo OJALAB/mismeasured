@@ -601,7 +601,7 @@ fit_simex <- simex(y ~ mc(z, est1) + x1, data = transform(df, z = factor(z)),
 round(rbind(estimate = coef(fit_simex),
             se = sqrt(diag(vcov(fit_simex))),
             se_conditional = sqrt(diag(fit_simex$vcov.conditional))), 3)
-#>                    1 (Intercept)    x1
+#>                   z1 (Intercept)    x1
 #> estimate       0.751      -0.285 0.499
 #> se             0.051       0.033 0.014
 #> se_conditional 0.041       0.027 0.014

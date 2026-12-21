@@ -238,6 +238,11 @@ warns. It requires the RTMB package.
 
 - **Default:** `sub`. It uses only the mean model and is at least as
   efficient as `cs`.
+- **Response distribution trusted:** `ec` or `il` are more efficient,
+  but they assume the response distribution within every class (one
+  $`\sigma`$ in the Gaussian case) and are inconsistent when it is wrong
+  (overdispersed counts, skewed or heteroscedastic errors). When it is
+  in doubt, stay with `sub`.
 - **$`Z`$ depends on $`x`$:** supply $`\Pr(Z_i = 1 \mid x_i)`$ as a
   per-observation `pi_z` ($`K = 2`$), fit a prevalence model to an audit
   (`prevalence_formula = ~ ...`), or use `cs_akn`, which needs no model

@@ -128,12 +128,16 @@ every class and cell an interval, one-sided for those at 0.</p></dd>
 
 <dt id="arg-variance">variance<a class="anchor" aria-label="anchor" href="#arg-variance"></a></dt>
 <dd><p><code>"delta"</code> (default) propagates the estimation of
-the misclassification probabilities into the regression covariance
-through the stacked sandwich; <code>"conditional"</code> treats them as
-known; <code>"bootstrap"</code> resamples the regression rows (keeping
+the misclassification probabilities and the prevalence into the
+regression covariance through the stacked sandwich;
+<code>"conditional"</code> treats everything <code><a href="estimate_mc.html">estimate_mc()</a></code> estimated
+as known: the misclassification probabilities and, for the methods
+that use it (all but <code>"cs_akn"</code>), the prevalence; <code>"bootstrap"</code> resamples the regression rows (keeping
 internal-audit membership) and an external audit (within strata) and
 refits everything <code>B</code> times; <code>"posterior"</code> (external audits,
-constant prevalence) draws \(\Pi\) from its Dirichlet posterior,
+constant prevalence) draws \(\Pi\) from its Dirichlet posterior
+(with <code>prevalence = "em"</code> or <code>"inverse"</code> also the
+main-study proxy shares, from theirs),
 refits with the draws treated as known and combines the conditional
 covariance and the between-draw spread as
 \(\bar V + (1 + 1/B)\,\widehat{\mathrm{Var}}(\hat\psi^{(b)})\).
@@ -293,7 +297,10 @@ the printed test.</p></dd>
 
 <dt id="arg-em-maxit-em-tol">em_maxit, em_tol<a class="anchor" aria-label="anchor" href="#arg-em-maxit-em-tol"></a></dt>
 <dd><p>Iteration limit and tolerance of the EM
-prevalence.</p></dd>
+prevalence: for a constant prevalence, on the largest change in
+\(\pi\); for a <code>prevalence_formula</code>, on the relative change in
+the log-likelihood of the EM that starts the joint solve (its
+convergence is in <code>$prevalence$em</code>).</p></dd>
 
 
 <dt id="arg-covariate-check">covariate_check<a class="anchor" aria-label="anchor" href="#arg-covariate-check"></a></dt>

@@ -418,6 +418,20 @@ and at rates of 2–3% the two agree);</li>
 (EC with the Louis-identity Jacobian);</li>
 <li>onestep: inverse Hessian of the integrated log-likelihood.</li>
 </ul>
+<p>Without <code>pi_z</code>, the prevalence is estimated from the
+proxies,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>π</mi><mo accent="true">̂</mo></mover><mo>=</mo><msup><mi mathvariant="normal">Π</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mover><mi>p</mi><mo accent="true">̂</mo></mover></mrow><annotation encoding="application/x-tex">\hat\pi = \Pi^{-1}\hat p</annotation></semantics></math>
+(by EM, which is the same inside the simplex). CS, SUB, EC, IL and
+onestep then add its variance: each unit’s estimating function gains
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mspace width="0.167em"></mspace><msup><mi mathvariant="normal">Π</mi><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><msub><mi>e</mi><msub><mover><mi>Z</mi><mo accent="true">̂</mo></mover><mi>i</mi></msub></msub><mo>−</mo><mover><mi>p</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">D\,\Pi^{-1}(e_{\hat Z_i} - \hat p)</annotation></semantics></math>,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+the derivative of the mean estimating function in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>.
+CS-AKN does not use
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>.
+In a model with no other covariates, SUB, CS and CS-AKN give the same
+estimate with this prevalence, and so the same standard errors.</p>
 <p>With a validation sample, every corrected method propagates the
 uncertainty of the estimated probabilities through stacked estimating
 functions (or the joint likelihood for <code>il</code>), and bootstrap
@@ -829,7 +843,18 @@ validation design.</li>
 correctly specified Poisson, Bernoulli or normal response. With an
 estimated misclassification matrix <code>il</code> also lets the main
 study inform it, and for an internal audit it needs no design weights
-when selection depends only on observed variables.</li>
+when selection depends only on observed variables. They assume the
+response distribution within every class (one
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>σ</mi><annotation encoding="application/x-tex">\sigma</annotation></semantics></math>
+for all classes in the Gaussian case), so they are inconsistent when it
+is wrong: overdispersed counts fitted as Poisson, skewed or
+heteroscedastic errors. For count and continuous outcomes whose
+within-class distribution is in doubt, use <code>sub</code> (or
+<code>cs_akn</code>), which needs only the mean model. In our
+simulations with three classes and Gaussian or Poisson outcomes,
+<code>sub</code> and <code>cs_akn</code> had 0.58–0.87 of
+<code>ec</code>’s efficiency when <code>ec</code>’s model was right:
+that is the price of the robustness.</li>
 <li>
 <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
 may depend on the covariates:</strong> add a prevalence model

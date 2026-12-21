@@ -257,7 +257,8 @@ estimates (<code>jackknife = TRUE</code> or the improved method).</p></dd>
     main study's proxies must come from the same rows; a matrix without
     valid fractional powers (<code><a href="check.mc.matrix.html">check.mc.matrix</a></code>) is replaced
     by the nearest valid one (<code><a href="build.mc.matrix.html">build.mc.matrix</a></code>) with a
-    warning; the improved method takes the latent prevalence from the
+    warning (so is a matrix given as a number when the simulation needs
+    its powers, <code>lambda &gt; 0</code>); the improved method takes the latent prevalence from the
     main study's proxies and the estimated matrix (not from the audit,
     whose prevalence may differ); and the estimation uncertainty of the
     matrix is added to the variance (<code>mc_variance</code>: the delta
@@ -346,12 +347,12 @@ e70418. <a href="https://doi.org/10.1002/sim.70418" class="external-link">doi:10
 <span class="r-out co"><span class="r-pr">#&gt;</span> -4.3669 -1.2547 -0.2293  0.9761  6.2984 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Naive coefficients:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           1 (Intercept)           x </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          z1 (Intercept)           x </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      0.5258      0.6865      0.2914 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> MC-SIMEX corrected coefficients:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             Estimate Std. Error t value Pr(&gt;|t|)    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            0.67768    0.08567   7.910 1.68e-14 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> z1           0.67768    0.08567   7.910 1.68e-14 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept)  0.60318    0.05759  10.473  &lt; 2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> x            0.28533    0.03092   9.227  &lt; 2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>

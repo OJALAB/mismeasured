@@ -3,7 +3,9 @@
 Takes \\(\Pi, \pi)\\ from the estimate (averages for covariate-
 dependent probabilities) or from the supplied `Pi`, or `p01`/`p10`
 (means of per-observation rates), and `pi_z`; without `pi_z`, \\\pi\\ is
-the EM prevalence of the main-study proxies.
+the EM prevalence of the main-study proxies, whose variance the standard
+errors include (also when `pi_em` says that `pi_z` is that EM
+prevalence).
 
 ## Usage
 
@@ -19,7 +21,8 @@ the EM prevalence of the main-study proxies.
   pi_z,
   p01,
   p10,
-  levels = NULL
+  levels = NULL,
+  pi_em = FALSE
 )
 ```
 

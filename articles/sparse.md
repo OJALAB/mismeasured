@@ -209,9 +209,10 @@ and the prevalence or prevalence-model coefficients).
   T_{\cdot\ell})`$ (Jeffreys $`\tfrac12`$ per cell without shrinkage,
   and for a given target matrix with $`\hat c`$ at its upper bound) and
   $`\pi^{(b)}`$ from its Dirichlet posterior (or by EM from the main
-  study; for a weighted audit with `estimator = "ht"` as the weighted
-  totals over the frame size $`N`$), refit with
-  $`(\Pi^{(b)}, \pi^{(b)})`$ treated as known, and combine (Rubin, 1987)
+  study’s proxy shares, themselves drawn from their Dirichlet posterior;
+  for a weighted audit with `estimator = "ht"` as the weighted totals
+  over the frame size $`N`$), refit with $`(\Pi^{(b)}, \pi^{(b)})`$
+  treated as known, and combine (Rubin, 1987)
   ``` math
   \widehat{\operatorname{Var}}(\hat\psi) = \bar V + \Big(1 + \frac1B\Big)
   \operatorname{Var}_b(\hat\psi^{(b)}), \qquad

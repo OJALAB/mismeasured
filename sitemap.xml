@@ -209,6 +209,10 @@
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_onestep_validated_vcov.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_parse_formula.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_per_obs.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_pi_em_extra.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_pi_em_if.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_pi_em_rows.html</loc></url>
+<url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_pi_em_rows_fit.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_pi_vector.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_predictive_matrix.html</loc></url>
 <url><loc>https://ojalab.github.io/mismeasured/reference/dot-mcglm_print_covariate_tests.html</loc></url>

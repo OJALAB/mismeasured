@@ -90,17 +90,22 @@ control_mc(
 - variance:
 
   `"delta"` (default) propagates the estimation of the misclassification
-  probabilities into the regression covariance through the stacked
-  sandwich; `"conditional"` treats them as known; `"bootstrap"`
-  resamples the regression rows (keeping internal-audit membership) and
-  an external audit (within strata) and refits everything `B` times;
-  `"posterior"` (external audits, constant prevalence) draws \\\Pi\\
-  from its Dirichlet posterior, refits with the draws treated as known
-  and combines the conditional covariance and the between-draw spread as
-  \\\bar V + (1 + 1/B)\\\widehat{\mathrm{Var}}(\hat\psi^{(b)})\\. For an
-  audit with unequal design weights or strata the draws are a weighted
-  Bayesian bootstrap with the same prior (each unit's Exp(1) draw times
-  its design weight, scaled to mean 1 within strata), so their spread
+  probabilities and the prevalence into the regression covariance
+  through the stacked sandwich; `"conditional"` treats everything
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  estimated as known: the misclassification probabilities and, for the
+  methods that use it (all but `"cs_akn"`), the prevalence;
+  `"bootstrap"` resamples the regression rows (keeping internal-audit
+  membership) and an external audit (within strata) and refits
+  everything `B` times; `"posterior"` (external audits, constant
+  prevalence) draws \\\Pi\\ from its Dirichlet posterior (with
+  `prevalence = "em"` or `"inverse"` also the main-study proxy shares,
+  from theirs), refits with the draws treated as known and combines the
+  conditional covariance and the between-draw spread as \\\bar V + (1 +
+  1/B)\\\widehat{\mathrm{Var}}(\hat\psi^{(b)})\\. For an audit with
+  unequal design weights or strata the draws are a weighted Bayesian
+  bootstrap with the same prior (each unit's Exp(1) draw times its
+  design weight, scaled to mean 1 within strata), so their spread
   follows the design; the prevalence of a weighted audit without strata
   and with `estimator = "ht"` is drawn as the weighted totals over the
   frame size, so that the draws are centred on the Horvitz–Thompson
@@ -249,7 +254,11 @@ control_mc(
 
 - em_maxit, em_tol:
 
-  Iteration limit and tolerance of the EM prevalence.
+  Iteration limit and tolerance of the EM prevalence: for a constant
+  prevalence, on the largest change in \\\pi\\; for a
+  `prevalence_formula`, on the relative change in the log-likelihood of
+  the EM that starts the joint solve (its convergence is in
+  `$prevalence$em`).
 
 - covariate_check:
 

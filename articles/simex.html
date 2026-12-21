@@ -377,7 +377,7 @@ transformation that is applied now).</p>
 <span><span class="va">fit4c</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simex.html">simex</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fu"><a href="../reference/mc.html">mc</a></span><span class="op">(</span><span class="va">z</span>, <span class="va">Pi</span><span class="op">)</span> <span class="op">+</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">df4</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>truth <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">1</span>, <span class="fl">0.5</span><span class="op">)</span>, naive <span class="op">=</span> <span class="va">fit4c</span><span class="op">$</span><span class="va">naive.coefficients</span>,</span>
 <span>            improved <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit4c</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="co">#&gt;              1 (Intercept)     x</span></span>
+<span><span class="co">#&gt;             z1 (Intercept)     x</span></span>
 <span><span class="co">#&gt; truth    2.000       1.000 0.500</span></span>
 <span><span class="co">#&gt; naive    1.348       1.266 0.721</span></span>
 <span><span class="co">#&gt; improved 1.957       1.016 0.528</span></span></code></pre></div>
@@ -675,12 +675,12 @@ is the consistent alternative.</p>
 <span><span class="co">#&gt; -3.744 -0.744  0.256  1.256  7.304 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Naive coefficients:</span></span>
-<span><span class="co">#&gt;           1 (Intercept) </span></span>
+<span><span class="co">#&gt;          z1 (Intercept) </span></span>
 <span><span class="co">#&gt;      0.6043      0.6319 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; MC-SIMEX corrected coefficients:</span></span>
 <span><span class="co">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)    </span></span>
-<span><span class="co">#&gt; 1            0.79173    0.04003   19.78   &lt;2e-16 ***</span></span>
+<span><span class="co">#&gt; z1           0.79173    0.04003   19.78   &lt;2e-16 ***</span></span>
 <span><span class="co">#&gt; (Intercept)  0.52843    0.02967   17.81   &lt;2e-16 ***</span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span></code></pre></div>

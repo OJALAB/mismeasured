@@ -137,7 +137,13 @@ mcglm(
   for `Pi`). If `NULL`, `pi_z` is estimated from `z_hat` and `Pi` by
   maximum likelihood (EM; equal to \\\Pi^{-1} \hat\pi\_{\text{obs}}\\
   when that is a valid probability vector, the boundary estimate with a
-  warning otherwise).
+  warning otherwise). The standard errors of `"sub"`, `"cs"`, `"ec"`,
+  `"il"` and `"onestep"` (fixed mixture weights) and of the range test
+  then include its sampling variance; a boundary estimate is treated as
+  known. `"cs_akn"` does not use the prevalence, and `"bca"` and `"bcm"`
+  keep their drifting-regime variance. With a known `Pi`, `"ec"` and
+  `"il"` are the same two-step estimator: the prevalence from the
+  proxies, then the induced likelihood given it.
 
 - Pi:
 
@@ -580,7 +586,10 @@ m / \partial \psi^\top\\. Then:
   subtracts the conditional expectation of the naive score given
   \\x_i\\, whereas SUB subtracts it given \\(\hat Z_i, x_i)\\; both have
   the same Jacobian and SUB has the smaller middle matrix, so SUB is at
-  least as efficient as CS (Yi et al., 2019, Section 3.2).
+  least as efficient as CS when the probabilities are known. (This
+  comparison is the package's: Yi et al., 2019, Section 3.5, compare SUB
+  with their corrected score, which is CS_AKN, and find SUB the more
+  efficient in a logistic model with known probabilities.)
 
 - EC::
 
@@ -597,8 +606,12 @@ m / \partial \psi^\top\\. Then:
   \mid \hat Z_i)\\ f(Y_i \mid Z = \ell, x_i; \psi)\\. Its score is the
   EC estimating function, so with known probabilities EC and IL coincide
   (and equal one-step with `fix_omega = TRUE`); they are the efficient
-  estimators for a correctly specified response distribution. With a
-  validation sample, EC plugs in the estimated probabilities while IL
+  estimators for a correctly specified response distribution. They
+  assume that distribution within every class (one \\\sigma\\ for all
+  classes in the Gaussian case) and are inconsistent when it is wrong,
+  e.g. for overdispersed counts fitted as Poisson or skewed or
+  heteroscedastic errors; SUB and CS_AKN need only the mean model. With
+  a validation sample, EC plugs in the estimated probabilities while IL
   estimates them jointly with \\\psi\\ from the main study and the
   validation sample (Yi et al., 2019, Section 4.1).
 
@@ -874,8 +887,8 @@ summary(fit)
 #> 
 #> --- CS ---
 #>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.75410    0.05933   12.71   <2e-16 ***
-#> (Intercept) -0.46751    0.04282  -10.92   <2e-16 ***
+#> gamma        0.75410    0.05931   12.71   <2e-16 ***
+#> (Intercept) -0.46751    0.04312  -10.84   <2e-16 ***
 #> x1           0.71067    0.02035   34.92   <2e-16 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
@@ -890,8 +903,8 @@ summary(fit)
 #> x1           -0.001052  -0.001418  -0.001403
 confint(fit, method = "cs")
 #>                  2.5 %     97.5 %
-#> gamma        0.6378256  0.8703766
-#> (Intercept) -0.5514243 -0.3835923
+#> gamma        0.6378614  0.8703408
+#> (Intercept) -0.5520145 -0.3830021
 #> x1           0.6707755  0.7505572
 
 # Same problem with the AKN98 unbiased-surrogate corrected score

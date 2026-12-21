@@ -572,6 +572,14 @@ is right</td>
 <strong>Default:</strong> <code>sub</code>. It uses only the mean
 model and is at least as efficient as <code>cs</code>.</li>
 <li>
+<strong>Response distribution trusted:</strong> <code>ec</code> or
+<code>il</code> are more efficient, but they assume the response
+distribution within every class (one
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>σ</mi><annotation encoding="application/x-tex">\sigma</annotation></semantics></math>
+in the Gaussian case) and are inconsistent when it is wrong
+(overdispersed counts, skewed or heteroscedastic errors). When it is in
+doubt, stay with <code>sub</code>.</li>
+<li>
 <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>
 depends on
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>:</strong>

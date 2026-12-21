@@ -27,7 +27,8 @@ they have no root when a class mean is outside the range.
   family,
   w = NULL,
   est = NULL,
-  levels = NULL
+  levels = NULL,
+  pi_em = FALSE
 )
 ```
 

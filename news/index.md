@@ -90,6 +90,80 @@
   replicate with an unknown coefficient counts as lying beyond either
   limit.
 
+- [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  with a `prevalence_formula` and `prevalence = "em"` honours
+  `control_mc(em_maxit, em_tol)` in the EM that starts the joint solve
+  ([\#48](https://github.com/OJALAB/mismeasured/issues/48)); it stopped
+  after 300 iterations with a fixed tolerance. Whether it converged is
+  in `$prevalence$em$converged`. The EM works on the distinct proxy x
+  covariate patterns with their summed weights, with the same result: 11
+  times faster for 20 000 rows with six covariate patterns.
+
+- [`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md)
+  names the dummy of a single
+  [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md) term by
+  variable and level, as [`glm()`](https://rdrr.io/r/stats/glm.html) and
+  several [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)
+  terms do: `z1`, not `1`
+  ([\#1](https://github.com/OJALAB/mismeasured/issues/1)). Code that
+  selected `coef(fit)["1"]` must use `coef(fit)["z1"]`.
+
+- [`simex()`](https://ojalab.github.io/mismeasured/reference/simex.md)
+  with a misclassification matrix given as a number that has no valid
+  fractional powers
+  ([`check.mc.matrix()`](https://ojalab.github.io/mismeasured/reference/check.mc.matrix.md)),
+  which the simulation needs for `lambda > 0`, uses the nearest valid
+  matrix from
+  [`build.mc.matrix()`](https://ojalab.github.io/mismeasured/reference/build.mc.matrix.md)
+  with a warning that gives the largest change, as it already did for an
+  [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
+  result ([\#18](https://github.com/OJALAB/mismeasured/issues/18)). It
+  stopped with “Powered misclassification matrix contains negative
+  probabilities” from the C++ code; an estimated K = 10 matrix with 100
+  audited units per class typically has no valid powers.
+
+- Documentation and messages
+  ([\#44](https://github.com/OJALAB/mismeasured/issues/44)):
+
+  - [`?mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+    no longer attributes the comparison of `sub` and `cs` to Yi et
+    al. (2019, Section 3.2); the argument is the package’s. Yi et al.
+    (Section 3.5) compare `sub` with their corrected score, `cs_akn`.
+  - `control_mc(variance = "conditional")` treats the prevalence as
+    known too, not only the misclassification probabilities; the help
+    says so.
+  - The no-root message no longer says that a class mean within sampling
+    noise of the bound is “probably at the bound”: the noise of an
+    estimated Pi can push it across as well, and the message says so.
+  - [`?mcglm`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+    and the vignettes state that `ec` and `il` assume the response
+    distribution within every class (one sigma in the Gaussian case) and
+    are inconsistent when it is wrong (overdispersed counts, skewed or
+    heteroscedastic errors), and recommend `sub` when it is in doubt.
+
+- A prevalence estimated from the proxies is no longer treated as known
+  ([\#34](https://github.com/OJALAB/mismeasured/issues/34)):
+
+  - With a known `Pi` and no `pi_z`,
+    [`mcglm()`](https://ojalab.github.io/mismeasured/reference/mcglm.md)
+    estimates the prevalence by EM from the proxy shares. The standard
+    errors of `sub`, `cs`, `ec`, `il` and `onestep` (fixed mixture
+    weights) now include its sampling variance, through its influence
+    rows Pi^{-1}(e_i - p_hat). So do the range test of
+    [`diagnose_mc()`](https://ojalab.github.io/mismeasured/reference/diagnose_mc.md)
+    and the no-root message. `estfun()` includes the same term, so that
+    `sandwich()` and `vcovCL()` agree with
+    [`vcov()`](https://rdrr.io/r/stats/vcov.html). When the EM estimate
+    lies on the boundary of the simplex it is still treated as known.
+    Without other covariates, `sub`, `cs` and `cs_akn` give the same
+    estimate with `pi = Pi^{-1} p_hat`, and now also the same standard
+    errors, where the gamma_2 SE in the issue’s example was 0.0775,
+    0.0806 and 0.0827. `bca` and `bcm` keep their drifting-regime
+    variance.
+  - `control_mc(variance = "posterior")` with `prevalence = "em"` or
+    `"inverse"` now draws the main-study proxy shares from their
+    Dirichlet posterior in every draw instead of holding them fixed.
+
 ## mismeasured 0.8.0
 
 ### Breaking changes

@@ -123,7 +123,13 @@ mclm(
   for `Pi`). If `NULL`, `pi_z` is estimated from `z_hat` and `Pi` by
   maximum likelihood (EM; equal to \\\Pi^{-1} \hat\pi\_{\text{obs}}\\
   when that is a valid probability vector, the boundary estimate with a
-  warning otherwise).
+  warning otherwise). The standard errors of `"sub"`, `"cs"`, `"ec"`,
+  `"il"` and `"onestep"` (fixed mixture weights) and of the range test
+  then include its sampling variance; a boundary estimate is treated as
+  known. `"cs_akn"` does not use the prevalence, and `"bca"` and `"bcm"`
+  keep their drifting-regime variance. With a known `Pi`, `"ec"` and
+  `"il"` are the same two-step estimator: the prevalence from the
+  proxies, then the induced likelihood given it.
 
 - Pi:
 
@@ -552,8 +558,8 @@ summary(fit)
 #> 
 #> --- SUB ---
 #>             Estimate Std. Error z value Pr(>|z|)    
-#> gamma        0.78699    0.04501   17.48   <2e-16 ***
-#> (Intercept) -0.49432    0.02403  -20.57   <2e-16 ***
+#> gamma        0.78699    0.04529   17.38   <2e-16 ***
+#> (Intercept) -0.49432    0.02432  -20.32   <2e-16 ***
 #> x1           0.69747    0.01758   39.66   <2e-16 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1

@@ -30,6 +30,7 @@ Core mcglm fitting (internal, called by mcglm after dispatch)
   x_names = NULL,
   validation = NULL,
   mc_control = control_mc(),
-  check_labels = list(z = "z_hat", covariates = NULL)
+  check_labels = list(z = "z_hat", covariates = NULL),
+  pi_em = FALSE
 )
 ```

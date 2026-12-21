@@ -151,6 +151,15 @@ functions equals <code><a href="https://rdrr.io/r/stats/vcov.html" class="extern
 covariance of the maximum likelihood estimate, whereas <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>
 is the inverse Hessian; the two agree asymptotically when the model is
 correct.</p>
+<p>With a known misclassification matrix and no <code>pi_z</code>,
+<code><a href="mcglm.html">mcglm()</a></code> estimates the prevalence from the proxies, and the rows
+of <code>"sub"</code>, <code>"cs"</code>, <code>"ec"</code>, <code>"il"</code> and
+<code>"onestep"</code> include its effect: \(U_i + D h_i\), with \(D\)
+the derivative of the mean estimating function in the prevalence and
+\(h_i = \Pi^{-1}(e_{\hat Z_i} - \hat p)\) the influence of unit
+\(i\) on \(\hat\pi = \Pi^{-1}\hat p\). Their sandwich then
+includes the variance of \(\hat\pi\), as <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code> does, and
+clustered sandwiches (<code><a href="https://zeileis.codeberg.page/sandwich/reference/vcovCL.html" class="external-link">sandwich::vcovCL()</a></code>) cluster it too.</p>
 <p>Together with <code><a href="bread.mcglm.html">bread.mcglm</a></code> this makes <code>mcglm</code> fits work
 with the <span class="pkg">sandwich</span> ecosystem (<code>meat()</code>,
 <code>lmtest::coeftest(vcov. = )</code>, bootstrap tools, ...).</p>

@@ -3,11 +3,13 @@
 dependent probabilities) or from the supplied Pi, or
 p01/p10 (means of per-observation rates), and
 pi_z; without pi_z, \(\pi\) is the EM prevalence of the
-main-study proxies."><meta property="og:description" content="Takes \((\Pi, \pi)\) from the estimate (averages for covariate-
+main-study proxies, whose variance the standard errors include (also
+when pi_em says that pi_z is that EM prevalence)."><meta property="og:description" content="Takes \((\Pi, \pi)\) from the estimate (averages for covariate-
 dependent probabilities) or from the supplied Pi, or
 p01/p10 (means of per-observation rates), and
 pi_z; without pi_z, \(\pi\) is the EM prevalence of the
-main-study proxies."></head><body>
+main-study proxies, whose variance the standard errors include (also
+when pi_em says that pi_z is that EM prevalence)."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -52,7 +54,8 @@ main-study proxies."></head><body>
 dependent probabilities) or from the supplied <code>Pi</code>, or
 <code>p01</code>/<code>p10</code> (means of per-observation rates), and
 <code>pi_z</code>; without <code>pi_z</code>, \(\pi\) is the EM prevalence of the
-main-study proxies.</p>
+main-study proxies, whose variance the standard errors include (also
+when <code>pi_em</code> says that <code>pi_z</code> is that EM prevalence).</p>
     </div>
 
     <div class="section level2">
@@ -68,7 +71,8 @@ main-study proxies.</p>
 <span>  <span class="va">pi_z</span>,</span>
 <span>  <span class="va">p01</span>,</span>
 <span>  <span class="va">p10</span>,</span>
-<span>  levels <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  levels <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  pi_em <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 

@@ -228,11 +228,13 @@ The function auto-detects the error type from the formula:
   ([`check.mc.matrix`](https://ojalab.github.io/mismeasured/reference/check.mc.matrix.md))
   is replaced by the nearest valid one
   ([`build.mc.matrix`](https://ojalab.github.io/mismeasured/reference/build.mc.matrix.md))
-  with a warning; the improved method takes the latent prevalence from
-  the main study's proxies and the estimated matrix (not from the audit,
-  whose prevalence may differ); and the estimation uncertainty of the
-  matrix is added to the variance (`mc_variance`: the delta method for
-  the improved method with `lambda = 0`, draws otherwise).
+  with a warning (so is a matrix given as a number when the simulation
+  needs its powers, `lambda > 0`); the improved method takes the latent
+  prevalence from the main study's proxies and the estimated matrix (not
+  from the audit, whose prevalence may differ); and the estimation
+  uncertainty of the matrix is added to the variance (`mc_variance`: the
+  delta method for the improved method with `lambda = 0`, draws
+  otherwise).
 
   Formulas with
   [`mc()`](https://ojalab.github.io/mismeasured/reference/mc.md)
@@ -322,12 +324,12 @@ summary(fit_mc)
 #> -4.3669 -1.2547 -0.2293  0.9761  6.2984 
 #> 
 #> Naive coefficients:
-#>           1 (Intercept)           x 
+#>          z1 (Intercept)           x 
 #>      0.5258      0.6865      0.2914 
 #> 
 #> MC-SIMEX corrected coefficients:
 #>             Estimate Std. Error t value Pr(>|t|)    
-#> 1            0.67768    0.08567   7.910 1.68e-14 ***
+#> z1           0.67768    0.08567   7.910 1.68e-14 ***
 #> (Intercept)  0.60318    0.05759  10.473  < 2e-16 ***
 #> x            0.28533    0.03092   9.227  < 2e-16 ***
 #> ---

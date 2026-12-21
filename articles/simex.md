@@ -264,7 +264,7 @@ df4 <- data.frame(y = 1 + 2 * z4 + 0.5 * x4 + rnorm(n),
 fit4c <- simex(y ~ mc(z, Pi) + x, data = df4)
 round(rbind(truth = c(2, 1, 0.5), naive = fit4c$naive.coefficients,
             improved = coef(fit4c)), 3)
-#>              1 (Intercept)     x
+#>             z1 (Intercept)     x
 #> truth    2.000       1.000 0.500
 #> naive    1.348       1.266 0.721
 #> improved 1.957       1.016 0.528
@@ -570,12 +570,12 @@ summary(fit9)
 #> -3.744 -0.744  0.256  1.256  7.304 
 #> 
 #> Naive coefficients:
-#>           1 (Intercept) 
+#>          z1 (Intercept) 
 #>      0.6043      0.6319 
 #> 
 #> MC-SIMEX corrected coefficients:
 #>             Estimate Std. Error t value Pr(>|t|)    
-#> 1            0.79173    0.04003   19.78   <2e-16 ***
+#> z1           0.79173    0.04003   19.78   <2e-16 ***
 #> (Intercept)  0.52843    0.02967   17.81   <2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1

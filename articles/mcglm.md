@@ -166,6 +166,15 @@ With known probabilities:
   (EC with the Louis-identity Jacobian);
 - onestep: inverse Hessian of the integrated log-likelihood.
 
+Without `pi_z`, the prevalence is estimated from the proxies,
+$`\hat\pi = \Pi^{-1}\hat p`$ (by EM, which is the same inside the
+simplex). CS, SUB, EC, IL and onestep then add its variance: each unit’s
+estimating function gains $`D\,\Pi^{-1}(e_{\hat Z_i} - \hat p)`$, with
+$`D`$ the derivative of the mean estimating function in $`\pi`$. CS-AKN
+does not use $`\pi`$. In a model with no other covariates, SUB, CS and
+CS-AKN give the same estimate with this prevalence, and so the same
+standard errors.
+
 With a validation sample, every corrected method propagates the
 uncertainty of the estimated probabilities through stacked estimating
 functions (or the joint likelihood for `il`), and bootstrap or posterior
@@ -548,7 +557,16 @@ deviation jointly (`fitg$nuisance$il$sigma`).
   efficient estimators for a correctly specified Poisson, Bernoulli or
   normal response. With an estimated misclassification matrix `il` also
   lets the main study inform it, and for an internal audit it needs no
-  design weights when selection depends only on observed variables.
+  design weights when selection depends only on observed variables. They
+  assume the response distribution within every class (one $`\sigma`$
+  for all classes in the Gaussian case), so they are inconsistent when
+  it is wrong: overdispersed counts fitted as Poisson, skewed or
+  heteroscedastic errors. For count and continuous outcomes whose
+  within-class distribution is in doubt, use `sub` (or `cs_akn`), which
+  needs only the mean model. In our simulations with three classes and
+  Gaussian or Poisson outcomes, `sub` and `cs_akn` had 0.58–0.87 of
+  `ec`’s efficiency when `ec`’s model was right: that is the price of
+  the robustness.
 - **$`Z`$ may depend on the covariates:** add a prevalence model
   (`prevalence_formula = ~ ...`), or use `cs_akn`, which needs only
   $`\Pi`$. Without either, all other methods are biased; with an

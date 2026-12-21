@@ -211,7 +211,15 @@ matched, as for <code>Pi</code>). If
 <code>NULL</code>, <code>pi_z</code> is estimated from <code>z_hat</code> and
 <code>Pi</code> by maximum likelihood (EM; equal to
 \(\Pi^{-1} \hat\pi_{\text{obs}}\) when that is a valid probability
-vector, the boundary estimate with a warning otherwise).</p></dd>
+vector, the boundary estimate with a warning otherwise). The
+standard errors of <code>"sub"</code>, <code>"cs"</code>, <code>"ec"</code>,
+<code>"il"</code> and <code>"onestep"</code> (fixed mixture weights) and of the
+range test then include its sampling variance; a boundary estimate
+is treated as known. <code>"cs_akn"</code> does not use the prevalence, and
+<code>"bca"</code> and <code>"bcm"</code> keep their drifting-regime variance.
+With a known <code>Pi</code>, <code>"ec"</code> and <code>"il"</code> are the same
+two-step estimator: the prevalence from the proxies, then the
+induced likelihood given it.</p></dd>
 
 
 <dt id="arg-pi">Pi<a class="anchor" aria-label="anchor" href="#arg-pi"></a></dt>
@@ -644,8 +652,11 @@ and \(\hat M(\psi) = \partial \hat m / \partial \psi^\top\). Then:</p>
     CS subtracts the conditional expectation of the naive score given
     \(x_i\), whereas SUB subtracts it given \((\hat Z_i, x_i)\);
     both have the same Jacobian and SUB has the smaller middle matrix,
-    so SUB is at least as efficient as CS (Yi et al., 2019, Section
-    3.2).</p></dd>
+    so SUB is at least as efficient as CS when the probabilities are
+    known. (This comparison is the package's: Yi et al., 2019, Section
+    3.5, compare SUB with their corrected score, which is CS_AKN, and
+    find SUB the more efficient in a logistic model with known
+    probabilities.)</p></dd>
 
   <dt>EC:</dt>
 <dd><p>solves \(\sum_i \sum_\ell \omega_{i\ell}(\psi)\,
@@ -662,7 +673,12 @@ and \(\hat M(\psi) = \partial \hat m / \partial \psi^\top\). Then:</p>
     f(Y_i \mid Z = \ell, x_i; \psi)\). Its score is the EC estimating
     function, so with known probabilities EC and IL coincide (and equal
     one-step with <code>fix_omega = TRUE</code>); they are the efficient
-    estimators for a correctly specified response distribution. With a
+    estimators for a correctly specified response distribution. They
+    assume that distribution within every class (one \(\sigma\) for
+    all classes in the Gaussian case) and are inconsistent when it is
+    wrong, e.g. for overdispersed counts fitted as Poisson or skewed or
+    heteroscedastic errors; SUB and CS_AKN need only the mean model.
+    With a
     validation sample, EC plugs in the estimated probabilities while IL
     estimates them jointly with \(\psi\) from the main study and the
     validation sample (Yi et al., 2019, Section 4.1).</p></dd>
@@ -924,8 +940,8 @@ from auxiliary data.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> --- CS ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             Estimate Std. Error z value Pr(&gt;|z|)    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.75410    0.05933   12.71   &lt;2e-16 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.46751    0.04282  -10.92   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.75410    0.05931   12.71   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.46751    0.04312  -10.84   &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.71067    0.02035   34.92   &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
@@ -940,8 +956,8 @@ from auxiliary data.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> x1           -0.001052  -0.001418  -0.001403</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span>, method <span class="op">=</span> <span class="st">"cs"</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                  2.5 %     97.5 %</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.6378256  0.8703766</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5514243 -0.3835923</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.6378614  0.8703408</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5520145 -0.3830021</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.6707755  0.7505572</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Same problem with the AKN98 unbiased-surrogate corrected score</span></span></span>

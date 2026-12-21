@@ -176,7 +176,15 @@ matched, as for <code>Pi</code>). If
 <code>NULL</code>, <code>pi_z</code> is estimated from <code>z_hat</code> and
 <code>Pi</code> by maximum likelihood (EM; equal to
 \(\Pi^{-1} \hat\pi_{\text{obs}}\) when that is a valid probability
-vector, the boundary estimate with a warning otherwise).</p></dd>
+vector, the boundary estimate with a warning otherwise). The
+standard errors of <code>"sub"</code>, <code>"cs"</code>, <code>"ec"</code>,
+<code>"il"</code> and <code>"onestep"</code> (fixed mixture weights) and of the
+range test then include its sampling variance; a boundary estimate
+is treated as known. <code>"cs_akn"</code> does not use the prevalence, and
+<code>"bca"</code> and <code>"bcm"</code> keep their drifting-regime variance.
+With a known <code>Pi</code>, <code>"ec"</code> and <code>"il"</code> are the same
+two-step estimator: the prevalence from the proxies, then the
+induced likelihood given it.</p></dd>
 
 
 <dt id="arg-pi">Pi<a class="anchor" aria-label="anchor" href="#arg-pi"></a></dt>
@@ -597,8 +605,8 @@ are kept and only <code>variance</code>, <code>beta_equation</code> and
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> --- SUB ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             Estimate Std. Error z value Pr(&gt;|z|)    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.78699    0.04501   17.48   &lt;2e-16 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.49432    0.02403  -20.57   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> gamma        0.78699    0.04529   17.38   &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.49432    0.02432  -20.32   &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> x1           0.69747    0.01758   39.66   &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>

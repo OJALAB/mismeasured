@@ -11,7 +11,10 @@ strata, as the weighted totals over the frame size \(N\), with the
 Exp(1) draws scaled to mean 1 for a sample of fixed size and left
 unscaled for validation_sample(sampling = &quot;poisson&quot;); the draws
 are then centred on the Horvitz–Thompson estimate and have its
-variance."><meta property="og:description" content="Simple random audit: each column of \(\Pi\) from its Dirichlet
+variance. With prevalence = &quot;em&quot; or &quot;inverse&quot; the
+prevalence comes from \(\Pi\) and the main-study proxy shares, which
+are drawn from their Dirichlet posterior (counts, or frequency-weight
+totals, plus 1/2)."><meta property="og:description" content="Simple random audit: each column of \(\Pi\) from its Dirichlet
 posterior. Audit with unequal design weights or strata: the same draw
 written as normalised Gamma draws, with each unit's Exp(1) draw
 multiplied by its (normalised) design weight and scaled to mean 1
@@ -23,7 +26,10 @@ strata, as the weighted totals over the frame size \(N\), with the
 Exp(1) draws scaled to mean 1 for a sample of fixed size and left
 unscaled for validation_sample(sampling = &quot;poisson&quot;); the draws
 are then centred on the Horvitz–Thompson estimate and have its
-variance."></head><body>
+variance. With prevalence = &quot;em&quot; or &quot;inverse&quot; the
+prevalence comes from \(\Pi\) and the main-study proxy shares, which
+are drawn from their Dirichlet posterior (counts, or frequency-weight
+totals, plus 1/2)."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -76,7 +82,10 @@ strata, as the weighted totals over the frame size \(N\), with the
 Exp(1) draws scaled to mean 1 for a sample of fixed size and left
 unscaled for <code>validation_sample(sampling = "poisson")</code>; the draws
 are then centred on the Horvitz–Thompson estimate and have its
-variance.</p>
+variance. With <code>prevalence = "em"</code> or <code>"inverse"</code> the
+prevalence comes from \(\Pi\) and the main-study proxy shares, which
+are drawn from their Dirichlet posterior (counts, or frequency-weight
+totals, plus 1/2).</p>
     </div>
 
     <div class="section level2">
