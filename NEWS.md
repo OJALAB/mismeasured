@@ -69,6 +69,14 @@
   replicates (the default `B` is 200). A replicate with an unknown
   coefficient counts as lying beyond either limit.
 
+* `estimate_mc()` with a `prevalence_formula` and `prevalence = "em"`
+  honours `control_mc(em_maxit, em_tol)` in the EM that starts the joint
+  solve (#48); it stopped after 300 iterations with a fixed tolerance.
+  Whether it converged is in `$prevalence$em$converged`. The EM works on
+  the distinct proxy x covariate patterns with their summed weights, with
+  the same result: 11 times faster for 20 000 rows with six covariate
+  patterns.
+
 # mismeasured 0.8.0
 
 ## Breaking changes

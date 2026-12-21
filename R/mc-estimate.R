@@ -247,7 +247,10 @@
 #'   \code{kappa_max}) stops the fit under every setting except
 #'   \code{"none"}.
 #' @param em_maxit,em_tol Iteration limit and tolerance of the EM
-#'   prevalence.
+#'   prevalence: for a constant prevalence, on the largest change in
+#'   \eqn{\pi}; for a \code{prevalence_formula}, on the relative change in
+#'   the log-likelihood of the EM that starts the joint solve (its
+#'   convergence is in \code{$prevalence$em}).
 #' @param covariate_check What to do when the covariate checks of
 #'   \code{\link{mcglm}} reject a constant-probability assumption in an
 #'   internal validation sample (\code{fit$covariate_tests}):
@@ -898,6 +901,7 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   # cell are fixed there and leave the free parameters; in each cell one
   # class (class 0 unless it is fixed) is 1 minus the others.
   em_iter <- NULL
+  em_conv <- NULL
   cells <- prev$cells
   free <- NULL
   zero_cells <- NULL
@@ -961,17 +965,33 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
   } else {
     L0 <- proxy_lik(pr0)
     alpha <- .mc_multinom(z_hat, prev$main, wt_m, K)
-    rows_big <- rep(seq_len(n_m), K)
+    # The E step depends on a row only through its proxy likelihoods and
+    # prevalence design: rows that share both are one row with their
+    # summed weight (a main study of n rows has at most as many distinct
+    # rows as proxy x covariate patterns).
+    key <- do.call(paste, c(as.data.frame(cbind(L0, prev$main)),
+                            sep = "\r"))
+    grp <- match(key, key)
+    first <- grp == seq_along(grp)
+    L0a <- L0[first, , drop = FALSE]
+    Xa <- prev$main[first, , drop = FALSE]
+    wa <- as.numeric(rowsum(wt_m, grp, reorder = FALSE))
+    n_a <- nrow(L0a)
+    rows_big <- rep(seq_len(n_a), K)
     ll_old <- -Inf
-    for (em_iter in seq_len(min(control$em_maxit, 300L))) {
-      joint <- L0 * .mc_prev_probs(alpha, prev$main)
-      ll <- sum(wt_m * log(rowSums(joint)))
-      if (abs(ll - ll_old) < 1e-10 * (1 + abs(ll))) break
+    em_conv <- FALSE
+    for (em_iter in seq_len(control$em_maxit)) {
+      joint <- L0a * .mc_prev_probs(alpha, Xa)
+      ll <- sum(wa * log(rowSums(joint)))
+      if (abs(ll - ll_old) < control$em_tol * (1 + abs(ll))) {
+        em_conv <- TRUE
+        break
+      }
       ll_old <- ll
       post <- joint / rowSums(joint)
-      alpha <- .mc_multinom(rep(0:s, each = n_m),
-                            prev$main[rows_big, , drop = FALSE],
-                            as.numeric(wt_m * post), K)
+      alpha <- .mc_multinom(rep(0:s, each = n_a),
+                            Xa[rows_big, , drop = FALSE],
+                            as.numeric(wa * post), K)
     }
   }
   i_free <- if (is.null(free)) seq_len(n_alpha) else which(as.vector(free))
@@ -1135,7 +1155,9 @@ estimate_mc <- function(validation, z_hat = NULL, K = NULL, levels = NULL,
        mis_prior = if (!is.null(mprior)) c(mprior, list(u = u_mis)),
        blocks = list(Pi = seq_len(n_pi), prevalence = n_pi + seq_len(n_alpha)),
        mis_con = if (has_mis) con,
-       prevalence = list(method = src, em = list(iterations = em_iter),
+       prevalence = list(method = src,
+                         em = list(iterations = em_iter,
+                                   converged = em_conv),
                          boundary = FALSE, zero = zero_cells,
                          prior = if (!is.null(pi_bar))
                            list(c = c_prior, pi_bar = pi_bar)))

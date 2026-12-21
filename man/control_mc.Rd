@@ -225,7 +225,10 @@ rough (the test then rejects somewhat too often); both are noted in
 the printed test.}
 
 \item{em_maxit, em_tol}{Iteration limit and tolerance of the EM
-prevalence.}
+prevalence: for a constant prevalence, on the largest change in
+\eqn{\pi}; for a \code{prevalence_formula}, on the relative change in
+the log-likelihood of the EM that starts the joint solve (its
+convergence is in \code{$prevalence$em}).}
 
 \item{covariate_check}{What to do when the covariate checks of
 \code{\link{mcglm}} reject a constant-probability assumption in an
