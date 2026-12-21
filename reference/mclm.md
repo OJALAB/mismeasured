@@ -473,6 +473,19 @@ An object of class `"mcglm"` with components:
   \\\hat Z\\ keeps the misclassification test valid) and are skipped
   when the audit has user-supplied design weights.
 
+- replicates:
+
+  With `control_mc(variance = "bootstrap")` or `"posterior"`: `type`,
+  `B`, `failed` (refits that stopped with an error and were left out),
+  `no_root` (per method, the replicates in which it had no root and was
+  refitted with the class means held in the range of the outcome),
+  `coefficients` (per method, a `B` x p matrix; a coefficient of a class
+  held where its link is infinite is \\\pm\\`Inf`, an unknown one `NA`),
+  `class_means` and `vcov_means` (per method that has inversion
+  intervals, the replicates' unconstrained class means and their
+  covariance) and `delta_kept` (methods that keep their delta-method
+  covariance).
+
 See
 [`summary.mcglm`](https://ojalab.github.io/mismeasured/reference/summary.mcglm.md),
 [`vcov.mcglm`](https://ojalab.github.io/mismeasured/reference/vcov.mcglm.md),

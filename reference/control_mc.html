@@ -144,7 +144,13 @@ their spread follows the design; the prevalence of a weighted audit
 without strata and with <code>estimator = "ht"</code> is drawn as the
 weighted totals over the frame size, so that the draws are centred on
 the Horvitz–Thompson estimate and have its variance. <code>"il"</code>,
-<code>"bca"</code> and <code>"bcm"</code> keep their delta-method covariance.</p></dd>
+<code>"bca"</code> and <code>"bcm"</code> keep their delta-method covariance.
+A replicate or draw in which <code>"sub"</code>, <code>"cs"</code> or
+<code>"cs_akn"</code> has no root is refitted with the class means held in
+the range of the outcome (whatever <code>on_no_root</code> says for the fit
+itself) and counted in <code>$replicates$no_root</code>, with a warning; a
+coefficient of a class held there is infinite in that replicate, so
+its replicate standard error is <code>NA</code>.</p></dd>
 
 
 <dt id="arg-beta-equation">beta_equation<a class="anchor" aria-label="anchor" href="#arg-beta-equation"></a></dt>
@@ -343,7 +349,10 @@ Dirichlet-multinomial marginal likelihood.</p></dd>
 
 
 <dt id="arg-b">B<a class="anchor" aria-label="anchor" href="#arg-b"></a></dt>
-<dd><p>Number of bootstrap replicates or posterior draws.</p></dd>
+<dd><p>Number of bootstrap replicates or posterior draws. 200 is
+enough for standard errors; percentile intervals
+(<code>confint(type = "percentile")</code>) need about 1000 for a small
+Monte Carlo error in their limits and warn below that.</p></dd>
 
 
 <dt id="arg-seed">seed<a class="anchor" aria-label="anchor" href="#arg-seed"></a></dt>
@@ -360,7 +369,11 @@ audit within its strata; <code>"frw"</code> (fractional random weights)
 keeps every unit and multiplies its weight by an Exp(1) draw scaled to
 mean 1 (within each stratum of an external audit), so that no
 replicate loses a rare class. Not available for an internal audit
-with design weights.</p></dd>
+with design weights. A row with frequency weight \(w\) (also a 0/1
+row of a grouped binomial response) counts as \(w\) units: its
+fractional weight is a Gamma(\(w\)) draw, and <code>"resample"</code>
+draws \(N = \sum w\) units, i.e. Multinomial(\(N, w/N\)) counts
+for the rows.</p></dd>
 
 </dl></div>
     <div class="section level2">

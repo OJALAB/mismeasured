@@ -12,6 +12,7 @@
   ignores `v` and are biased when the true category depends on `v`
   (`"sub"` +0.39 in a simulation); `"cs_akn"` does not use the
   prevalence ([\#32](https://github.com/OJALAB/mismeasured/issues/32)).
+
 - `il` no longer reports non-convergence at a root. With an error cell
   that the audit did not see, `nleqslv` can stop on its step criterion
   (termination code 4 or 5) with the score just above its tolerance; 11%
@@ -21,6 +22,7 @@
   than 0.1% of its standard error, which still rejects fits stopped on a
   likelihood ridge towards a boundary solution
   ([\#35](https://github.com/OJALAB/mismeasured/issues/35)).
+
 - The constant-prevalence EM (`control_mc(prevalence = "em")` and the
   prevalence estimated from proxy frequencies) now finishes on the
   boundary of the simplex with the face solver used for cell
@@ -33,6 +35,7 @@
   [`estimate_mc()`](https://ojalab.github.io/mismeasured/reference/estimate_mc.md)
   warns when the EM does not converge
   ([\#33](https://github.com/OJALAB/mismeasured/issues/33)).
+
 - `ec` and `il` with a binomial or Poisson outcome no longer report a
   diverged solution as converged. When a class contrast exceeds 15 in
   absolute value (a class mean numerically at 0 or 1, so the estimating
@@ -46,6 +49,46 @@
   validation sample no longer raises its own “EC solver did not
   converge” warning
   ([\#31](https://github.com/OJALAB/mismeasured/issues/31)).
+
+- **Bootstrap replicates count frequency weights as units**
+  ([\#29](https://github.com/OJALAB/mismeasured/issues/29)). A row with
+  frequency weight `w`, including the 0/1 rows of a grouped binomial
+  response, was one unit in the replicates of
+  `control_mc(variance = "bootstrap")`. Its fractional random weight
+  (`bootstrap = "frw"`) is now a Gamma(`w`) draw, and
+  `bootstrap = "resample"` draws `N = sum(w)` units (Multinomial
+  counts). Before, the same data gave a bootstrap SE of 0.144 as unit
+  rows and 1.67 as aggregated rows (up to 6e14 for `"ec"`); the four
+  layouts (unit rows, aggregated rows, proportions with trial weights,
+  [`cbind()`](https://rdrr.io/r/base/cbind.html)) now agree. A
+  `cbind(successes, failures)` response no longer stops
+  `variance = "bootstrap"` or `"posterior"`. Unweighted fits draw as
+  before.
+
+- **Bootstrap replicates without a root**
+  ([\#30](https://github.com/OJALAB/mismeasured/issues/30)). A replicate
+  or posterior draw in which `"sub"`, `"cs"` or `"cs_akn"` had no root
+  was dropped silently (`$replicates$failed` stayed 0), so the bootstrap
+  covariance and the percentile limits came from a selected subset; with
+  `on_no_root = "bound"` the coefficient 1e-12 inside the bound (about
+  -27 on the logit scale) entered both instead. Such a replicate is now
+  refitted with the class means held in the range of the outcome,
+  counted in `$replicates$no_root` and reported in a warning; a
+  coefficient of a class held where its link is infinite is `-Inf` or
+  `Inf` in that replicate, so its bootstrap standard error is `NA` and
+  the percentile interval has an infinite end where the inversion
+  interval has one. Inversion intervals with a bootstrap or posterior
+  covariance use the replicates’ unconstrained class means: the
+  class-mean interval of the audit’s example is \[0, 0.031\] (delta
+  method \[0, 0.030\]) where it was \[0, 0.176\].
+
+- **Percentile intervals**
+  ([\#30](https://github.com/OJALAB/mismeasured/issues/30)).
+  `confint(type = "percentile")` refuses posterior draws, which carry
+  only the uncertainty of the misclassification probabilities, and warns
+  when it has fewer than 1000 replicates (the default `B` is 200). A
+  replicate with an unknown coefficient counts as lying beyond either
+  limit.
 
 ## mismeasured 0.8.0
 

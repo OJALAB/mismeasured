@@ -557,6 +557,20 @@ are kept and only <code>variance</code>, <code>beta_equation</code> and
       misclassification test valid) and are skipped when the audit has
       user-supplied design weights.</p></dd>
 
+    <dt>replicates</dt>
+<dd><p>With <code>control_mc(variance = "bootstrap")</code> or
+      <code>"posterior"</code>: <code>type</code>, <code>B</code>, <code>failed</code> (refits
+      that stopped with an error and were left out), <code>no_root</code>
+      (per method, the replicates in which it had no root and was
+      refitted with the class means held in the range of the outcome),
+      <code>coefficients</code> (per method, a <code>B</code> x p matrix; a
+      coefficient of a class held where its link is infinite is
+      \(\pm\)<code>Inf</code>, an unknown one <code>NA</code>), <code>class_means</code>
+      and <code>vcov_means</code> (per method that has inversion intervals,
+      the replicates' unconstrained class means and their covariance)
+      and <code>delta_kept</code> (methods that keep their delta-method
+      covariance).</p></dd>
+
 
 </dl><p>See <code><a href="summary.mcglm.html">summary.mcglm</a></code>, <code><a href="vcov.mcglm.html">vcov.mcglm</a></code>,
   <code><a href="confint.mcglm.html">confint.mcglm</a></code>, <code><a href="predict.mcglm.html">predict.mcglm</a></code>, and
