@@ -59,7 +59,8 @@ diagnose_mc <- function(object,
       out$range <- .mcglm_range_test(
         object$y, object$z_hat, object$K, object$family, object$weights, est,
         mc$Pi, mc$pi_z, mc$p01, mc$p10,
-        .mcglm_model_levels(object$z_levels, object$K))
+        .mcglm_model_levels(object$z_levels, object$K),
+        pi_em = isTRUE(mc$pi_em))
       bad <- out$range$status == "outside"
       if (any(bad))
         out$problems <- c(out$problems, sprintf(
@@ -193,7 +194,7 @@ print.mc_diagnostics <- function(x, ...) {
 #'   singular); attribute \code{range}.
 #' @keywords internal
 .mc_range_test <- function(y, z_hat, K, Pi, pi, family, w = NULL, est = NULL,
-                           levels = NULL) {
+                           levels = NULL, pi_em = FALSE) {
   fam <- .normalize_family(family)$family
   range <- if (fam %in% c("binomial", "quasibinomial")) c(0, 1) else
     if (fam %in% c("poisson", "quasipoisson", "Gamma", "inverse.gaussian") ||
@@ -211,6 +212,11 @@ print.mc_diagnostics <- function(x, ...) {
   if (!is.null(M_inv)) {
     Uc <- sweep(U, 2L, b)
     G_mu <- (Uc %*% t(M_inv)) / N      # influence rows of b on the means
+    # pi = Pi^{-1} p_hat from the same proxies (EM inside the simplex):
+    # d mu = M^{-1} d b - diag(mu) M^{-1} d p_hat
+    h <- if (pi_em && is.null(est)) .mcglm_pi_em_if(z_hat, Pi, w)
+    if (!is.null(h))
+      G_mu <- G_mu - sweep(h %*% t(Pi) %*% t(M_inv), 2L, mu, "*") / N
     V <- crossprod(G_mu * w, G_mu)
     if (!is.null(est) && all(is.finite(est$vcov))) {
       # with a prevalence or misclassification model, through the average
@@ -322,12 +328,13 @@ print.mc_diagnostics <- function(x, ...) {
 #' dependent probabilities) or from the supplied \code{Pi}, or
 #' \code{p01}/\code{p10} (means of per-observation rates), and
 #' \code{pi_z}; without \code{pi_z}, \eqn{\pi} is the EM prevalence of the
-#' main-study proxies.
+#' main-study proxies, whose variance the standard errors include (also
+#' when \code{pi_em} says that \code{pi_z} is that EM prevalence).
 #' @return Output of \code{.mc_range_test}, or \code{NULL} when the
 #'   probabilities are not available (\code{c1}/\code{c2} only).
 #' @keywords internal
 .mcglm_range_test <- function(y, z_hat, K, family, wt, est, Pi, pi_z, p01,
-                              p10, levels = NULL) {
+                              p10, levels = NULL, pi_em = FALSE) {
   if (!is.null(est))
     return(.mc_range_test(y, z_hat, K, unname(est$Pi), unname(est$pi),
                           family, wt, est = est, levels = levels))
@@ -338,6 +345,7 @@ print.mc_diagnostics <- function(x, ...) {
     Pi <- matrix(c(1 - a, a, b, 1 - b), 2L)
   }
   Pi <- unname(as.matrix(Pi))
+  pi_em <- is.null(pi_z) || isTRUE(pi_em)
   pi <- if (is.null(pi_z)) NULL else if (is.matrix(pi_z)) colMeans(pi_z) else
     if (K == 2L) c(1 - mean(pi_z), mean(pi_z)) else
       if (length(pi_z) == K) as.numeric(pi_z)
@@ -346,5 +354,6 @@ print.mc_diagnostics <- function(x, ...) {
     p <- vapply(seq_len(K) - 1L, function(j) sum(w[z_hat == j]), 0)
     pi <- .mc_prevalence_em(p / sum(p), Pi)$pi
   }
-  .mc_range_test(y, z_hat, K, Pi, pi, family, wt, levels = levels)
+  .mc_range_test(y, z_hat, K, Pi, pi, family, wt, levels = levels,
+                 pi_em = pi_em)
 }

@@ -109,3 +109,138 @@ test_that("the no-root message names the noise of an estimated Pi (#44)", {
   attr(rt, "estimated") <- FALSE
   expect_no_match(.mc_range_message(rt), "estimated Pi")
 })
+
+# #34: a prevalence estimated from the proxies (known Pi, no pi_z) is an
+# estimate: its variance enters the sandwiches and the range test.
+.fx34_data <- function(seed = 3, n = 3000) {
+  set.seed(seed)
+  Pi <- matrix(c(.85, .10, .05, .08, .80, .12, .04, .10, .86), 3)
+  z <- sample(0:2, n, TRUE, c(.5, .3, .2))
+  zh <- vapply(z, function(k) sample(0:2, 1, prob = Pi[, k + 1]), 0)
+  list(Pi = Pi, d = data.frame(y = c(1, -.5, 2)[z + 1] + rnorm(n),
+                               zh = factor(zh, 0:2)))
+}
+
+test_that("sub and cs SEs include the EM prevalence and equal cs_akn's (#34)", {
+  g <- .fx34_data()
+  Pi <- g$Pi
+  f <- mcglm(y ~ mc(zh, Pi), data = g$d, family = "gaussian",
+             method = c("sub", "cs", "cs_akn"),
+             mc_control = control_mc(on_ill = "none"))
+  expect_true(f$misclass$pi_em)
+  # pi = Pi^{-1} p_hat makes the three estimators identical, and so their
+  # influence functions
+  expect_equal(coef(f, method = "sub"), coef(f, method = "cs_akn"),
+               tolerance = 1e-6)
+  for (m in c("sub", "cs"))
+    expect_equal(sqrt(diag(vcov(f, method = m))),
+                 sqrt(diag(vcov(f, method = "cs_akn"))), tolerance = 1e-4,
+                 label = m)
+  # the same fit with that prevalence given treats it as known
+  f0 <- mcglm(y ~ mc(zh, Pi), data = g$d, family = "gaussian",
+              method = c("sub", "cs"), pi_z = f$misclass$pi_z,
+              mc_control = control_mc(on_ill = "none"))
+  expect_false(isTRUE(f0$misclass$pi_em))
+  expect_equal(coef(f0, method = "sub"), coef(f, method = "sub"),
+               tolerance = 1e-8)
+  expect_lt(vcov(f0, method = "sub")[2, 2], 0.95 * vcov(f, method = "sub")[2, 2])
+  # estfun() carries the same term: bread/meat reproduce vcov()
+  skip_if_not_installed("sandwich")
+  for (m in c("sub", "cs")) {
+    B <- sandwich::bread(f, method = m)
+    expect_equal(unname(B %*% sandwich::meat(f, method = m) %*% t(B) /
+                          nobs(f)),
+                 unname(vcov(f, method = m)), tolerance = 1e-6, label = m)
+  }
+})
+
+test_that("ec, il and onestep add the EM prevalence too (#34)", {
+  g <- .fx34_data(n = 1500)
+  Pi <- g$Pi
+  f <- mcglm(y ~ mc(zh, Pi), data = g$d, family = "gaussian",
+             method = c("ec", "il", "onestep"),
+             mc_control = control_mc(on_ill = "none"))
+  f0 <- mcglm(y ~ mc(zh, Pi), data = g$d, family = "gaussian",
+              method = c("ec", "onestep"), pi_z = f$misclass$pi_z,
+              mc_control = control_mc(on_ill = "none"))
+  expect_equal(vcov(f, method = "il"), vcov(f, method = "ec"))
+  for (m in c("ec", "onestep"))
+    expect_true(all(diag(vcov(f, method = m)) > diag(vcov(f0, method = m))),
+                label = m)
+  skip_if_not_installed("sandwich")
+  B <- sandwich::bread(f, method = "ec")
+  expect_equal(unname(B %*% sandwich::meat(f, method = "ec") %*% t(B) /
+                        nobs(f)),
+               unname(vcov(f, method = "ec")), tolerance = 1e-6)
+})
+
+test_that("the range test includes the EM prevalence (#34)", {
+  g <- .fx34_data()
+  Pi <- g$Pi
+  f <- mcglm(y ~ mc(zh, Pi), data = g$d, family = "gaussian",
+             method = c("sub", "cs_akn"),
+             mc_control = control_mc(on_ill = "none"))
+  rt <- diagnose_mc(f)$range
+  # the class means are ratios: mu_k = (Pi^{-1} b)_k / (Pi^{-1} p_hat)_k;
+  # their delta-method SEs from the joint rows of (b, p_hat)
+  zh <- as.integer(g$d$zh) - 1L
+  E <- outer(zh, 0:2, "==") * 1
+  n <- nrow(E)
+  Pinv <- solve(Pi)
+  b <- colMeans(E * g$d$y)
+  p <- colMeans(E)
+  num <- drop(Pinv %*% b)
+  den <- drop(Pinv %*% p)
+  G <- (sweep(E * g$d$y, 2, b) %*% t(Pinv)) %*% diag(1 / den) -
+    (sweep(E, 2, p) %*% t(Pinv)) %*% diag(num / den^2)
+  expect_equal(rt$mean, num / den, tolerance = 1e-8)
+  expect_equal(rt$se, sqrt(colSums(G^2)) / n, tolerance = 1e-8)
+  # class 0's mean is the intercept, the same estimate as cs_akn's
+  expect_equal(rt$se[1L], unname(sqrt(vcov(f, method = "cs_akn")[3, 3])),
+               tolerance = 1e-4)
+})
+
+test_that("posterior draws with prevalence = 'em' redraw the proxy shares (#34)", {
+  set.seed(34)
+  val <- validation_sample(z = rep(0:1, each = 200),
+                           z_hat = c(rbinom(200, 1, .2), rbinom(200, 1, .7)))
+  est <- estimate_mc(val, z_hat = rbinom(500, 1, .4),
+                     control = control_mc(prevalence = "em"))
+  out <- list(z_hat = est$z_hat, weights = NULL)
+  p_of <- function(dr) drop(dr$Pi %*% dr$pi)
+  draws <- replicate(200, p_of(mismeasured:::.mc_posterior_draw(est, out)))
+  # the implied proxy shares vary (with p_hat fixed they would be constant)
+  expect_gt(sd(draws[2, ]), 0.5 * sqrt(0.4 * 0.6 / 500))
+})
+
+test_that("the EM prevalence enters binary fits too (#34)", {
+  set.seed(341)
+  n <- 4000
+  Pi <- matrix(c(.9, .1, .2, .8), 2)
+  z <- rbinom(n, 1, .35)
+  zh <- ifelse(z == 1, rbinom(n, 1, .8), rbinom(n, 1, .1))
+  d <- data.frame(y = rpois(n, exp(0.3 + 0.7 * z)), zh = zh)
+  f <- mcglm(y ~ mc(zh, Pi), data = d, family = poisson(),
+             method = c("sub", "cs", "cs_akn"))
+  expect_true(f$misclass$pi_em)
+  for (m in c("sub", "cs"))
+    expect_equal(sqrt(diag(vcov(f, method = m))),
+                 sqrt(diag(vcov(f, method = "cs_akn"))), tolerance = 1e-4,
+                 label = m)
+  # class 0's mean is exp(intercept): its range-test SE is the delta
+  # method's on the cs_akn intercept
+  rt <- diagnose_mc(f)$range
+  expect_equal(rt$se[1L], rt$mean[1L] *
+                 unname(sqrt(vcov(f, method = "cs_akn")[2, 2])),
+               tolerance = 1e-4)
+})
+
+test_that("an EM prevalence on the boundary has no influence rows (#34)", {
+  Pi <- matrix(c(.9, .1, .2, .8), 2)
+  # proxy share of class 1 below Pi[2, 1]: Pi^{-1} p_hat is negative
+  expect_null(.mcglm_pi_em_if(c(rep(0L, 95), rep(1L, 5)), Pi, rep(1, 100)))
+  expect_equal(dim(.mcglm_pi_em_if(c(rep(0L, 60), rep(1L, 40)), Pi,
+                                   rep(1, 100))), c(100L, 2L))
+  expect_null(.mcglm_pi_em_rows("naive", 1, NULL, 0L, NULL, 2L, "poisson",
+                                Pi))
+})

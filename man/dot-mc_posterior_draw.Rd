@@ -19,6 +19,9 @@ strata, as the weighted totals over the frame size \eqn{N}, with the
 Exp(1) draws scaled to mean 1 for a sample of fixed size and left
 unscaled for \code{validation_sample(sampling = "poisson")}; the draws
 are then centred on the Horvitz--Thompson estimate and have its
-variance.
+variance. With \code{prevalence = "em"} or \code{"inverse"} the
+prevalence comes from \eqn{\Pi} and the main-study proxy shares, which
+are drawn from their Dirichlet posterior (counts, or frequency-weight
+totals, plus 1/2).
 }
 \keyword{internal}

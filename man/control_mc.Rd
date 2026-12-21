@@ -85,7 +85,9 @@ as known: the misclassification probabilities and, for the methods
 that use it (all but \code{"cs_akn"}), the prevalence; \code{"bootstrap"} resamples the regression rows (keeping
 internal-audit membership) and an external audit (within strata) and
 refits everything \code{B} times; \code{"posterior"} (external audits,
-constant prevalence) draws \eqn{\Pi} from its Dirichlet posterior,
+constant prevalence) draws \eqn{\Pi} from its Dirichlet posterior
+(with \code{prevalence = "em"} or \code{"inverse"} also the
+main-study proxy shares, from theirs),
 refits with the draws treated as known and combines the conditional
 covariance and the between-draw spread as
 \eqn{\bar V + (1 + 1/B)\,\widehat{\mathrm{Var}}(\hat\psi^{(b)})}.

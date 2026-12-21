@@ -15,7 +15,8 @@
   pi_z,
   p01,
   p10,
-  levels = NULL
+  levels = NULL,
+  pi_em = FALSE
 )
 }
 \value{
@@ -27,6 +28,7 @@ Takes \eqn{(\Pi, \pi)} from the estimate (averages for covariate-
 dependent probabilities) or from the supplied \code{Pi}, or
 \code{p01}/\code{p10} (means of per-observation rates), and
 \code{pi_z}; without \code{pi_z}, \eqn{\pi} is the EM prevalence of the
-main-study proxies.
+main-study proxies, whose variance the standard errors include (also
+when \code{pi_em} says that \code{pi_z} is that EM prevalence).
 }
 \keyword{internal}

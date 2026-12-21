@@ -40,6 +40,16 @@
 #' is the inverse Hessian; the two agree asymptotically when the model is
 #' correct.
 #'
+#' With a known misclassification matrix and no \code{pi_z},
+#' \code{mcglm()} estimates the prevalence from the proxies, and the rows
+#' of \code{"sub"}, \code{"cs"}, \code{"ec"}, \code{"il"} and
+#' \code{"onestep"} include its effect: \eqn{U_i + D h_i}, with \eqn{D}
+#' the derivative of the mean estimating function in the prevalence and
+#' \eqn{h_i = \Pi^{-1}(e_{\hat Z_i} - \hat p)} the influence of unit
+#' \eqn{i} on \eqn{\hat\pi = \Pi^{-1}\hat p}. Their sandwich then
+#' includes the variance of \eqn{\hat\pi}, as \code{vcov()} does, and
+#' clustered sandwiches (\code{sandwich::vcovCL()}) cluster it too.
+#'
 #' Together with \code{\link{bread.mcglm}} this makes \code{mcglm} fits work
 #' with the \pkg{sandwich} ecosystem (\code{meat()},
 #' \code{lmtest::coeftest(vcov. = )}, bootstrap tools, ...).
@@ -130,6 +140,10 @@ estfun.mcglm <- function(x, method = NULL, ...) {
   if (method == "sub")
     ef <- .mcglm_sub_parts(psi, x$y, x$xi_hat, x$x, x$K, fam,
                            .mcglm_sub_known_Wi(x))$U
+  if (method %in% c("sub", "cs")) {
+    Dh <- .mcglm_pi_em_rows_fit(x, method, psi)
+    if (!is.null(Dh)) ef <- ef + Dh
+  }
   if (!is.null(x$weights)) ef <- x$weights * ef
   colnames(ef) <- names(stats::coef(x, method = method))
   ef
@@ -346,6 +360,8 @@ bread.mcglm <- function(x, method = NULL, ...) {
   parts <- .mcglm_ec_parts(theta, model, prior = Wi, w = w, jac = TRUE)
   U <- parts$U
   J <- parts$J
+  Dh <- .mcglm_pi_em_rows_fit(x, method, theta)
+  if (!is.null(Dh)) U <- U + Dh
   if (model$has_sigma) {
     i <- seq_len(p)
     a <- J[i, p + 1L] / J[p + 1L, p + 1L]

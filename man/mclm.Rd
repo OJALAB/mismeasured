@@ -108,7 +108,15 @@ matched, as for \code{Pi}). If
 \code{NULL}, \code{pi_z} is estimated from \code{z_hat} and
 \code{Pi} by maximum likelihood (EM; equal to
 \eqn{\Pi^{-1} \hat\pi_{\text{obs}}} when that is a valid probability
-vector, the boundary estimate with a warning otherwise).}
+vector, the boundary estimate with a warning otherwise). The
+standard errors of \code{"sub"}, \code{"cs"}, \code{"ec"},
+\code{"il"} and \code{"onestep"} (fixed mixture weights) and of the
+range test then include its sampling variance; a boundary estimate
+is treated as known. \code{"cs_akn"} does not use the prevalence, and
+\code{"bca"} and \code{"bcm"} keep their drifting-regime variance.
+With a known \code{Pi}, \code{"ec"} and \code{"il"} are the same
+two-step estimator: the prevalence from the proxies, then the
+induced likelihood given it.}
 
 \item{Pi}{The \eqn{K \times K} misclassification matrix
 \eqn{\Pi_{j\ell} = \Pr(\hat Z = j - 1 \mid Z = \ell - 1)}; columns

@@ -170,6 +170,14 @@ With known probabilities:
   with the Louis-identity Jacobian);
 * onestep: inverse Hessian of the integrated log-likelihood.
 
+Without `pi_z`, the prevalence is estimated from the proxies,
+$\hat\pi = \Pi^{-1}\hat p$ (by EM, which is the same inside the simplex).
+CS, SUB, EC, IL and onestep then add its variance: each unit's estimating
+function gains $D\,\Pi^{-1}(e_{\hat Z_i} - \hat p)$, with $D$ the
+derivative of the mean estimating function in $\pi$. CS-AKN does not use
+$\pi$. In a model with no other covariates, SUB, CS and CS-AKN give the
+same estimate with this prevalence, and so the same standard errors.
+
 With a validation sample, every corrected method propagates the
 uncertainty of the estimated probabilities through stacked estimating
 functions (or the joint likelihood for `il`), and bootstrap or posterior

@@ -104,6 +104,23 @@
     are inconsistent when it is wrong (overdispersed counts, skewed or
     heteroscedastic errors), and recommend `sub` when it is in doubt.
 
+* A prevalence estimated from the proxies is no longer treated as known
+  (#34):
+  - With a known `Pi` and no `pi_z`, `mcglm()` estimates the prevalence by
+    EM from the proxy shares. The standard errors of `sub`, `cs`, `ec`,
+    `il` and `onestep` (fixed mixture weights) now include its sampling
+    variance, through its influence rows Pi^{-1}(e_i - p_hat). So do the
+    range test of `diagnose_mc()` and the no-root message. `estfun()`
+    includes the same term, so that `sandwich()` and `vcovCL()` agree with
+    `vcov()`. When the EM estimate lies on the boundary of the simplex it
+    is still treated as known. Without other covariates, `sub`, `cs` and
+    `cs_akn` give the same estimate with `pi = Pi^{-1} p_hat`, and now
+    also the same standard errors, where the gamma_2 SE in the issue's
+    example was 0.0775, 0.0806 and 0.0827. `bca` and `bcm` keep their drifting-regime variance.
+  - `control_mc(variance = "posterior")` with `prevalence = "em"` or
+    `"inverse"` now draws the main-study proxy shares from their Dirichlet
+    posterior in every draw instead of holding them fixed.
+
 # mismeasured 0.8.0
 
 ## Breaking changes

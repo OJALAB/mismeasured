@@ -170,3 +170,125 @@
                             beta_equation = "none")$vcov
   V[seq_len(model$p), seq_len(model$p), drop = FALSE]
 }
+
+# ---------------------------------------------------------------------------
+# Known Pi without pi_z: the prevalence estimated from the main-study
+# proxies (.mcglm_estimate_pi_z) enters the estimating functions of the
+# methods that use it, and its sampling variance enters their sandwich.
+# ---------------------------------------------------------------------------
+
+#' Influence rows of the prevalence estimated from the proxies
+#'
+#' With a known misclassification matrix and no \code{pi_z},
+#' \code{mcglm()} estimates the prevalence by EM from the main-study proxy
+#' shares \eqn{\hat p}. Inside the simplex the EM solution is
+#' \eqn{\hat\pi = \Pi^{-1}\hat p}, so that
+#' \eqn{\hat\pi - \pi \approx N^{-1}\sum_i w_i h_i} with
+#' \eqn{h_i = \Pi^{-1}(e_{\hat Z_i} - \hat p)}.
+#' @param z_hat Proxy coded 0, ..., K-1.
+#' @param Pi Known K x K misclassification matrix (columns: true class).
+#' @param w Frequency weights.
+#' @return n x K matrix of the rows \eqn{h_i}, or \code{NULL} when
+#'   \eqn{\Pi^{-1}\hat p} is not inside the simplex: the estimate is then
+#'   on its boundary and is treated as known.
+#' @keywords internal
+.mcglm_pi_em_if <- function(z_hat, Pi, w) {
+  K <- nrow(Pi)
+  E <- outer(z_hat, 0:(K - 1L), "==") * 1
+  p <- colSums(w * E) / sum(w)
+  Pi_inv <- tryCatch(solve(Pi), error = function(e) NULL)
+  if (is.null(Pi_inv) || !all(drop(Pi_inv %*% p) > 0)) return(NULL)
+  sweep(E, 2L, p) %*% t(Pi_inv)
+}
+
+#' Estimating-function rows as a function of the prevalence
+#'
+#' The rows that \code{mcglm()} solves with known probabilities, written as
+#' \code{function(theta, pi)} of the coefficients and the prevalence
+#' K-vector: \code{"sub"} (through the predictive matrix), \code{"cs"}
+#' (through the drift) and the induced-likelihood scores of \code{"ec"},
+#' \code{"il"} and \code{"onestep"} with fixed mixture weights, whose
+#' \code{theta} includes \eqn{\log\sigma} for the gaussian family.
+#' @return The function, or \code{NULL} for a method that does not use
+#'   the prevalence.
+#' @keywords internal
+.mcglm_pi_em_rows <- function(method, y, xi_hat, z_hat, x, K, family, Pi,
+                              p01 = NULL, p10 = NULL) {
+  fam <- .normalize_family(family)
+  pz <- function(pi) if (K == 2L) pi[2L] else pi
+  Wi <- function(pi)
+    .mcglm_known_Wi(z_hat, K, Pi = Pi, p01 = p01, p10 = p10, pi_z = pz(pi))
+  score <- function(th) xi_hat * (y - fam$linkinv(drop(xi_hat %*% th)))
+  switch(method,
+    sub = function(th, pi)
+      .mcglm_sub_parts(th, y, xi_hat, x, K, fam, Wi(pi))$U,
+    cs = if (K == 2L) {
+      a <- Pi[2L, 1L]
+      b <- Pi[1L, 2L]
+      function(th, pi) {
+        c1 <- a * (1 - pi[2L])
+        score(th) - .mcglm_compute_m_bin(th, x, fam$linkinv, c1,
+                                         c1 - b * pi[2L])
+      }
+    } else {
+      function(th, pi)
+        score(th) - .mcglm_compute_m_multi(th, x, K, fam$linkinv, Pi, pi)
+    },
+    ec = , il = , onestep = {
+      model <- .mcglm_ec_model(y, x, K, family)
+      function(th, pi) .mcglm_ec_parts(th, model, prior = Wi(pi))$U
+    },
+    NULL)
+}
+
+#' Variance added by a prevalence estimated from the proxies
+#'
+#' The rows \eqn{U_i(\theta; \pi)} of a Z-estimator gain the first-order
+#' effect of \eqn{\hat\pi}: \eqn{G_i = U_i + D h_i}, with
+#' \eqn{D = \partial \bar U / \partial \pi^\top} (numerical) and \eqn{h_i}
+#' from \code{.mcglm_pi_em_if}. The covariance gains
+#' \eqn{J^{-1}(S_G - S_U)J^{-\top}/N}, \eqn{S_G - S_U = N^{-1}\sum_i w_i
+#' (D h_i h_i^\top D^\top + D h_i U_i^\top + U_i h_i^\top D^\top)}, which
+#' leaves the rest of the covariance as the method computes it (a
+#' sandwich, or the inverse Hessian of \code{"onestep"}).
+#' @param theta Estimate at which the rows vanish on average.
+#' @param rows \code{function(theta, pi)} from \code{.mcglm_pi_em_rows}.
+#' @param pi Estimated prevalence (K-vector).
+#' @param h Influence rows from \code{.mcglm_pi_em_if}.
+#' @param w Frequency weights.
+#' @return List with \code{V} (the added covariance of \code{theta}) and
+#'   \code{Dh} (the n x q rows \eqn{D h_i}).
+#' @keywords internal
+.mcglm_pi_em_extra <- function(theta, rows, pi, h, w) {
+  N <- sum(w)
+  mean_rows <- function(th, p) colSums(w * rows(th, p)) / N
+  J <- .mc_num_jacobian(function(th) mean_rows(th, pi), theta)
+  D <- .mc_num_jacobian(function(p) mean_rows(theta, p), pi)
+  U <- rows(theta, pi)
+  Dh <- h %*% t(D)
+  S <- (crossprod(Dh * w, Dh) + crossprod(Dh * w, U) +
+          crossprod(U * w, Dh)) / N
+  J_inv <- solve(J)
+  list(V = J_inv %*% S %*% t(J_inv) / N, Dh = Dh)
+}
+
+#' Rows D h_i of a fitted method whose prevalence came from the proxies
+#'
+#' For \code{estfun()}: \code{NULL} unless the fit estimated the
+#' prevalence from the proxies with a known \eqn{\Pi} (inside the
+#' simplex) and the method uses it.
+#' @param x An \code{mcglm} object.
+#' @param theta The method's coefficients (with \eqn{\log\sigma} for the
+#'   induced likelihood of the gaussian family).
+#' @keywords internal
+.mcglm_pi_em_rows_fit <- function(x, method, theta) {
+  mc <- x$misclass
+  if (!isTRUE(mc$pi_em) || is.null(mc$Pi)) return(NULL)
+  w <- if (is.null(x$weights)) rep(1, x$n) else x$weights
+  h <- .mcglm_pi_em_if(x$z_hat, mc$Pi, w)
+  rows <- .mcglm_pi_em_rows(method, x$y, x$xi_hat, x$z_hat, x$x, x$K,
+                            x$family, mc$Pi, mc$p01, mc$p10)
+  if (is.null(h) || is.null(rows)) return(NULL)
+  pi <- if (x$K == 2L) c(1 - mc$pi_z, mc$pi_z) else mc$pi_z
+  .mcglm_pi_em_extra(theta, rows, pi, h, w)$Dh
+}

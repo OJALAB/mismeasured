@@ -359,7 +359,10 @@
 #' Exp(1) draws scaled to mean 1 for a sample of fixed size and left
 #' unscaled for \code{validation_sample(sampling = "poisson")}; the draws
 #' are then centred on the Horvitz--Thompson estimate and have its
-#' variance.
+#' variance. With \code{prevalence = "em"} or \code{"inverse"} the
+#' prevalence comes from \eqn{\Pi} and the main-study proxy shares, which
+#' are drawn from their Dirichlet posterior (counts, or frequency-weight
+#' totals, plus 1/2).
 #' @keywords internal
 .mc_posterior_draw <- function(est, out) {
   vb <- est$validation
@@ -404,9 +407,11 @@
   } else {
     zh <- out$z_hat
     w <- if (is.null(out$weights)) rep(1, length(zh)) else out$weights
-    p <- as.numeric(tapply(w, factor(zh, levels = 0:s), sum))
-    p[is.na(p)] <- 0
-    p <- p / sum(p)
+    counts <- as.numeric(tapply(w, factor(zh, levels = 0:s), sum))
+    counts[is.na(counts)] <- 0
+    # the main-study proxy shares are an estimate too: draw them from
+    # their posterior (Jeffreys prior), independently of the audit's Pi
+    p <- .mc_rdirichlet(counts + 0.5)
     pi <- if (method == "em") .mc_prevalence_em(p, Pi)$pi else
       as.numeric(solve(Pi, p))
   }
