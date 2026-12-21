@@ -23,4 +23,13 @@ List with \code{pi}, \code{converged}, \code{iterations} and
 \description{
 EM estimate of the latent prevalence
 }
+\details{
+When \eqn{\Pi^{-1} p} is not inside the simplex the MLE can
+  have zero classes, where EM converges at rate \eqn{1 - \lambda}
+  (\eqn{\lambda} the Karush-Kuhn-Tucker multiplier), slowly when
+  \eqn{\Pi^{-1} p} is only slightly negative. The EM result is then
+  finished by the face solver of \code{.mc_cell_em()} (rows \eqn{\Pi},
+  weights \eqn{p}), which returns exact zeros, and \code{converged}
+  reports the KKT conditions.
+}
 \keyword{internal}

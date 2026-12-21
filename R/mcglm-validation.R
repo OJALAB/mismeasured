@@ -35,6 +35,42 @@
 # sample (rather than supplied) when mcglm(validation = ) is used.
 .mcglm_validated_methods <- c("sub", "ec", "il", "cs_akn")
 
+#' Warn when the misclassification model uses variables the prevalence model omits
+#'
+#' \code{"sub"}, \code{"ec"} and \code{"il"} use
+#' \eqn{\Pr(Z = \ell \mid \hat Z_i, v_i) \propto
+#' \Pr(\hat Z = \hat z_i \mid Z = \ell, v_i)\, \pi_\ell(v_i)}, and
+#' \code{"bca"}, \code{"bcm"} and \code{"cs"} the drift
+#' \eqn{p_{01}(v_i)\{1 - \rho(v_i)\}}. When \eqn{v} enters
+#' \code{misclass_formula} but not \code{prevalence_formula}, the prevalence
+#' ignores \eqn{v}, and these methods are biased if the true category
+#' depends on \eqn{v}. \code{"cs_akn"}
+#' does not use the prevalence.
+#'
+#' @param est A row-wise \code{mc_estimate}.
+#' @param method Methods requested from \code{mcglm()}.
+#' @return \code{NULL}, invisibly; warns when a method that uses the
+#'   prevalence is requested and a variable is missing.
+#' @keywords internal
+.mcglm_check_prevalence_vars <- function(est, method) {
+  mis <- est$designs$mis$formula
+  if (is.null(mis)) return(invisible(NULL))
+  missing_v <- setdiff(all.vars(mis), all.vars(est$designs$prev$formula))
+  uses <- intersect(method, c("sub", "ec", "il", "bca", "bcm", "cs"))
+  if (length(missing_v) && length(uses))
+    warning("misclass_formula uses ",
+            paste0("'", missing_v, "'", collapse = ", "),
+            " but prevalence_formula does not: method(s) ",
+            paste(uses, collapse = ", "), " then use a prevalence that ",
+            "ignores ", if (length(missing_v) > 1L) "them" else "it",
+            " and are biased if the true category depends on ",
+            if (length(missing_v) > 1L) "them" else "it",
+            ". Add ", paste(missing_v, collapse = ", "),
+            " to prevalence_formula ('cs_akn' does not use the prevalence).",
+            call. = FALSE)
+  invisible(NULL)
+}
+
 #' Score at the true category for internal validation rows
 #'
 #' @return List with \code{U} (rows \eqn{\xi_i\{Y_i - \mu(\psi^\top\xi_i)\}})

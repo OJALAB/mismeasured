@@ -104,8 +104,12 @@ test_that("inversion needs the mc() term alone; Wald otherwise", {
   g <- .ci_data(c(0.3, 0.2, 0.6))
   g$d$x1 <- seq(-1, 1, length.out = nrow(g$d))
   Pi <- g$Pi
-  f <- mcglm(y ~ mc(z, Pi) + x1, data = g$d, family = binomial(),
-             method = c("sub", "ec"), mc_control = control_mc(on_ill = "none"))
+  # a class mean below 0: ec runs to the boundary and says so
+  expect_warning(
+    f <- mcglm(y ~ mc(z, Pi) + x1, data = g$d, family = binomial(),
+               method = c("sub", "ec"), mc_control = control_mc(on_ill = "none")),
+    "boundary of the parameter space")
+  expect_identical(f$convergence$ec$status, "boundary")
   expect_null(attr(confint(f, method = "sub"), "type"))
   expect_error(confint(f, method = "sub", type = "inversion"),
                "only covariate is the mc\\(\\) term")

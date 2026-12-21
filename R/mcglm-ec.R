@@ -53,6 +53,30 @@
   model
 }
 
+#' Is an ec / il solution on the boundary of the parameter space?
+#'
+#' With a binomial or Poisson outcome the class contrasts \eqn{\gamma} are
+#' log odds or log rate ratios. A contrast beyond \code{bound} (a ratio
+#' above \eqn{e^{15} \approx 3 \times 10^6}) means that the estimating
+#' equation has no finite root: the solver followed a class mean towards 0
+#' or 1 (0 for counts) until the score fell below its tolerance, and the
+#' sandwich at that point is meaningless (standard errors from 0 to
+#' \eqn{10^{11}} in a simulation). Gaussian contrasts are on the outcome's
+#' scale and are not checked.
+#' @param coefficients Coefficients, the \eqn{K - 1} contrasts first.
+#' @param K Number of categories.
+#' @param family A family object.
+#' @param bound Largest absolute contrast accepted as finite.
+#' @return The largest absolute contrast if it exceeds \code{bound}, else
+#'   \code{NULL}.
+#' @keywords internal
+.mcglm_ec_boundary <- function(coefficients, K, family, bound = 15) {
+  if (!family$family %in% c("binomial", "poisson")) return(NULL)
+  g <- abs(unname(coefficients[seq_len(K - 1L)]))
+  if (!length(g) || all(is.finite(g) & g <= bound)) return(NULL)
+  max(g, na.rm = TRUE)
+}
+
 #' Per-class linear predictors, means and log densities
 #' @keywords internal
 .mcglm_ec_classes <- function(theta, model) {
@@ -208,7 +232,7 @@
 #'   (psi block), \code{sigma}, convergence fields.
 #' @keywords internal
 .mcglm_fit_ec <- function(psi_naive, y, xi_hat, z_hat, x, K, family, W,
-                          wt = NULL, label = "EC", Wi = NULL) {
+                          wt = NULL, label = "EC", Wi = NULL, warn = TRUE) {
   model <- .mcglm_ec_model(y, x, K, family)
   w <- if (is.null(wt)) rep(1, length(y)) else wt
   if (is.null(Wi)) Wi <- W[z_hat + 1L, , drop = FALSE]
@@ -217,7 +241,7 @@
   theta <- sol$x
   parts <- .mcglm_ec_parts(theta, model, prior = Wi, w = w, jac = TRUE)
   V <- .mc_sandwich_or_na(parts$J, crossprod(parts$U * w, parts$U), label)
-  if (sol$termcd > 2)
+  if (warn && sol$termcd > 2)
     warning(label, " solver did not converge (termcd = ", sol$termcd, ")")
   list(coefficients = theta[seq_len(model$p)], theta = theta,
        vcov = V[seq_len(model$p), seq_len(model$p), drop = FALSE],
@@ -266,10 +290,11 @@
   model <- .mcglm_ec_model(y, x, K, family)
   vb <- est$validation
   p <- model$p
-  # Warm start: the known-probability solution at the estimated W.
+  # Warm start: the known-probability solution at the estimated W (its
+  # convergence is reported by the validated fit, not here).
   par0 <- .mc_with_rows(est$map(est$eta), z_hat, est)
   start <- .mcglm_fit_ec(psi_naive, y, xi_hat, z_hat, x, K, family, NULL,
-                         wt = wt, Wi = par0$Wi)$theta
+                         wt = wt, Wi = par0$Wi, warn = FALSE)$theta
   U_fun <- function(theta, par)
     .mcglm_ec_parts(theta, model, prior = par$Wi)$U
   J_fun <- function(theta, par, w)
@@ -792,18 +817,42 @@
     nleqslv::nleqslv(th, function(t) total_score(t) / sum(w),
                      jac = function(t) total_jac(t) / sum(w),
                      control = list(maxit = 100, ftol = 1e-10))
+  # With an error cell that the audit did not see, Pi sits near the
+  # boundary and nleqslv can stop on its step criterion (termcd 4 or 5) at
+  # a root, with max |score| / N just above ftol. Such a fit is accepted
+  # when the score is small and a further Newton step would move no
+  # regression coefficient by more than 0.1% of its standard error (from
+  # the inverse information): at such roots the step is 1e-12 to 2e-4
+  # standard errors, while on a likelihood ridge towards a boundary
+  # solution, where the score is small too, it is 0.4 to 1.
+  solved <- function(sol) {
+    if (sol$termcd <= 2) return(TRUE)
+    if (!all(is.finite(sol$x)) || !all(is.finite(sol$fvec)) ||
+        max(abs(sol$fvec)) >= 1e-6)
+      return(FALSE)
+    Ji <- tryCatch(solve(total_jac(sol$x)), error = function(e) NULL)
+    if (is.null(Ji)) return(FALSE)
+    cf <- seq_len(p)
+    step <- drop(Ji %*% total_score(sol$x))[cf]
+    v <- -diag(Ji)[cf]
+    all(is.finite(step)) && all(is.finite(v) & v > 0) &&
+      max(abs(step) / sqrt(v)) < 1e-3
+  }
   # EM to a moderate tolerance, then Newton with the analytic Jacobian; if
   # Newton fails, EM to a tight tolerance and Newton again
   em <- em_run(th, 1e-6)
   sol <- newton(em$th)
   it <- em$it
-  if (sol$termcd > 2) {
+  if (!solved(sol)) {
     em <- em_run(em$th, 1e-11)
     it <- it + em$it
     sol <- newton(em$th)
   }
-  if (sol$termcd > 2)
-    warning("IL solver did not converge (termcd = ", sol$termcd, ")")
+  il_converged <- solved(sol)
+  if (!il_converged)
+    warning("IL solver did not converge (termcd = ", sol$termcd,
+            ", max |score| / N = ", signif(max(abs(sol$fvec)), 2), ")",
+            call. = FALSE)
   th <- sol$x
 
   A <- total_jac(th)
@@ -1007,7 +1056,7 @@
   list(coefficients = th[seq_len(p)],
        vcov = V[seq_len(p), seq_len(p), drop = FALSE],
        sigma = if (model$has_sigma) exp(th[p + 1L]) else NULL,
-       converged = sol$termcd <= 2, termcd = sol$termcd,
+       converged = il_converged, termcd = sol$termcd,
        iterations = sol$iter, em_iterations = it,
        transport_test = transport,
        nuisance = list(Pi = Pi, pi_z = pi, W = W,
