@@ -188,9 +188,11 @@
 #'   "L-BFGS-B")} otherwise; \code{"lbfgsb"} and \code{"quadprog"} force
 #'   one. The free class means are then solved exactly.
 #' @param variance \code{"delta"} (default) propagates the estimation of
-#'   the misclassification probabilities into the regression covariance
-#'   through the stacked sandwich; \code{"conditional"} treats them as
-#'   known; \code{"bootstrap"} resamples the regression rows (keeping
+#'   the misclassification probabilities and the prevalence into the
+#'   regression covariance through the stacked sandwich;
+#'   \code{"conditional"} treats everything \code{estimate_mc()} estimated
+#'   as known: the misclassification probabilities and, for the methods
+#'   that use it (all but \code{"cs_akn"}), the prevalence; \code{"bootstrap"} resamples the regression rows (keeping
 #'   internal-audit membership) and an external audit (within strata) and
 #'   refits everything \code{B} times; \code{"posterior"} (external audits,
 #'   constant prevalence) draws \eqn{\Pi} from its Dirichlet posterior,

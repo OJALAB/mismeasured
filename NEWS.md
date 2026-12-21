@@ -90,6 +90,20 @@
   K = 10 matrix with 100 audited units per class typically has no valid
   powers.
 
+* Documentation and messages (#44):
+  - `?mcglm` no longer attributes the comparison of `sub` and `cs` to Yi et
+    al. (2019, Section 3.2); the argument is the package's. Yi et al.
+    (Section 3.5) compare `sub` with their corrected score, `cs_akn`.
+  - `control_mc(variance = "conditional")` treats the prevalence as known
+    too, not only the misclassification probabilities; the help says so.
+  - The no-root message no longer says that a class mean within sampling
+    noise of the bound is "probably at the bound": the noise of an
+    estimated Pi can push it across as well, and the message says so.
+  - `?mcglm` and the vignettes state that `ec` and `il` assume the response
+    distribution within every class (one sigma in the Gaussian case) and
+    are inconsistent when it is wrong (overdispersed counts, skewed or
+    heteroscedastic errors), and recommend `sub` when it is in doubt.
+
 # mismeasured 0.8.0
 
 ## Breaking changes

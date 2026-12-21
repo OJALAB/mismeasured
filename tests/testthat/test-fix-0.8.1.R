@@ -96,3 +96,16 @@ test_that("simex() repairs a numeric Pi without valid fractional powers (#18)", 
   expect_no_warning(simex(y ~ mc(z, Ph), data = df, method = "improved",
                           lambda = 0, jackknife = FALSE))
 })
+
+test_that("the no-root message names the noise of an estimated Pi (#44)", {
+  rt <- structure(data.frame(class = c("0", "1"), mean = c(0.3, -0.01),
+                             se = c(0.01, 0.02),
+                             status = c("inside", "boundary")),
+                  range = c(0, 1), estimated = TRUE)
+  msg <- .mc_range_message(rt)
+  expect_match(msg, "may be at or near the bound")
+  expect_match(msg, "or of the estimated Pi")
+  expect_no_match(msg, "probably at the bound")
+  attr(rt, "estimated") <- FALSE
+  expect_no_match(.mc_range_message(rt), "estimated Pi")
+})

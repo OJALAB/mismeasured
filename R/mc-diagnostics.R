@@ -236,7 +236,7 @@ print.mc_diagnostics <- function(x, ...) {
   structure(data.frame(class = if (is.null(levels)) as.character(0:(K - 1L))
                        else levels, mean = mu, se = se, status = status,
                        stringsAsFactors = FALSE),
-            range = range)
+            range = range, estimated = !is.null(est))
 }
 
 #' Joint covariance of the implied class means and the estimate
@@ -308,7 +308,11 @@ print.mc_diagnostics <- function(x, ...) {
                   "that Pi does not fit this study (it does not transport ",
                   "from the audit, or the errors are differential). ")
          else
-           "The true mean is probably at the bound. ",
+           paste0("Within sampling noise the true mean may be at or near ",
+                  "the bound: the noise of the proxy-class means",
+                  if (isTRUE(attr(rt, "estimated")))
+                    " or of the estimated Pi (a small or weak audit)",
+                  " can push its estimate across. "),
          "method = 'ec' returns the solution on the boundary.")
 }
 
