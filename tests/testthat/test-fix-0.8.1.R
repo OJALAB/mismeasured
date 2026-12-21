@@ -27,3 +27,21 @@ test_that("the covariate-prevalence EM honours em_maxit and em_tol (#48)", {
   expect_equal(e2$eta, e1$eta, tolerance = 1e-8)
   expect_equal(e3$eta, e1$eta, tolerance = 1e-8)
 })
+
+test_that("MC-SIMEX names the mc() dummies by variable and level (#1)", {
+  set.seed(2)
+  n <- 400
+  z <- rbinom(n, 1, 0.4)
+  zh <- ifelse(runif(n) < 0.9, z, 1 - z)
+  df <- data.frame(y = 0.5 + z + rnorm(n), z = factor(zh), x = rnorm(n))
+  Pi <- matrix(c(0.9, 0.1, 0.1, 0.9), 2)
+  fit <- simex(y ~ mc(z, Pi) + x, data = df, B = 5, jackknife = FALSE,
+               seed = 1)
+  # 0.8.0 named the dummy "1"
+  expect_identical(names(coef(fit)), c("z1", "(Intercept)", "x"))
+  expect_identical(colnames(fit$SIMEX.estimates),
+                   c("z1", "(Intercept)", "x"))
+  # the same convention as glm() and as several mc() terms
+  expect_identical(names(coef(fit))[1L],
+                   colnames(model.matrix(~ z, df))[2L])
+})

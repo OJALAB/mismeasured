@@ -77,6 +77,10 @@
   the same result: 11 times faster for 20 000 rows with six covariate
   patterns.
 
+* `simex()` names the dummy of a single `mc()` term by variable and level,
+  as `glm()` and several `mc()` terms do: `z1`, not `1` (#1). Code that
+  selected `coef(fit)["1"]` must use `coef(fit)["z1"]`.
+
 # mismeasured 0.8.0
 
 ## Breaking changes

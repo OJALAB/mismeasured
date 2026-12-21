@@ -62,13 +62,11 @@
 
 #' Generate parameter names for the SIMEX model (single mc variable)
 #' @keywords internal
-.make_param_names <- function(z_levels, x_mat, K) {
-  if (K == 2L) {
-    dummy_names <- z_levels[2]
-  } else {
-    dummy_names <- z_levels[-1]
-  }
-  c(dummy_names, colnames(x_mat))
+.make_param_names <- function(z_levels, x_mat, K, variable) {
+  # the variable name and the level, as model.matrix() and several mc()
+  # terms (.make_multi_param_names) name them: z1, not 1
+  .make_multi_param_names(stats::setNames(list(z_levels), variable), K,
+                          x_mat)
 }
 
 #' Build design matrix for multiple mc variables

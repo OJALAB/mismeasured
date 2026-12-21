@@ -739,7 +739,7 @@ simex <- function(formula, family = gaussian(), data,
 
     xi_hat <- .build_xi_hat(z_hat, x_mat, K)
     p <- ncol(xi_hat)
-    nms <- .make_param_names(z_levels, x_mat, K)
+    nms <- .make_param_names(z_levels, x_mat, K, SIMEXvariable)
 
     dat_naive <- data.frame(y = y, .wt = wt, xi_hat)
     naive_refit <- glm(y ~ . - .wt - 1, data = dat_naive, family = family,
