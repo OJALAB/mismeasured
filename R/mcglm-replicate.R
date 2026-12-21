@@ -184,7 +184,6 @@
   unit <- is.null(fw) || all(fw == 1)
   K <- out$K
   lv <- .mcglm_model_levels(out$z_levels, K)
-  if (is.null(lv)) lv <- as.character(seq_len(K) - 1L)
   inv_methods <- intersect(c("sub", "cs", "cs_akn"), methods)
   draws <- .mc_with_seed(ctrl$seed, lapply(seq_len(B), function(b) {
     a <- base
